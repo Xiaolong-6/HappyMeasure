@@ -55,7 +55,7 @@ class AppSettings:
     ui_font_family: str = "Verdana"
     ui_font_size: int = 10
     ui_theme: str = "Light"
-    show_front_panel_on_start: bool = True
+    show_front_panel_on_start: bool = False
     check_updates_on_startup: bool = True
 
 

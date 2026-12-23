@@ -14,28 +14,23 @@ class UiScaffoldMixin(UiMixinTyping):
         self.content_frame.columnconfigure(0, weight=1)
 
         self.page_header = ttk.Frame(
-            self.content_frame, style="Topbar.TFrame", padding=(12, 10, 12, 6)
+            self.content_frame, style="Topbar.TFrame", padding=(10, 8, 10, 8)
         )
         self.page_header.grid(row=0, column=0, columnspan=2, sticky="ew")
         self.page_header.columnconfigure(1, weight=1)
         self.menu_button = ttk.Button(
             self.page_header,
-            text="☰",
-            width=3,
+            text="Menu",
+            width=5,
             style="MenuIcon.TButton",
             command=self._toggle_drawer,
         )
         self.menu_button.grid(row=0, column=0, sticky="w", padx=(0, 8))
-        add_tip(self.menu_button, "Open navigation menu")
+        add_tip(self.menu_button, "Show or hide navigation · Esc to hide")
         self.page_title = ttk.Label(
             self.page_header,
             text=self._active_nav,
             style="Topbar.TLabel",
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 5,
-                "bold",
-            ),
         )
         self.page_title.grid(row=0, column=1, sticky="w")
         try:

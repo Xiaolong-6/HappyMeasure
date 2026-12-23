@@ -141,7 +141,7 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self.ui_font_size = IntVar(value=getattr(self.settings, "ui_font_size", 10))
         self.ui_theme = StringVar(value=getattr(self.settings, "ui_theme", "Light"))
         self.show_front_panel_on_start = BooleanVar(
-            value=getattr(self.settings, "show_front_panel_on_start", True)
+            value=getattr(self.settings, "show_front_panel_on_start", False)
         )
         self.ui_scale_choice = StringVar(value=f"{int(self.ui_font_size.get())} pt")
         # Settings and plot variables
@@ -176,9 +176,13 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
             "points": BooleanVar(value=True),
             "start": BooleanVar(value=False),
         }
-        # 0.1.14 default: only Linear view enabled. Other views stay available above the plot.
+        initial_view = (
+            PlotView.SIGNAL_TIME
+            if self.sweep_kind.get() == SweepKind.CONSTANT_TIME.value
+            else PlotView.LINEAR
+        )
         self.plot_view_vars: dict[PlotView, BooleanVar] = {
-            view: BooleanVar(value=(view is PlotView.LINEAR)) for view in PlotView
+            view: BooleanVar(value=(view is initial_view)) for view in PlotView
         }
         self.plot_view_vars[PlotView.SPARE].set(False)
 
@@ -229,13 +233,19 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
             families = set()
         preferred = getattr(self.settings, "ui_font_family", "Verdana") or "Verdana"
         if families and preferred not in families:
-            self.settings.ui_font_family = (
-                "Verdana" if "Verdana" in families else sorted(families)[0]
+            self.settings.ui_font_family = next(
+                (
+                    name
+                    for name in ("Segoe UI", "Verdana", "DejaVu Sans", "Arial")
+                    if name in families
+                ),
+                tkfont.nametofont("TkDefaultFont").actual("family"),
             )
 
     def _build_layout(self) -> None:
-        self.root.rowconfigure(0, weight=1)
-        self.root.rowconfigure(1, weight=0)
+        self.root.rowconfigure(0, weight=0)
+        self.root.rowconfigure(1, weight=1)
+        self.root.rowconfigure(3, weight=0)
         self.root.rowconfigure(2, weight=0)
         self.root.columnconfigure(0, weight=0)
         self.root.columnconfigure(1, weight=1)
@@ -244,7 +254,7 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self.main_pane = ttk.PanedWindow(
             self.root, orient="horizontal", style="Nordic.TPanedwindow"
         )
-        self.main_pane.grid(row=0, column=self._workspace_column, sticky="nsew")
+        self.main_pane.grid(row=1, column=self._workspace_column, sticky="nsew")
         self.content_frame = ttk.Frame(self.main_pane, style="Card.TFrame", width=450)
         self.plot_frame = ttk.Frame(self.main_pane, style="Card.TFrame", width=820)
         self.main_pane.add(self.content_frame, weight=1)
@@ -252,6 +262,7 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self._build_content_scaffold()
         self._build_plot_panel()
         self._build_operator_bar()
+        self._build_live_monitor()
         self._build_status_bar()
 
     def _make_config(self) -> SweepConfig:

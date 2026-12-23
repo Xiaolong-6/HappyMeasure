@@ -9,7 +9,7 @@ from keith_ivt.core.current_range import (
     format_current_range,
     parse_current_range_label,
 )
-from keith_ivt.models import SweepMode
+from keith_ivt.models import SweepConfig, SweepMode
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -19,13 +19,14 @@ class StatusBarMixin(UiMixinTyping):
     """Dedicated bottom status bar builder for compact connection/run/live readout."""
 
     _front_panel_window: Toplevel | None
+    _readout_config: SweepConfig | None = None
     _last_source_value: float | None
     _last_measured_value: float | None
 
     def _build_status_bar(self) -> None:
         self.status_bar = ttk.Frame(self.root, style="Status.TFrame", padding=(8, 5))
-        self.status_bar.grid(row=2, column=getattr(self, "_workspace_column", 0), sticky="ew")
-        for i, (weight, minsize) in enumerate([(2, 180), (2, 130), (3, 360)]):
+        self.status_bar.grid(row=3, column=getattr(self, "_workspace_column", 0), sticky="ew")
+        for i, (weight, minsize) in enumerate([(2, 110), (2, 100), (5, 260)]):
             self.status_bar.columnconfigure(i, weight=weight, minsize=minsize)
 
         conn = ttk.Frame(self.status_bar, style="Status.TFrame")
@@ -52,7 +53,7 @@ class StatusBarMixin(UiMixinTyping):
             row=0, column=1, sticky="ew", padx=(0, 8)
         )
         live = ttk.Label(
-            self.status_bar, textvariable=self.measurement_status_text, style="StatusCell.TLabel"
+            self.status_bar, textvariable=self.monitor_stats_text, style="StatusCell.TLabel"
         )
         live.grid(row=0, column=2, sticky="ew")
         live.bind("<Double-1>", lambda _e: self._open_front_panel_popup(auto_open=False))
@@ -163,6 +164,10 @@ class StatusBarMixin(UiMixinTyping):
     def _format_eng_value(self, value: float | None, unit: str) -> str:
         if value is None:
             return f"-- {unit}".strip()
+        if not math.isfinite(value):
+            return "Invalid"
+        if value == 0:
+            return f"0 {unit}".strip()
         prefixes = [
             (1e9, "G"),
             (1e6, "M"),
@@ -188,43 +193,37 @@ class StatusBarMixin(UiMixinTyping):
             digits = 4
         return f"{scaled:+0.{digits}f} {prefix}{unit}".strip()
 
-    def _current_source_measure_labels(self) -> tuple[str, str, str]:
-        config = getattr(self, "_live_config", None)
-        if config is not None and config.mode is SweepMode.CURRENT_SOURCE:
-            return "Isrc", "Vmeas", "V"
-        if hasattr(self, "mode") and str(self.mode.get()) == SweepMode.CURRENT_SOURCE.value:
-            return "Isrc", "Vmeas", "V"
-        return "Vsrc", "Imeas", "A"
-
     def _refresh_live_measurement_status(self) -> None:
-        src_label, meas_label, cmpl_unit = self._current_source_measure_labels()
-        source_unit = "A" if src_label.startswith("I") else "V"
-        measure_unit = "V" if meas_label.startswith("V") else "A"
-        compliance_value = None
-        try:
-            compliance_value = float(self.compliance.get())
-        except Exception:
-            compliance_value = None
+        reading = self._live_readout()
+        range_text = (
+            f"Irange {self._current_range_status_fragment()}"
+            if self._is_current_measurement()
+            else "Vrange N/A"
+        )
         text = (
-            f"{src_label} {self._format_eng_value(getattr(self, '_last_source_value', None), source_unit)} · "
-            f"{meas_label} {self._format_eng_value(getattr(self, '_last_measured_value', None), measure_unit)} · "
-            f"Irange {self._current_range_status_fragment()} · "
-            f"Cmpl {self._format_eng_value(compliance_value, cmpl_unit)}"
+            f"{reading.source_label} {reading.source} · "
+            f"{reading.measured_label} {reading.measured} · "
+            f"{range_text} · Limit {reading.limit}"
         )
         if hasattr(self, "measurement_status_text"):
             self.measurement_status_text.set(text)
         self._refresh_front_panel_popup()
+        refresh = getattr(self, "_refresh_live_monitor", None)
+        if refresh is not None:
+            refresh()
 
-    def _reset_live_measurement_status(self) -> None:
-        # After STOP/output-off, show the instrument display as zeroed rather
-        # than leaving the last measured value on the status bar/front panel.
-        self._last_source_value = 0.0
-        self._last_measured_value = 0.0
+    def _clear_live_readout(self) -> None:
+        """Invalidate the previous sample when a run, connection or mode changes."""
+        self._readout_config = None
+        self._last_source_value = None
+        self._last_measured_value = None
         self._refresh_live_measurement_status()
 
     def _current_range_snapshot(self):
         control = getattr(self, "_current_range_control", None)
-        if control is None:
+        if control is None or not self._connected:
+            return None
+        if self._live_config is None and self._readout_config is None:
             return None
         try:
             return control.snapshot()
@@ -320,7 +319,7 @@ class StatusBarMixin(UiMixinTyping):
         display.columnconfigure(1, weight=0)
         self._front_panel_main_value = tk.Label(
             display,
-            text="+0.0000",
+            text="--",
             fg="#BDEFE6",
             bg="#030507",
             font=("Courier New", 42, "bold"),
@@ -331,7 +330,7 @@ class StatusBarMixin(UiMixinTyping):
         indicators.grid(row=0, column=1, rowspan=2, sticky="ne", padx=(0, 24), pady=(26, 0))
         self._front_panel_output_indicator = tk.Label(
             indicators,
-            text="● OUTPUT   ON",
+            text="OUTPUT   Unknown",
             fg="#BDEFE6",
             bg="#030507",
             font=("Courier New", 12),
@@ -340,7 +339,7 @@ class StatusBarMixin(UiMixinTyping):
         self._front_panel_output_indicator.grid(row=0, column=0, sticky="e")
         self._front_panel_measure_indicator = tk.Label(
             indicators,
-            text="MEASURE   CURRENT",
+            text="--",
             fg="#BDEFE6",
             bg="#030507",
             font=("Courier New", 12),
@@ -475,6 +474,7 @@ class StatusBarMixin(UiMixinTyping):
             settle, text="Range settle delay", bg="#F8FAFC", fg="#0F172A", font=("Segoe UI", 9)
         ).grid(row=0, column=1, sticky="w")
         settle_delay_entry = ttk.Entry(settle, textvariable=self.range_settle_delay_ms, width=7)
+        self._front_panel_settle_entry = settle_delay_entry
         settle_delay_entry.grid(row=0, column=2, sticky="w", padx=(6, 4))
         self._bind_numeric_entry_fallback(settle_delay_entry, self.range_settle_delay_ms)
         tk.Label(settle, text="ms", bg="#F8FAFC", fg="#0F172A", font=("Segoe UI", 9)).grid(
@@ -484,6 +484,7 @@ class StatusBarMixin(UiMixinTyping):
             row=0, column=4, sticky="w"
         )
         discard_entry = ttk.Entry(settle, textvariable=self.discard_after_range_change, width=7)
+        self._front_panel_discard_entry = discard_entry
         discard_entry.grid(row=0, column=5, sticky="w", padx=(6, 4))
         self._bind_numeric_entry_fallback(discard_entry, self.discard_after_range_change)
         tk.Label(settle, text="readings", bg="#F8FAFC", fg="#0F172A", font=("Segoe UI", 9)).grid(
@@ -650,21 +651,15 @@ class StatusBarMixin(UiMixinTyping):
         except Exception:
             self._front_panel_window = None
             return
-        src_label, meas_label, cmpl_unit = self._current_source_measure_labels()
-        source_unit = "A" if src_label.startswith("I") else "V"
-        measure_unit = "V" if meas_label.startswith("V") else "A"
-        compliance_value = None
-        try:
-            compliance_value = float(self.compliance.get())
-        except Exception:
-            pass
-        main_value = self._format_eng_value(
-            getattr(self, "_last_measured_value", None), measure_unit
+        reading = self._live_readout()
+        self._front_panel_main_value.configure(text=reading.measured)
+        self._front_panel_sub_value.configure(
+            text=f"{reading.source_label}  {reading.source}    Limit  {reading.limit}"
         )
-        sub_value = f"{src_label}:{self._format_eng_value(getattr(self, '_last_source_value', None), source_unit)}   Cmpl:{self._format_eng_value(compliance_value, cmpl_unit)}"
-        self._front_panel_main_value.configure(text=main_value)
-        self._front_panel_sub_value.configure(text=sub_value)
-        self._front_panel_measure_indicator.configure(text=f"MEASURE   {meas_label}")
+        self._front_panel_output_indicator.configure(
+            text=f"OUTPUT   {reading.output}", fg="#FFD184" if reading.warning else "#BDEFE6"
+        )
+        self._front_panel_measure_indicator.configure(text=reading.measured_label.upper())
         try:
             terminal = self.terminal.get()
         except Exception:

@@ -41,15 +41,14 @@ class PlotPanelMixin(UiMixinTyping):
         self.plot_frame.rowconfigure(1, weight=1)
         self.plot_frame.columnconfigure(0, weight=1)
 
-        toolbar = ttk.Frame(self.plot_frame, style="Toolbar.TFrame", padding=(10, 8))
+        toolbar = ttk.Frame(self.plot_frame, style="Toolbar.TFrame", padding=(8, 5))
         # Let the view toolbar take the available width so buttons wrap with the
         # window instead of floating in a fixed-size island.
         toolbar.grid(row=0, column=0, sticky="ew", padx=(4, 8), pady=(0, 6))
         toolbar.columnconfigure(1, weight=1)
 
-        ttk.Label(toolbar, text="Views", style="Card.TLabel").grid(
-            row=0, column=0, padx=(0, 8), sticky="w"
-        )
+        self.views_label = ttk.Label(toolbar, text="Views", style="Card.TLabel")
+        self.views_label.grid(row=0, column=0, padx=(0, 8), sticky="w")
         self.views_frame = ttk.Frame(toolbar, style="ToolbarInner.TFrame")
         self.views_frame.grid(row=0, column=1, sticky="ew")
         self.views_frame.bind("<Configure>", lambda _e: self._update_plot_view_layout(), add="+")
@@ -92,6 +91,7 @@ class PlotPanelMixin(UiMixinTyping):
             self.plot_frame, orient="vertical", style="Nordic.TPanedwindow"
         )
         self.plot_trace_pane.grid(row=1, column=0, sticky="nsew", padx=(4, 8), pady=(0, 8))
+        self.plot_trace_pane.bind("<Configure>", self._fit_trace_splitter, add="+")
 
         self.plot_body = ttk.Frame(self.plot_trace_pane, style="App.TFrame")
         self.plot_body.rowconfigure(0, weight=1)
@@ -124,11 +124,11 @@ class PlotPanelMixin(UiMixinTyping):
 
         self._plot_renderer = FastPlotRenderer(self.figure, max_points=2000)
 
-        self.trace_panel = ttk.Frame(self.plot_trace_pane, style="Card.TFrame", padding=(10, 8))
+        self.trace_panel = ttk.Frame(self.plot_trace_pane, style="Card.TFrame", padding=(8, 3))
         self.trace_panel.rowconfigure(1, weight=1)
         self.trace_panel.columnconfigure(0, weight=1)
         header = ttk.Frame(self.trace_panel, style="Card.TFrame")
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 3))
         header.columnconfigure(0, weight=1)
         self.trace_title_text = StringVar(value="Traces (0)")
         ttk.Label(header, textvariable=self.trace_title_text, style="TraceTitle.TLabel").grid(
@@ -136,11 +136,16 @@ class PlotPanelMixin(UiMixinTyping):
         )
         ttk.Button(
             header,
-            text="⚙",
-            width=3,
-            style="TinyIcon.TButton",
+            text="Export all CSV",
+            width=13,
+            command=self.save_all_traces,
+        ).grid(row=0, column=1, sticky="e", padx=(4, 6))
+        ttk.Button(
+            header,
+            text="Columns",
+            width=8,
             command=self._show_trace_column_menu_from_button,
-        ).grid(row=0, column=1, sticky="e")
+        ).grid(row=0, column=2, sticky="e")
 
         legend_box = ttk.Frame(self.trace_panel, style="Card.TFrame")
         legend_box.grid(row=1, column=0, sticky="nsew")
@@ -177,7 +182,17 @@ class PlotPanelMixin(UiMixinTyping):
             style="Vertical.TScrollbar",
         )
         yscroll.grid(row=0, column=1, sticky="ns")
-        self.trace_tree.configure(yscrollcommand=yscroll.set)
+        xscroll = ttk.Scrollbar(legend_box, orient="horizontal", command=self.trace_tree.xview)
+        xscroll.grid(row=1, column=0, sticky="ew")
+
+        def scroll_range(first, last):
+            xscroll.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                xscroll.grid_remove()
+            else:
+                xscroll.grid()
+
+        self.trace_tree.configure(yscrollcommand=yscroll.set, xscrollcommand=scroll_range)
         self.trace_tree.bind("<ButtonRelease-1>", self._on_tree_click, add="+")
         self.trace_tree.bind("<<TreeviewSelect>>", self._on_trace_selection_changed, add="+")
         self.trace_tree.bind("<Double-1>", self.rename_selected_trace, add="+")
@@ -189,8 +204,14 @@ class PlotPanelMixin(UiMixinTyping):
             "Click Vis (☑/☐) to show/hide. Ctrl/Cmd+click or Shift+click to multi-select. Delete removes selected traces. Double-click to rename. Right-click for menu.",
         )
         self.trace_menu = None
+        self.empty_plot = ttk.Frame(self.plot_body, style="Card.TFrame", padding=(14, 8))
+        ttk.Label(self.empty_plot, text="No traces yet", style="TraceTitle.TLabel").pack()
+        ttk.Label(
+            self.empty_plot, text="Start a sweep or open saved data.", style="Muted.TLabel"
+        ).pack(pady=(4, 10))
+        ttk.Button(self.empty_plot, text="Import CSV", command=self.import_csv).pack()
         self._plot_trace_sash_initialized = False
-        self._ensure_plot_trace_panes(show_plot=True, show_trace=True)
+        self._ensure_plot_trace_panes(show_plot=True, show_trace=False)
 
     def _pane_contains(self, widget) -> bool:
         if not hasattr(self, "plot_trace_pane"):
@@ -213,6 +234,15 @@ class PlotPanelMixin(UiMixinTyping):
         else:
             self.plot_trace_pane.add(widget)
 
+    def _fit_trace_splitter(self, event) -> None:
+        """Shrinking the window must leave a reachable trace row and a visible plot."""
+        if not self._pane_contains(self.trace_panel) or event.height < 160:
+            return
+        sash = self.plot_trace_pane.sashpos(0)
+        limit = max(80, event.height - 125)
+        if sash > limit or sash < min(limit, int(event.height * 0.4)):
+            self.plot_trace_pane.sashpos(0, min(limit, int(event.height * 0.70)))
+
     def _initialize_plot_trace_sash(self) -> None:
         """Give the plot pane most of the height while keeping the trace pane visible."""
         if getattr(self, "_plot_trace_sash_initialized", False):
@@ -222,7 +252,7 @@ class PlotPanelMixin(UiMixinTyping):
         try:
             height = max(1, self.plot_trace_pane.winfo_height())
             if height > 80:
-                self.plot_trace_pane.sashpos(0, max(220, int(height * 0.68)))
+                self.plot_trace_pane.sashpos(0, max(80, height - max(125, int(height * 0.30))))
                 self._plot_trace_sash_initialized = True
             else:
                 self.root.after(80, self._initialize_plot_trace_sash)
@@ -243,6 +273,7 @@ class PlotPanelMixin(UiMixinTyping):
                 self.root.after_idle(self._initialize_plot_trace_sash)
             elif self._pane_contains(self.trace_panel):
                 self.plot_trace_pane.forget(self.trace_panel)
+                self._plot_trace_sash_initialized = False
         except Exception as exc:
             self.log_event(f"Plot/trace pane update failed: {exc}")
 
@@ -252,7 +283,12 @@ class PlotPanelMixin(UiMixinTyping):
             return
         try:
             width = max(1, self.views_frame.winfo_width() or (self.plot_frame.winfo_width() - 120))
-            per_row = 5 if width >= 420 else (3 if width >= 260 else 2)
+            if self.views_frame.master.winfo_width() < 470:
+                self.views_label.grid_remove()
+            else:
+                self.views_label.grid()
+            required = [button.winfo_reqwidth() + 5 for button in self.plot_view_buttons.values()]
+            per_row = 5 if width >= sum(required) else (3 if width >= 3 * max(required) else 2)
             ordered = [
                 PlotView.LINEAR,
                 PlotView.LOG_ABS,
@@ -279,7 +315,9 @@ class PlotPanelMixin(UiMixinTyping):
                     col,
                     weight=1 if col < per_row else 0,
                     minsize=0,
-                    uniform="plot_view_buttons" if col < per_row else "",
+                    uniform=(
+                        "plot_view_buttons" if col < per_row and width >= 5 * max(required) else ""
+                    ),
                 )
         except Exception:
             pass
@@ -288,14 +326,18 @@ class PlotPanelMixin(UiMixinTyping):
         """Keep plot and traces split by a draggable sash; never overlay traces on plots."""
         if not hasattr(self, "plot_body") or not hasattr(self, "trace_panel"):
             return
-        self._selected_views() if hasattr(self, "plot_view_vars") else []
         live_only = bool(
             getattr(self, "_plot_live_only", False)
             or getattr(self, "_run_state", "idle") in {"running", "paused", "stopping"}
         )
         try:
             self.canvas_widget.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
-            self._ensure_plot_trace_panes(show_plot=True, show_trace=not live_only)
+            show_results = not live_only and bool(self._datasets.all())
+            self._ensure_plot_trace_panes(show_plot=True, show_trace=show_results)
+            if live_only or show_results or not self._selected_views():
+                self.empty_plot.grid_remove()
+            else:
+                self.empty_plot.grid(row=0, column=0)
         except Exception:
             pass
 
@@ -322,7 +364,10 @@ class PlotPanelMixin(UiMixinTyping):
 
     def _on_plot_view_changed(self) -> None:
         self._refresh_plot_view_buttons()
-        self._redraw_all_plots()
+        # A view change may happen while paused. Keep the current acquisition
+        # isolated from stored traces even when no further samples are coming.
+        live = self._run_state in {"running", "paused", "stopping"}
+        self._redraw_all_plots(live_only=live, force=True)
         self.log_event("Plot views updated.")
 
     def _apply_default_views_for_sweep_kind(self, kind: str | None = None) -> None:
@@ -601,6 +646,8 @@ class PlotPanelMixin(UiMixinTyping):
             )
         except Exception:
             pass
+        if hasattr(self, "_refresh_monitor_stats"):
+            self._refresh_monitor_stats()
         live = bool(getattr(self, "_run_state", "idle") in {"running", "paused", "stopping"})
         if live:
             self._redraw_all_plots(live_only=True, force=True)
@@ -825,6 +872,9 @@ class PlotPanelMixin(UiMixinTyping):
 
             views = self._selected_views()
             if not views:
+                if force:
+                    self._axes = self._plot_data_on_figure(self.figure)
+                    self.canvas.draw_idle()
                 return
 
             rows, cols = layout_grid(len(views), self.arrangement.get())
@@ -921,6 +971,8 @@ class PlotPanelMixin(UiMixinTyping):
             return
 
         # Full redraw for non-live plots
+        if hasattr(self, "_refresh_time_history_live_controls"):
+            self._refresh_time_history_live_controls()
         self._update_plot_body_layout()
         self._axes = self._plot_data_on_figure(self.figure)
         try:

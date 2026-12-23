@@ -5,7 +5,7 @@ import threading
 import pytest
 
 from keith_ivt.core.current_range import CurrentRangeControl, CurrentRangeState
-from keith_ivt.models import SweepConfig, SweepKind, SweepMode
+from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint
 from keith_ivt.ui.app_state import AppAction, AppState, RunState
 from keith_ivt.ui.sweep_controller import SweepControllerMixin
 
@@ -27,7 +27,7 @@ class _ControllerHarness(SweepControllerMixin):
         self._pause_event = threading.Event()
         self._x_data = [1.0]
         self._y_data = [2.0]
-        self._live_points = [object()]
+        self._live_points = [SweepPoint(1.0, 0.0007)]
         self._live_config = config
         self._measurement_xy = _ClearableBuffer()
         self._current_range_control = CurrentRangeControl(
@@ -63,8 +63,11 @@ class _ControllerHarness(SweepControllerMixin):
     def _refresh_run_status_from_state(self) -> None:
         pass
 
-    def _reset_live_measurement_status(self) -> None:
-        pass
+    def _clear_live_readout(self) -> None:
+        self.readout_cleared = True
+
+    def _refresh_live_measurement_status(self) -> None:
+        self.display_state = self._run_state
 
     def _close_auto_front_panel_popup(self) -> None:
         self.popup_closed = True
@@ -222,6 +225,9 @@ def test_runtime_error_is_transient_and_recovers_connected_ui_to_idle(monkeypatc
     assert app.app_state.can_start_sweep() is True
     assert app.start_enabled is True
     assert app._live_config is None
+    assert app.display_state == "error"
+    assert app._readout_config is app.config
+    assert app._last_measured_value == 0.0007
     assert app._live_points == []
     assert app._x_data == []
     assert app._y_data == []

@@ -8,16 +8,59 @@ modules.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import parse_current_range_label
 from keith_ivt.drivers.base import DriverCapabilities, instrument_model_from_idn
-from keith_ivt.models import SweepKind, SweepMode
+from keith_ivt.models import SweepConfig, SweepKind, SweepMode
+from keith_ivt.ui.app_state import ConnectionState
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 _READY_STATES = {"idle", "stopped", "completed", "aborted"}
 _RUNTIME_RANGE_STATES = {"running", "paused"}
+
+
+@dataclass(frozen=True, slots=True)
+class LiveReadout:
+    """One presentation of a sampled point and the run's command intent."""
+
+    output: str
+    warning: bool
+    source_label: str
+    source: str
+    measured_label: str
+    measured: str
+    limit: str
+    last: bool
+
+
+def _output_status(
+    connection: ConnectionState,
+    state: str,
+    config: SweepConfig | None,
+    sampled: bool,
+) -> tuple[str, bool]:
+    """These are command indications. A normal sweep never queries OUTPUT."""
+    simulated = connection is ConnectionState.SIMULATED
+    if not simulated and connection is not ConnectionState.CONNECTED:
+        return "Unknown", False
+    if state in {"error", "aborted"} or (state == "idle" and config is not None):
+        return ("SIM · error" if simulated else "Unverified"), True
+    if state == "stopping":
+        return ("SIM · stopping" if simulated else "OFF pending"), True
+    if state == "paused":
+        return ("SIM · hold" if simulated else "Hold · unverified"), True
+    if state in {"running", "preparing"}:
+        if not sampled:
+            return ("SIM · starting" if simulated else "Starting"), False
+        return ("SIM · active" if simulated else "ON requested"), not simulated
+    if state in {"stopped", "completed"} and config is not None:
+        if state == "stopped" or config.output_off_after_run:
+            return ("SIM · off" if simulated else "OFF requested"), False
+        return ("SIM · hold" if simulated else "Unverified"), True
+    return ("SIM · idle" if simulated else "Unverified"), False
 
 
 class MeasurementSemanticsMixin(UiMixinTyping):
@@ -136,28 +179,39 @@ class MeasurementSemanticsMixin(UiMixinTyping):
             return "N/A"
         return super()._current_range_status_fragment()
 
-    def _refresh_live_measurement_status(self) -> None:
-        src_label, meas_label, cmpl_unit = self._current_source_measure_labels()
-        source_unit = "A" if src_label.startswith("I") else "V"
-        measure_unit = "V" if meas_label.startswith("V") else "A"
-        try:
-            compliance_value = float(self.compliance.get())
-        except Exception:
-            compliance_value = None
-        range_text = (
-            f"Irange {self._current_range_status_fragment()}"
-            if self._is_current_measurement()
-            else "Vrange N/A"
+    def _live_readout(self) -> LiveReadout:
+        """Use the sampled run's immutable settings, never a later editor value."""
+        state = self._run_state
+        connection = self.app_state.connection_state
+        config: SweepConfig | None = self._live_config or self._readout_config
+        current_measurement = (
+            config.measure_scpi == "CURR" if config is not None else self._is_current_measurement()
         )
-        text = (
-            f"{src_label} {self._format_eng_value(getattr(self, '_last_source_value', None), source_unit)} · "
-            f"{meas_label} {self._format_eng_value(getattr(self, '_last_measured_value', None), measure_unit)} · "
-            f"{range_text} · "
-            f"Cmpl {self._format_eng_value(compliance_value, cmpl_unit)}"
+        source_unit, measured_unit = ("V", "A") if current_measurement else ("A", "V")
+        source = measured = limit = None
+        if config is not None and self._connected:
+            limit = config.compliance
+            source = self._last_source_value
+            measured = self._last_measured_value
+        sampled = measured is not None
+        last = sampled and state != "running"
+        output, warning = _output_status(connection, state, config, sampled)
+        name = "Current" if current_measurement else "Voltage"
+        constant = config is not None and config.sweep_kind is SweepKind.CONSTANT_TIME
+        if sampled and constant and config is not None:
+            # Measurement-only transfers may have no source readback at all.
+            source = config.constant_value
+        return LiveReadout(
+            output=output,
+            warning=warning,
+            source_label=("Set " if constant else "Source ")
+            + ("V" if current_measurement else "I"),
+            source=self._format_eng_value(source, source_unit),
+            measured_label=f"Last {name.lower()}" if last else name,
+            measured=self._format_eng_value(measured, measured_unit),
+            limit=self._format_eng_value(limit, measured_unit),
+            last=last,
         )
-        if hasattr(self, "measurement_status_text"):
-            self.measurement_status_text.set(text)
-        self._refresh_front_panel_popup()
 
     def _refresh_front_panel_range_widgets(self) -> None:
         # Let the mature status-bar implementation populate values and menus,
@@ -167,6 +221,11 @@ class MeasurementSemanticsMixin(UiMixinTyping):
             return
 
         connected = bool(getattr(self, "_connected", False))
+        run_state = getattr(self, "_run_state", "idle")
+        # Settle/discard are frozen into SweepConfig when Start is pressed.
+        editable = connected and self._is_current_measurement() and run_state in _READY_STATES
+        for field in ("_front_panel_settle_entry", "_front_panel_discard_entry"):
+            self._set_widget_state(getattr(self, field, None), "normal" if editable else "disabled")
         if not self._is_current_measurement():
             for attr in (
                 "_front_panel_range_mode_value",
@@ -193,7 +252,6 @@ class MeasurementSemanticsMixin(UiMixinTyping):
             self._set_widget_state(getattr(self, "_front_panel_lock_btn", None), "disabled")
             return
 
-        run_state = getattr(self, "_run_state", "idle")
         editable_or_runtime = connected and (
             run_state in _READY_STATES or run_state in _RUNTIME_RANGE_STATES
         )
@@ -238,9 +296,11 @@ class MeasurementSemanticsMixin(UiMixinTyping):
                     )
                 )
             if warning is not None:
-                if auto and not telemetry_enabled:
+                if not connected:
+                    warning.configure(text="Connect an instrument to configure the current range.")
+                elif auto and not telemetry_enabled:
                     warning.configure(
-                        text="Live autorange transitions are not monitored in Fast. Select a fixed measurement range before the run for quantitative work."
+                        text="Range changes are not monitored. Use a fixed range for quantitative work."
                     )
                 elif auto:
                     warning.configure(
@@ -248,17 +308,18 @@ class MeasurementSemanticsMixin(UiMixinTyping):
                     )
                 else:
                     warning.configure(
-                        text="Fixed range is active; readings remain continuous unless overload occurs."
+                        text="Fixed range selected. Check for overload during acquisition."
                     )
         except Exception:
             pass
 
     def _on_mode_changed(self, *_args) -> None:
         super()._on_mode_changed(*_args)
-        try:
+        previous = getattr(self, "_readout_config", None)
+        if previous is not None and previous.mode.value != self.mode.get():
+            self._clear_live_readout()
+        else:
             self._refresh_live_measurement_status()
-        except Exception:
-            pass
 
     def _detect_capabilities_from_idn(self, idn: str) -> DriverCapabilities:
         text = str(idn or "").upper()

@@ -25,6 +25,7 @@ src/keith_ivt/
   diagnostics/                  UI/hardware diagnostics
   ui/app_state.py               run/connection state model
   ui/simple_app.py              Tk composition root
+  ui/live_monitor.py            embedded readout and setup/monitor layout
   ui/*_controller.py            hardware/run/update workflows
   ui/plot_*.py                  plot rendering/interaction
   ui/trace_*.py                 trace table/actions
@@ -42,6 +43,10 @@ Validation should complete before source output can be enabled. Success, Stop, a
 Queue draining is bounded and live plotting is throttled independently of acquisition timing.
 
 Time-plot controls are display-only. During an active run the operator may switch between `All data` and `Last N points` and change N. Those changes must affect only rendered data; authoritative acquisition buffers/results/exports remain complete.
+
+The embedded monitor and the separate panel share a readout from `measurement_semantics.py`. Output labels describe command intent or simulation. They never add an instrument query. Stopping, pausing and completion keep the last acquired sample and its run configuration together. A new run or connection clears stale values. The displayed average rate uses the span between the first and latest samples, including any pauses. The Time window changes neither that rate nor the stored trace.
+
+A run swaps the editor pane for a compact summary while preserving the original widgets and canvas. The operator can reopen the editor without changing acquisition state. Results restore the editor and trace table. The `show_front_panel_on_start` preference controls the separate window only. Its default is off and saved preferences are honored.
 
 ### Settings contract
 

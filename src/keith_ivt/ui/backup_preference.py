@@ -23,6 +23,7 @@ class AutoBackupPreferenceMixin(UiMixinTyping):
         was_stopping = self._run_state == "stopping" or self._stop_requested
         self._set_run_state("stopped" if was_stopping else "completed")
         self._last_result = result
+        self._retain_last_reading(result.config, result.points)
         trace = self._datasets.add_result(result, result.config.device_name)
         self._selected_trace_id = trace.trace_id
         self._live_points.clear()
@@ -44,7 +45,7 @@ class AutoBackupPreferenceMixin(UiMixinTyping):
             self.backup_text.set("Backup: auto-save off")
             self.log_event("Sweep completed. Automatic backup is disabled in Default Settings.")
 
-        self._reset_live_measurement_status()
+        self._refresh_live_measurement_status()
         self._close_auto_front_panel_popup()
 
 

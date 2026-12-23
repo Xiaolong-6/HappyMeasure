@@ -33,7 +33,7 @@
   "ui_font_family": "Verdana",
   "ui_font_size": 10,
   "ui_theme": "Light",
-  "show_front_panel_on_start": true,
+  "show_front_panel_on_start": false,
   "default_delay_s": 0.0,
   "check_updates_on_startup": true
 }

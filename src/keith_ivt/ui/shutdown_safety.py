@@ -25,8 +25,8 @@ class ShutdownSafetyMixin(UiMixinTyping):
         except Exception:
             pass
         self._set_run_state("stopping")
-        self._reset_live_measurement_status()
-        self._close_auto_front_panel_popup()
+        # Keep the last reading and pending status visible until cleanup returns.
+        self._refresh_live_measurement_status()
         self.log_event(
             "Stop requested. Active instrument I/O must return before OUTPUT OFF cleanup can complete."
         )

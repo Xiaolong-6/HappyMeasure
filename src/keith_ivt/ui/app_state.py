@@ -419,6 +419,8 @@ class AppState:
             RunState.PAUSED: {
                 RunState.SWEEPING,
                 RunState.STOPPING,
+                # The worker may finish before Tk processes the Pause request.
+                RunState.COMPLETED,
                 RunState.ERROR,
                 RunState.ABORTED,
             },

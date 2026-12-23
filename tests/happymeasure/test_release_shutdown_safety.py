@@ -131,8 +131,8 @@ class _Harness(ShutdownSafetyMixin, _Base):
     def _update_run_button_states(self) -> None:
         pass
 
-    def _reset_live_measurement_status(self) -> None:
-        pass
+    def _refresh_live_measurement_status(self) -> None:
+        self.display_state = self._run_state
 
     def _close_auto_front_panel_popup(self) -> None:
         pass
@@ -153,5 +153,6 @@ def test_abort_is_cooperative_and_sets_stop_event() -> None:
     app.abort_sweep()
     assert app._stop_event.is_set()
     assert app._run_state == "stopping"
+    assert app.display_state == "stopping"
     assert app.app_state.stop_requested is True
     assert "must return" in app.logs[-1]

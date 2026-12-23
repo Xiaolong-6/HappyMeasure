@@ -218,7 +218,7 @@ class HardwareControllerMixin(UiMixinTyping):
                 self.log_event(f"Run state: {previous} -> {state}")
             except Exception:
                 pass
-        self._safe_configure("pause_btn", text="▶ Resume" if state == "paused" else "⏸ Pause")
+        self._safe_configure("pause_btn", text="Resume" if state == "paused" else "Pause")
         self._refresh_run_status_from_state()
         self._update_run_button_states()
 
@@ -237,6 +237,8 @@ class HardwareControllerMixin(UiMixinTyping):
         self._set_hardware_fields_state()
         self._set_sweep_fields_state()
         self._set_operator_identity_state()
+        if hasattr(self, "_sync_monitor_workspace"):
+            self._sync_monitor_workspace()
 
     def _set_hardware_fields_state(self) -> None:
         busy = getattr(self, "_run_state", "idle") not in {

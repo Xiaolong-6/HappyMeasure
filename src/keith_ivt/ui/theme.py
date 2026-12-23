@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 
 from keith_ivt.data.settings import load_settings
-
-
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
@@ -15,20 +13,16 @@ class ThemeMixin(UiMixinTyping):
             self.style.theme_use("clam")
         except Exception:
             pass
-        try:
-            import tkinter.font as tkfont
+        settings = getattr(self, "settings", None) or load_settings()
+        family = settings.ui_font_family
+        size = int(settings.ui_font_size)
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+            try:
+                tkfont.nametofont(name, root=self.root).configure(family=family, size=size)
+            except Exception:
+                pass
 
-            family = getattr(self, "settings", load_settings()).ui_font_family
-            size = int(getattr(self, "settings", load_settings()).ui_font_size)
-            for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
-                try:
-                    tkfont.nametofont(name).configure(family=family, size=size)
-                except Exception:
-                    pass
-        except Exception:
-            pass
-
-        theme = getattr(getattr(self, "settings", None), "ui_theme", "Light")
+        theme = settings.ui_theme
         if theme in {"Nordic Light"}:
             theme = "Light"
         elif theme in {"High contrast", "High Contrast"}:
@@ -70,48 +64,48 @@ class ThemeMixin(UiMixinTyping):
             status_border = 1
         elif dark:
             self._palette = {
-                "bg": "#151A1E",
-                "panel": "#151A1E",
-                "card": "#20262B",
-                "nav": "#1B2126",
-                "nav_active": "#27323A",
-                "fg": "#EEF3F5",
-                "muted": "#A7B1B8",
-                "border": "#364149",
-                "input": "#20262B",
-                "button": "#242C32",
-                "disabled": "#2A3035",
-                "button_active": "#303A42",
-                "accent": "#5AA9E6",
-                "forest": "#4EC9A6",
-                "danger": "#E66C66",
-                "plot_bg": "#1B2025",
-                "grid": "#364149",
-                "splitter": "#303A42",
+                "bg": "#131E27",
+                "panel": "#1B2833",
+                "card": "#1B2833",
+                "nav": "#16232E",
+                "nav_active": "#1E4144",
+                "fg": "#E9F0F5",
+                "muted": "#B3C5D1",
+                "border": "#405262",
+                "input": "#1B2833",
+                "button": "#223443",
+                "disabled": "#25313A",
+                "button_active": "#2C414F",
+                "accent": "#67E5D2",
+                "forest": "#54D8C0",
+                "danger": "#FF999B",
+                "plot_bg": "#192631",
+                "grid": "#405262",
+                "splitter": "#2C414F",
             }
             frame_border = 0
             frame_relief = "flat"
             status_border = 0
         else:
             self._palette = {
-                "bg": "#F7F9FB",
+                "bg": "#F2F6F9",
                 "panel": "#FFFFFF",
                 "card": "#FFFFFF",
                 "nav": "#FFFFFF",
-                "nav_active": "#EAF5FF",
-                "fg": "#1F2933",
-                "muted": "#66788A",
-                "border": "#D6E3EA",
+                "nav_active": "#DFF3F0",
+                "fg": "#192E40",
+                "muted": "#52697D",
+                "border": "#C9D7E1",
                 "input": "#FFFFFF",
                 "button": "#FFFFFF",
                 "disabled": "#EEF3F6",
-                "button_active": "#EEF7FF",
-                "accent": "#3498DB",
-                "forest": "#1ABC9C",
-                "danger": "#E74C3C",
+                "button_active": "#EAF3F5",
+                "accent": "#046D68",
+                "forest": "#04735E",
+                "danger": "#B52F30",
                 "plot_bg": "#FFFFFF",
-                "grid": "#ECEFF2",
-                "splitter": "#DDEAF1",
+                "grid": "#E4EBF0",
+                "splitter": "#DCE5EB",
             }
             frame_border = 0
             frame_relief = "flat"
@@ -124,12 +118,14 @@ class ThemeMixin(UiMixinTyping):
         fg = self._palette["fg"]
         muted = self._palette["muted"]
         disabled_bg = self._palette["disabled"]
-        disabled_fg = "#B8C3CA" if dark else ("#000000" if debug else "#5F7080")
+        disabled_fg = "#B8C3CA" if dark else ("#000000" if debug else "#586C7D")
         button_bg = self._palette["button"]
         button_active = self._palette["button_active"]
         border = self._palette["border"]
         input_bg = self._palette["input"]
         card = self._palette["card"]
+        ink_on_accent = "#101E27" if dark else "#FFFFFF"
+        heading_font = (family, size, "bold")
         self.root.configure(bg=bg)
 
         self.style.configure("TFrame", background=panel, borderwidth=0)
@@ -161,7 +157,7 @@ class ThemeMixin(UiMixinTyping):
             "StatusCell.TLabel",
             background=bg,
             foreground=muted,
-            padding=(8, 5),
+            padding=(6, 4),
             relief="solid" if debug else "flat",
             borderwidth=status_border,
             bordercolor=border,
@@ -194,13 +190,17 @@ class ThemeMixin(UiMixinTyping):
             "SectionHeader.TLabel",
             background=bg,
             foreground=fg,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 1,
-                "bold",
-            ),
+            font=(family, size + 1, "bold"),
+        )
+        self.style.configure(
+            "SettingsHeading.TLabel", background=card, foreground=fg, font=heading_font
         )
         self.style.configure("TCheckbutton", background=label_bg, foreground=fg)
+        self.style.map(
+            "TCheckbutton",
+            background=[("active", button_active), ("focus", button_active)],
+            foreground=[("disabled", disabled_fg), ("active", fg)],
+        )
         for label_style, label_background in (
             ("TLabel", label_bg),
             ("Card.TLabel", card),
@@ -221,7 +221,7 @@ class ThemeMixin(UiMixinTyping):
             "TButton",
             background=button_bg,
             foreground=fg,
-            padding=(11, 7),
+            padding=(8, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -238,7 +238,7 @@ class ThemeMixin(UiMixinTyping):
             "Soft.TButton",
             background=button_bg,
             foreground=fg,
-            padding=(9, 6),
+            padding=(8, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -255,10 +255,12 @@ class ThemeMixin(UiMixinTyping):
             fieldbackground=input_bg,
             foreground=fg,
             insertcolor=fg,
-            padding=(7, 5),
+            padding=(6, 4),
             borderwidth=1,
             relief="solid",
             bordercolor=border,
+            lightcolor=input_bg,
+            darkcolor=input_bg,
         )
         self.style.configure(
             "TCombobox",
@@ -267,10 +269,12 @@ class ThemeMixin(UiMixinTyping):
             foreground=fg,
             selectbackground=input_bg,
             selectforeground=fg,
-            padding=(7, 5),
+            padding=(6, 4),
             borderwidth=1,
             relief="solid",
             bordercolor=border,
+            lightcolor=input_bg,
+            darkcolor=input_bg,
             arrowcolor=muted,
         )
         self.style.map(
@@ -283,30 +287,35 @@ class ThemeMixin(UiMixinTyping):
         self.style.map(
             "TCombobox",
             bordercolor=[("focus", self._palette["accent"])],
-            fieldbackground=[("readonly", input_bg), ("disabled", disabled_bg)],
-            background=[("readonly", input_bg), ("disabled", disabled_bg)],
-            foreground=[("readonly", fg), ("disabled", disabled_fg)],
-            arrowcolor=[("readonly", muted), ("disabled", disabled_fg)],
+            fieldbackground=[("disabled", disabled_bg), ("readonly", input_bg)],
+            background=[("disabled", disabled_bg), ("readonly", input_bg)],
+            foreground=[("disabled", disabled_fg), ("readonly", fg)],
+            arrowcolor=[("disabled", disabled_fg), ("readonly", muted)],
         )
         self.style.configure(
             "Treeview",
             background=card,
             fieldbackground=card,
             foreground=fg,
-            rowheight=max(24, int(getattr(self.settings, "ui_font_size", 10)) + 15),
+            rowheight=max(
+                25, tkfont.nametofont("TkDefaultFont", root=self.root).metrics("linespace") + 8
+            ),
             borderwidth=1 if debug else 0,
             relief="solid" if debug else "flat",
             bordercolor=border,
         )
+        self.style.map("Treeview", background=[("selected", active)], foreground=[("selected", fg)])
         self.style.configure(
             "Treeview.Heading",
+            font=heading_font,
+            padding=(3, 5),
             background=button_bg,
             foreground=fg,
             relief="solid" if debug else "flat",
             borderwidth=1 if debug else 0,
         )
 
-        scrollbar_bg = "#D6E5EA" if not dark else "#303941"
+        scrollbar_bg = "#D6E2E9" if not dark else "#344855"
         scrollbar_active = self._palette["accent"]
         scrollbar_trough = bg
         for style_name in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
@@ -337,13 +346,15 @@ class ThemeMixin(UiMixinTyping):
             "TPanedwindow", background=self._palette["splitter"], borderwidth=0, relief="flat"
         )
         self.style.configure("Topbar.TFrame", background=card, borderwidth=0)
-        self.style.configure("Topbar.TLabel", background=card, foreground=fg)
+        self.style.configure(
+            "Topbar.TLabel", background=card, foreground=fg, font=(family, size + 2, "bold")
+        )
         self.style.configure("Help.TLabel", background=card, foreground=muted)
         self.style.configure(
             "MenuIcon.TButton",
             background=button_bg,
             foreground=fg,
-            padding=(9, 6),
+            padding=(8, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -367,68 +378,35 @@ class ThemeMixin(UiMixinTyping):
             "DrawerTitle.TLabel",
             background=nav,
             foreground=fg,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 5,
-                "bold",
-            ),
+            font=(family, size + 1, "bold"),
         )
         self.style.configure(
-            "DrawerSubtitle.TLabel",
-            background=nav,
-            foreground=muted,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 1,
-            ),
+            "DrawerSubtitle.TLabel", background=nav, foreground=muted, font=(family, size)
         )
         self.style.configure("DrawerMuted.TLabel", background=nav, foreground=muted)
-        self.style.configure(
-            "Drawer.TButton",
-            background=nav,
-            foreground=fg,
-            anchor="w",
-            padding=(14, 11),
-            relief="solid" if debug else "flat",
-            borderwidth=button_border if debug else 0,
-            bordercolor=border,
-            focuscolor=nav,
-            focusthickness=0,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 1,
-            ),
-        )
-        self.style.map(
-            "Drawer.TButton",
-            background=[("active", active), ("pressed", active)],
-            relief=[("pressed", "solid")],
-        )
-        self.style.configure(
-            "Active.Drawer.TButton",
-            background=active,
-            foreground=self._palette["accent"] if not debug else fg,
-            anchor="w",
-            padding=(14, 11),
-            relief="solid" if debug else "flat",
-            borderwidth=button_border if debug else 0,
-            bordercolor=border,
-            focuscolor=panel,
-            focusthickness=0,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 1,
-                "bold",
-            ),
-        )
-        self.style.map(
-            "Active.Drawer.TButton", background=[("active", active), ("pressed", active)]
-        )
+        for name, selected in (("Drawer.TButton", False), ("Active.Drawer.TButton", True)):
+            self.style.configure(
+                name,
+                background=active if selected else nav,
+                foreground=self._palette["accent"] if selected and not debug else fg,
+                anchor="w",
+                padding=(10, 8),
+                relief="solid" if debug else "flat",
+                borderwidth=button_border if debug else 0,
+                bordercolor=border,
+                focuscolor=nav,
+                focusthickness=0,
+                font=heading_font if selected else (family, size),
+            )
+            self.style.map(
+                name,
+                background=[("active", active), ("focus", active), ("pressed", active)],
+            )
         self.style.configure(
             "ViewOn.TButton",
             background=self._palette["accent"],
-            foreground="#FFFFFF" if not dark else "#101418",
-            padding=(10, 5),
+            foreground=ink_on_accent,
+            padding=(7, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -439,7 +417,7 @@ class ThemeMixin(UiMixinTyping):
             "ViewOff.TButton",
             background=button_bg,
             foreground=fg,
-            padding=(10, 5),
+            padding=(7, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -456,8 +434,8 @@ class ThemeMixin(UiMixinTyping):
         self.style.configure(
             "ToggleOn.TButton",
             background=self._palette["accent"],
-            foreground="#FFFFFF" if not dark else "#101418",
-            padding=(9, 6),
+            foreground=ink_on_accent,
+            padding=(8, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -468,7 +446,7 @@ class ThemeMixin(UiMixinTyping):
             "ToggleOff.TButton",
             background=button_bg,
             foreground=fg,
-            padding=(9, 6),
+            padding=(8, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
@@ -477,15 +455,18 @@ class ThemeMixin(UiMixinTyping):
         )
         self.style.map(
             "ToggleOn.TButton",
-            background=[("active", self._palette["accent"]), ("pressed", self._palette["accent"])],
+            background=[("disabled", disabled_bg), ("active", self._palette["accent"])],
+            foreground=[("disabled", disabled_fg)],
         )
         self.style.map(
-            "ToggleOff.TButton", background=[("active", button_active), ("pressed", button_active)]
+            "ToggleOff.TButton",
+            background=[("disabled", disabled_bg), ("active", button_active)],
+            foreground=[("disabled", disabled_fg)],
         )
         self.style.configure(
             "Start.TButton",
             background=self._palette["forest"],
-            foreground="#FFFFFF",
+            foreground=ink_on_accent,
             padding=(10, 7),
             relief="solid",
             borderwidth=button_border,
@@ -493,7 +474,7 @@ class ThemeMixin(UiMixinTyping):
         )
         self.style.map(
             "Start.TButton",
-            background=[("active", self._palette["forest"]), ("disabled", disabled_bg)],
+            background=[("disabled", disabled_bg), ("active", "#76EAD2" if dark else "#035B49")],
             foreground=[("disabled", disabled_fg)],
         )
         self.style.configure(
@@ -507,12 +488,12 @@ class ThemeMixin(UiMixinTyping):
         )
         self.style.map(
             "Pause.TButton",
-            background=[("active", button_active), ("disabled", disabled_bg)],
+            background=[("disabled", disabled_bg), ("active", button_active)],
             foreground=[("disabled", disabled_fg)],
         )
         self.style.configure(
             "Stop.TButton",
-            background=self._palette["danger"],
+            background="#AC3439" if dark else self._palette["danger"],
             foreground="#FFFFFF",
             padding=(10, 7),
             relief="solid",
@@ -522,8 +503,8 @@ class ThemeMixin(UiMixinTyping):
         self.style.map(
             "Stop.TButton",
             background=[
-                ("active", "#FFE1E0" if not dark else "#4A2A2A"),
                 ("disabled", disabled_bg),
+                ("active", "#C03C42" if dark else "#952326"),
             ],
             foreground=[("disabled", disabled_fg)],
         )
@@ -532,26 +513,19 @@ class ThemeMixin(UiMixinTyping):
             "TraceTitle.TLabel",
             background=card,
             foreground=fg,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 1,
-                "bold",
-            ),
+            font=(family, size + 1, "bold"),
         )
         self.style.configure(
             "TinyIcon.TButton",
             background=button_bg,
             foreground=fg,
-            padding=(8, 6),
+            padding=(6, 5),
             relief="solid",
             borderwidth=button_border,
             bordercolor=border,
             focuscolor=button_bg,
             focusthickness=0,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)) + 3,
-            ),
+            font=(family, size + 3),
         )
         self.style.map(
             "TinyIcon.TButton",
@@ -570,11 +544,7 @@ class ThemeMixin(UiMixinTyping):
             "Section.TLabelframe.Label",
             background=card,
             foreground=muted,
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)),
-                "bold",
-            ),
+            font=heading_font,
         )
 
     def apply_ui_appearance(self) -> None:
@@ -583,6 +553,8 @@ class ThemeMixin(UiMixinTyping):
         self.settings.ui_font_size = int(self.ui_font_size.get())
         self.settings.ui_theme = self.ui_theme.get()
         self._init_style()
+        if hasattr(self, "_apply_monitor_theme"):
+            self._apply_monitor_theme()
         try:
             if hasattr(self, "content_canvas"):
                 self.content_canvas.configure(background=self._palette["bg"])
@@ -596,10 +568,8 @@ class ThemeMixin(UiMixinTyping):
                 )
         except Exception:
             pass
-        try:
-            self._refresh_nav_scaling()
-        except Exception:
-            pass
+        # ttk updates requested widths after processing the theme change.
+        self.root.after_idle(self._refresh_nav_scaling)
         try:
             if hasattr(self, "_refresh_live_measurement_status"):
                 self._draw_connection_status_icon(

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import math
 import tkinter as tk
 from tkinter import messagebox
 from tkinter import ttk
 
+from keith_ivt.ui.fast_acquisition import PROFILE_FAST
 from keith_ivt.ui.widgets import add_tip
 
 from keith_ivt.core.adaptive_logic import MAX_ADAPTIVE_POINTS
@@ -181,7 +183,8 @@ class SweepConfigMixin(UiMixinTyping):
             self.start_label.set("Start (V)")
             self.stop_label.set("Stop (V)")
             self.step_label.set("Step (V)")
-            self.const_label.set("Const value (V)")
+            self.const_label.set("Set voltage (V)")
+            source_unit, measure_unit = "V", "A"
             self.compliance_label.set("Compliance (A)")
             source_label = "Voltage source range"
             measure_label = "Current measurement range"
@@ -189,17 +192,22 @@ class SweepConfigMixin(UiMixinTyping):
             self.start_label.set("Start (A)")
             self.stop_label.set("Stop (A)")
             self.step_label.set("Step (A)")
-            self.const_label.set("Const value (A)")
+            self.const_label.set("Set current (A)")
+            source_unit, measure_unit = "A", "V"
             self.compliance_label.set("Compliance (V)")
             source_label = "Current source range"
             measure_label = "Voltage measurement range"
-        for row, label in (
-            (getattr(self, "source_range_row", None), source_label),
-            (getattr(self, "measure_range_row", None), measure_label),
+        quantity = getattr(self, "measure_quantity", None)
+        if quantity is not None and quantity.winfo_exists():
+            quantity.configure(text=f"→ {measure_unit}")
+        for row, label, unit in (
+            (getattr(self, "source_range_row", None), source_label, source_unit),
+            (getattr(self, "measure_range_row", None), measure_label, measure_unit),
         ):
             try:
                 if row and row[0].winfo_exists():
                     row[0].configure(text=label)
+                    row[3].configure(text=unit)
             except Exception:
                 pass
 
@@ -216,6 +224,10 @@ class SweepConfigMixin(UiMixinTyping):
                     and run_state in {"idle", "stopped", "completed", "aborted"}
                 )
                 btn.configure(state="normal" if enabled_kind and editable else "disabled")
+                if enabled_kind:
+                    btn.grid()
+                else:
+                    btn.grid_remove()
         except Exception:
             self.hysteresis_check = None
 
@@ -224,15 +236,19 @@ class SweepConfigMixin(UiMixinTyping):
             return
         for child in self.dynamic_box.winfo_children():
             child.destroy()
+        self.dynamic_box.columnconfigure(0, weight=0)
         self.dynamic_box.columnconfigure(1, weight=1)
         kind = self.sweep_kind.get()
-        try:
-            self.dynamic_box.pack_configure(
-                fill="both" if kind == SweepKind.ADAPTIVE.value else "x",
-                expand=(kind == SweepKind.ADAPTIVE.value),
-            )
-        except Exception:
-            pass
+        for widget in self.constant_row:
+            if kind == SweepKind.CONSTANT_TIME.value:
+                widget.grid()
+            else:
+                widget.grid_remove()
+        adaptive = kind == SweepKind.ADAPTIVE.value
+        position = "before" if kind == SweepKind.STEP.value else "after"
+        self.dynamic_box.pack_configure(
+            fill="both" if adaptive else "x", expand=adaptive, **{position: self.common_box}
+        )
         if kind == SweepKind.STEP.value:
             self._entry(
                 self.dynamic_box,
@@ -256,19 +272,12 @@ class SweepConfigMixin(UiMixinTyping):
                 "Step size. Sweep direction is determined by Start and Stop.",
             )
         elif kind == SweepKind.CONSTANT_TIME.value:
-            self._entry(
-                self.dynamic_box,
-                self.const_label,
-                self.constant_value,
-                0,
-                "Constant source value for time sweep.",
-            )
             self.constant_until_stop_check = self._check(
                 self.dynamic_box,
-                "Constant until Stop",
+                "Run until Stop",
                 self.constant_until_stop,
                 1,
-                "Hold the source at the constant value and measure every interval until Stop is pressed.",
+                "Hold the source at the set value and measure until Stop is pressed.",
                 command=self._refresh_time_config,
             )
             self.duration_row = self._entry(
@@ -276,14 +285,20 @@ class SweepConfigMixin(UiMixinTyping):
                 "Duration (s)",
                 self.duration_s,
                 2,
-                "Total duration for finite time sweep. Disabled for Constant until Stop.",
+                "Total duration for finite time sweep. Disabled for Run until Stop.",
             )
-            self._entry(
+            self.interval_row = self._entry(
                 self.dynamic_box,
                 "Interval (s)",
                 self.interval_s,
                 3,
                 "Sampling interval. Limited by NPLC integration time.",
+            )
+            self.fast_pacing_label = ttk.Label(
+                self.dynamic_box,
+                text="Fast · No fixed interval",
+                style="Card.TLabel",
+                wraplength=210,
             )
             self._update_time_duration_state()
         elif kind == SweepKind.ADAPTIVE.value:
@@ -321,7 +336,8 @@ class SweepConfigMixin(UiMixinTyping):
 
         ttk.Label(
             holder,
-            text="Adaptive segments (one start, stop, step range per line)",
+            text="Segments · start, stop, step",
+            wraplength=210,
             style="Card.TLabel",
         ).grid(row=0, column=0, sticky="w", padx=6, pady=(5, 3))
 
@@ -355,11 +371,11 @@ class SweepConfigMixin(UiMixinTyping):
 
         ttk.Checkbutton(
             holder,
-            text="Remove duplicate scan values",
+            text="Skip duplicates",
             variable=self.adaptive_remove_duplicates,
         ).grid(row=2, column=0, sticky="w", padx=6, pady=(1, 3))
 
-        note = ttk.Label(
+        note = self._wrap_label(
             parent,
             text=(
                 "Syntax: start, stop, step\n"
@@ -369,17 +385,14 @@ class SweepConfigMixin(UiMixinTyping):
                 "Segments run from top to bottom."
             ),
             style="Muted.TLabel",
-            wraplength=420,
-            justify="left",
         )
         note.grid(row=1, column=0, sticky="ew", padx=3, pady=(6, 2))
 
-        ttk.Label(
+        self._wrap_label(
             parent,
+            "",
             textvariable=self.adaptive_validation_text,
             style="Muted.TLabel",
-            wraplength=420,
-            justify="left",
         ).grid(row=2, column=0, sticky="ew", padx=3, pady=(2, 2))
 
         self._adaptive_input_changed()
@@ -494,8 +507,16 @@ class SweepConfigMixin(UiMixinTyping):
                 if pair and len(pair) > 1 and pair[1].winfo_exists():
                     pair[1].configure(state="disabled" if (is_auto or not editable) else "normal")
                 if pair and len(pair) > 2 and pair[2].winfo_exists():
-                    pair[2].configure(state="normal" if editable else "disabled")
-                    self._sync_toggle_button(pair[2], "Auto", auto_var)
+                    pair[2].configure(
+                        state="normal" if editable else "disabled",
+                        text="✓ Auto" if is_auto else "Fixed",
+                        style="ToggleOn.TButton" if is_auto else "ToggleOff.TButton",
+                    )
+                    for widget in (pair[1], pair[3]):
+                        if is_auto:
+                            widget.grid_remove()
+                        else:
+                            widget.grid()
             except Exception:
                 setattr(self, attr, None)
 
@@ -503,6 +524,20 @@ class SweepConfigMixin(UiMixinTyping):
         try:
             kind = self.sweep_kind.get()
             if kind == SweepKind.CONSTANT_TIME.value:
+                profile = getattr(self, "acquisition_profile", None)
+                if profile is not None and profile.get() == PROFILE_FAST:
+                    # Fast reads are host-paced. The saved Standard interval cannot
+                    # predict a sample count, a period, or a time to completion.
+                    duration = "Until stop"
+                    if not self.constant_until_stop.get():
+                        seconds = self.duration_s.get()
+                        if not math.isfinite(seconds) or seconds <= 0:
+                            raise ValueError("Invalid acquisition duration")
+                        duration = f"{seconds:g} s"
+                    self.points_text.set(f"Fast · {duration} · No fixed interval")
+                    self.controls_title_text.set(f"Fast · {duration}")
+                    self._set_sweep_fields_state()
+                    return
                 if self.constant_until_stop.get():
                     values = [float(self.constant_value.get())]
                     per_point = estimate_point_seconds(

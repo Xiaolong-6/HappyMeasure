@@ -37,7 +37,7 @@ class TracePanelMixin(UiMixinTyping):
             self.trace_tree.column(
                 col_name,
                 width=width if shown else 0,
-                minwidth=0,
+                minwidth=min(width, 90) if shown else 0,
                 stretch=(shown and col_name in {"name", "start"}),
             )
 

@@ -26,11 +26,14 @@ Typical run transitions:
 IDLE -> PREPARING -> SWEEPING -> COMPLETED
 IDLE -> PREPARING -> SWEEPING -> PAUSED -> SWEEPING
 SWEEPING/PAUSED -> STOPPING -> STOPPED
+PAUSED -> COMPLETED (worker already finished)
 SWEEPING/PAUSED/STOPPING -> ERROR
 SWEEPING/PAUSED/STOPPING/PREPARING -> ABORTED
 ERROR -> IDLE
 STOPPED/COMPLETED/ABORTED -> next PREPARING/allowed ready transition
 ```
+
+Pause requests leave the source setting in place. If the worker finishes a finite sweep before Tk processes the pending completion message, that message ends the paused run directly. No resume command or additional sample is needed. A pending Stop still ends in STOPPED after successful cleanup.
 
 Stop/pause request flags are transient operator state. Completion/stop/abort/force-idle paths clear them so a later run does not inherit stale control state.
 

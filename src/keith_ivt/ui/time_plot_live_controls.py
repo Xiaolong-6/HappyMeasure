@@ -17,7 +17,7 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
         self.time_history_live_frame = ttk.Frame(toolbar, style="ToolbarInner.TFrame")
         self.time_history_live_frame.grid(row=0, column=2, sticky="e", padx=(12, 0))
 
-        ttk.Label(self.time_history_live_frame, text="History", style="Card.TLabel").grid(
+        ttk.Label(self.time_history_live_frame, text="Live history", style="Card.TLabel").grid(
             row=0, column=0, sticky="e", padx=(0, 5)
         )
         self.time_history_live_combo = ttk.Combobox(
@@ -25,7 +25,7 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
             textvariable=self.time_plot_history_mode,
             values=TIME_HISTORY_MODES,
             state="readonly",
-            width=13,
+            width=12,
         )
         self.time_history_live_combo.grid(row=0, column=1, sticky="e")
 
@@ -59,16 +59,37 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
         self.time_history_live_points.bind(
             "<FocusOut>", self._on_live_time_history_points_changed, add="+"
         )
+        toolbar.bind("<Configure>", self._size_history_controls, add="+")
         self._refresh_time_history_live_controls()
+
+    def _size_history_controls(self, _event=None) -> None:
+        frame = self.time_history_live_frame
+        if not frame.winfo_manager():
+            return
+        toolbar = frame.master
+        cell = max(btn.winfo_reqwidth() for btn in self.plot_view_buttons.values()) + 5
+        wrap = toolbar.winfo_width() < frame.winfo_reqwidth() + 5 * cell + 100
+        frame.grid_configure(
+            row=1 if wrap else 0,
+            column=0 if wrap else 2,
+            columnspan=3 if wrap else 1,
+            padx=(0 if wrap else 12, 0),
+            pady=(5 if wrap else 0, 0),
+        )
 
     def _refresh_time_history_live_controls(self) -> None:
         frame = getattr(self, "time_history_live_frame", None)
         if frame is None:
             return
         try:
-            time_visible = bool(self.plot_view_vars[PlotView.SIGNAL_TIME].get())
+            # Finished traces always show the complete series. The window
+            # selector returns at the next Start or when the last trace is removed.
+            time_visible = bool(self.plot_view_vars[PlotView.SIGNAL_TIME].get()) and (
+                self._run_state in {"running", "paused", "stopping"} or not self._datasets.all()
+            )
             if time_visible:
                 frame.grid()
+                self._size_history_controls()
             else:
                 frame.grid_remove()
             points = getattr(self, "time_history_live_points", None)
@@ -108,6 +129,7 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
 
     def _on_plot_view_changed(self) -> None:
         super()._on_plot_view_changed()
+        self._refresh_monitor_stats()
         self._refresh_time_history_live_controls()
 
     def _apply_default_views_for_sweep_kind(self, kind: str | None = None) -> None:

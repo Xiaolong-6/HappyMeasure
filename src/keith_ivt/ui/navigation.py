@@ -7,22 +7,14 @@ from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.widgets import add_tip
 from keith_ivt.version import APP_NAME
 
-NAV_ITEMS = {
-    "Hardware": ("🔌", "Hardware"),
-    "Sweep": ("📈", "Sweep"),
-    "Preset": ("💾", "Preset"),
-    "Restore": ("🧰", "Restore"),
-    "Settings": ("⚙️", "Settings"),
-    "Log": ("📋", "Log"),
-    "About": ("ℹ️", "About"),
-}
+NAV_ITEMS = ("Hardware", "Sweep", "Preset", "Restore", "Settings", "Log", "About")
 
 NAV_TIPS = {
     "Hardware": "Connect to a real Keithley instrument or use the debug simulator; review detected model and terminal/sense settings.",
     "Sweep": "Configure source mode, sweep type, compliance, ranges, and step/time/adaptive sweep parameters before running.",
     "Preset": "Save and restore common measurement setups such as mode, ranges, compliance, and sweep parameters.",
     "Restore": "Recover automatically backed-up sweep data and import previous measurement CSV files.",
-    "Settings": "Adjust simulator mode, logging, cache behavior, UI font, UI scale, and light/dark/debug themes.",
+    "Settings": "Choose display, front panel, data logging and developer preferences.",
     "Log": "Review recent application events and diagnostics; use this when debugging connection, sweep, or export issues.",
     "About": "View version, release/update status, supported hardware, safety notes, and release-page access.",
 }
@@ -34,76 +26,58 @@ class NavigationMixin(UiMixinTyping):
     Contract: navigation changes only the page body and title; connection
     status remains owned by StatusBarMixin.  The rail reserves a real grid
     column when open, so it pushes the workspace instead of floating over it.
-    It is hidden only by the hamburger button or Escape, not by outside clicks.
+    Menu toggles the rail and Escape hides it. Outside clicks leave it alone.
     """
 
     NAV_ITEMS = NAV_ITEMS
     NAV_TIPS = NAV_TIPS
 
     def _build_navigation_drawer(self) -> None:
-        """Build a persistent Outlook-style side rail."""
+        """Group setup and data pages above the less frequent application tools."""
         self._drawer_open = True
         self._drawer_animating = False
-        self._drawer_width = self._nav_drawer_width()
-        self.drawer_frame = ttk.Frame(self.root, style="Drawer.TFrame", width=self._drawer_width)
-        self.drawer_frame.grid(row=0, column=0, rowspan=3, sticky="nsw")
-        self.drawer_frame.grid_propagate(False)
-        self.drawer_frame.bind("<Escape>", lambda _e: self._hide_drawer(), add="+")
+        self.drawer_frame = ttk.Frame(self.root, style="Drawer.TFrame")
+        self.drawer_frame.grid(row=0, column=0, rowspan=4, sticky="nsw")
+        # Children use pack, so only pack_propagate honours the measured width.
+        self.drawer_frame.pack_propagate(False)
 
         self.drawer_title = ttk.Label(self.drawer_frame, text=APP_NAME, style="DrawerTitle.TLabel")
-        self.drawer_title.pack(anchor="w", padx=16, pady=(18, 4))
-        self.drawer_subtitle = ttk.Label(
-            self.drawer_frame,
-            text="Your lab buddy",
-            style="DrawerSubtitle.TLabel",
-        )
-        self.drawer_subtitle.pack(anchor="w", padx=16, pady=(0, 14))
-
+        self.drawer_title.pack(anchor="w", padx=12, pady=(16, 12))
         self.nav_buttons: dict[str, ttk.Button] = {}
-        for name, (icon, label) in self.NAV_ITEMS.items():
+        for name in self.NAV_ITEMS:
             btn = ttk.Button(
                 self.drawer_frame,
-                text=f"{icon}  {label}",
+                text=name,
+                width=0,
                 style="Drawer.TButton",
                 command=partial(self._show_nav, name),
             )
-            btn.pack(fill="x", padx=(8, 10), pady=2)
-            add_tip(btn, self.NAV_TIPS.get(name, f"Open {label} panel"))
+            btn.pack(fill="x", padx=6, pady=(15 if name == "Settings" else 2, 2))
+            add_tip(btn, self.NAV_TIPS[name])
             self.nav_buttons[name] = btn
         self.nav_version_label = ttk.Label(
             self.drawer_frame,
             textvariable=self.version_text,
             style="DrawerSubtitle.TLabel",
         )
-        self.nav_version_label.pack(side="bottom", anchor="w", padx=16, pady=14)
-
+        self.nav_version_label.pack(side="bottom", anchor="w", padx=12, pady=12)
+        self._refresh_nav_scaling()
         self.root.bind("<Escape>", lambda _e: self._hide_drawer(), add="+")
 
     def _nav_drawer_width(self) -> int:
-        try:
-            size = (
-                int(self.ui_font_size.get())
-                if hasattr(self, "ui_font_size")
-                else int(getattr(self.settings, "ui_font_size", 10))
-            )
-        except Exception:
-            size = 10
-        # Wider only when the font actually needs it.  The side rail stays
-        # compact on laboratory 1080p screens but avoids clipping at high UI
-        # scales on 4K displays.
-        return max(190, min(300, 132 + size * 9))
+        """Fit the product name and labels with the user's font and Tk DPI."""
+        return max(
+            144,
+            self.drawer_title.winfo_reqwidth() + 24,
+            max(btn.winfo_reqwidth() for btn in self.nav_buttons.values()) + 20,
+        )
 
     def _refresh_nav_scaling(self) -> None:
+        if not hasattr(self, "drawer_frame") or not self.drawer_frame.winfo_exists():
+            return
         self._drawer_width = self._nav_drawer_width()
-        try:
-            if getattr(self, "drawer_frame", None) is not None and self.drawer_frame.winfo_exists():
-                if getattr(self, "_drawer_open", False):
-                    self.drawer_frame.configure(width=self._drawer_width)
-                    self.drawer_frame.grid(row=0, column=0, rowspan=3, sticky="nsw")
-                else:
-                    self.drawer_frame.configure(width=0)
-        except Exception:
-            pass
+        if self._drawer_open:
+            self.drawer_frame.configure(width=self._drawer_width)
 
     def _toggle_drawer(self) -> None:
         if getattr(self, "_drawer_open", False):
@@ -132,7 +106,7 @@ class NavigationMixin(UiMixinTyping):
             if final_open:
                 self._drawer_width = max(1, int(width or self._nav_drawer_width()))
                 self.drawer_frame.configure(width=self._drawer_width)
-                self.drawer_frame.grid(row=0, column=0, rowspan=3, sticky="nsw")
+                self.drawer_frame.grid()
                 self.drawer_frame.focus_set()
             else:
                 self.drawer_frame.configure(width=0)

@@ -202,8 +202,62 @@ def test_tk_app_instantiates_expected_workspace_structure() -> None:
         assert app.status_connection_text.get() == expected_status
         assert app.action_bar.master is app.root
         assert app.status_bar.master is app.root
-        assert int(app.action_bar.grid_info()["row"]) == 1
-        assert int(app.status_bar.grid_info()["row"]) == 2
+        assert int(app.action_bar.grid_info()["row"]) == 2
+        assert int(app.status_bar.grid_info()["row"]) == 3
         assert hasattr(app, "drawer_frame")
+    finally:
+        app.root.destroy()
+
+
+def test_tk_narrow_sweep_fields_and_fast_profile_locks() -> None:
+    from keith_ivt.ui.simple_app import SimpleKeithIVtApp
+
+    app = SimpleKeithIVtApp()
+    try:
+        # Simulate connection state only. No driver or hardware is opened.
+        app.debug.set(True)
+        app._connected = True
+        app.sweep_kind.set("TIME")
+        app._show_nav("Sweep")
+        app.root.update_idletasks()
+        app.main_pane.sashpos(0, 285)
+        app.root.update_idletasks()
+        assert not app.hysteresis_check.winfo_manager()
+        for row in (app.compliance_row, app.constant_row, app.nplc_row, app.delay_row):
+            assert row[1].winfo_width() >= 80
+
+        for mode, units in (("CURR", ("A", "V")), ("VOLT", ("V", "A"))):
+            app.mode.set(mode)
+            for row, auto, unit in zip(
+                (app.source_range_row, app.measure_range_row),
+                (app.auto_source_range, app.auto_measure_range),
+                units,
+                strict=True,
+            ):
+                auto.set(True)
+                assert not row[1].winfo_manager()
+                row[2].invoke()
+                app.root.update_idletasks()
+                assert row[1].instate(["!disabled"])
+                assert row[1].winfo_width() >= 80
+                assert row[3].cget("text") == unit
+
+        app.interval_s.set(0.75)
+        app.acquisition_profile.set("Fast")
+        app._on_acquisition_profile_changed()
+        app.duration_s.set(4.0)
+        assert not app.interval_row[1].winfo_manager()
+        assert app.fast_pacing_label.winfo_manager()
+        assert app.nplc_row[1].instate(["disabled"])
+        assert app.delay_row[1].instate(["disabled"])
+        assert app.acquisition_profile_combo.instate(["readonly"])
+        app.acquisition_profile.set("Standard")
+        app._on_acquisition_profile_changed()
+        assert app.interval_row[1].winfo_manager()
+        assert app.interval_s.get() == 0.75
+        assert app.nplc_row[1].instate(["!disabled"])
+        app.sweep_kind.set("STEP")
+        assert app.hysteresis_check.winfo_manager()
+        assert not app.constant_row[1].winfo_manager()
     finally:
         app.root.destroy()

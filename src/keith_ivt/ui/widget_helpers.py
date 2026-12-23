@@ -110,15 +110,14 @@ class WidgetHelperMixin(UiMixinTyping):
         )
 
     def _entry(self, parent, label, var, row: int, tip: str = ""):
-        lab_text = label.get() if hasattr(label, "get") else str(label)
-        lab = ttk.Label(parent, text=lab_text, style="Card.TLabel")
+        lab = ttk.Label(parent, style="Card.TLabel")
+        if hasattr(label, "get"):
+            lab.configure(textvariable=label)
+        else:
+            lab.configure(text=label)
+        if parent in (getattr(self, "common_box", None), getattr(self, "dynamic_box", None)):
+            lab.configure(wraplength=128)
         lab.grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
-        if hasattr(label, "trace_add"):
-            label.trace_add(
-                "write",
-                lambda *_args, lab=lab, label=label: lab.winfo_exists()
-                and lab.configure(text=label.get()),
-            )
         ent = ttk.Entry(parent, textvariable=var)
         ent.grid(row=row, column=1, sticky="ew", pady=3)
         self._bind_numeric_entry_fallback(ent, var)
@@ -184,46 +183,35 @@ class WidgetHelperMixin(UiMixinTyping):
                 if btn.winfo_exists():
                     self._sync_toggle_button(btn, label, var)
 
-            var.trace_add("write", sync_button)
+            trace = var.trace_add("write", sync_button)
+            btn.bind("<Destroy>", lambda _: var.trace_remove("write", trace), add="+")
         except Exception:
             pass
         add_tip(btn, tip)
         return btn
 
     def _range_control_row(self, parent, label: str, value_var, auto_var, row: int, tip: str = ""):
-        lab = ttk.Label(parent, text=label, style="Card.TLabel")
-        lab.grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
-        ent = ttk.Entry(parent, textvariable=value_var)
-        ent.grid(row=row, column=1, sticky="ew", pady=3)
+        # Range labels must not size the column shared by Compliance, NPLC and Delay.
+        line = ttk.Frame(parent, style="Card.TFrame")
+        line.grid(row=row, column=0, columnspan=2, sticky="ew")
+        line.columnconfigure(0, weight=1)
+        lab = ttk.Label(line, text=label, style="Card.TLabel", wraplength=180)
+        lab.grid(row=0, column=0, sticky="ew", padx=(0, 6), pady=3)
+        lab.bind("<Configure>", lambda event: lab.configure(wraplength=max(60, event.width - 3)))
+        ent = ttk.Entry(line, textvariable=value_var)
+        ent.grid(row=1, column=0, sticky="ew", pady=(0, 3))
+        unit = ttk.Label(line, style="Card.TLabel")
+        unit.grid(row=1, column=1, sticky="w", padx=(6, 0), pady=(0, 3))
         self._bind_numeric_entry_fallback(ent, value_var)
 
-        def on_auto() -> None:
-            auto_var.set(not bool(auto_var.get()))
-            self._sync_toggle_button(auto_btn, "Auto", auto_var)
-            self._update_range_state()
-
         auto_btn = ttk.Button(
-            parent,
-            text=self._toggle_button_text("Auto", bool(auto_var.get())),
-            style="ToggleOn.TButton" if bool(auto_var.get()) else "ToggleOff.TButton",
-            command=on_auto,
-            takefocus=False,
-            width=8,
+            line,
+            command=lambda: auto_var.set(not bool(auto_var.get())),
+            width=7,
         )
-        auto_btn.grid(row=row, column=2, sticky="ew", padx=(6, 0), pady=3)
-        try:
-
-            def sync_auto_button(*_args) -> None:
-                if auto_btn.winfo_exists():
-                    self._sync_toggle_button(auto_btn, "Auto", auto_var)
-
-            auto_var.trace_add("write", sync_auto_button)
-        except Exception:
-            pass
+        auto_btn.grid(row=0, column=1, sticky="e", pady=3)
+        trace = auto_var.trace_add("write", lambda *_: self._update_range_state())
+        auto_btn.bind("<Destroy>", lambda _: auto_var.trace_remove("write", trace), add="+")
         add_tip(ent, tip)
-        add_tip(auto_btn, f"Toggle automatic {label.lower()} selection.")
-        return (lab, ent, auto_btn)
-
-    # ------------------------------------------------------------------
-    # Dynamic sweep UI and variables
-    # ------------------------------------------------------------------
+        add_tip(auto_btn, "Use automatic range selection or enter a fixed range.")
+        return (lab, ent, auto_btn, unit)

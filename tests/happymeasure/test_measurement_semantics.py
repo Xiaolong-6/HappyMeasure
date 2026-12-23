@@ -9,7 +9,9 @@ from keith_ivt.drivers.base import (
     supports_fast_acquisition_for_idn,
 )
 from keith_ivt.models import SweepKind, SweepMode
+from keith_ivt.ui.app_state import AppAction, AppState
 from keith_ivt.ui.measurement_semantics import MeasurementSemanticsMixin
+from keith_ivt.ui.status_bar import StatusBarMixin
 
 
 class _Var:
@@ -31,7 +33,7 @@ class _Combo:
         return self.value
 
 
-class _SemanticsBase:
+class _SemanticsBase(StatusBarMixin):
     def start_sweep(self) -> None:
         self.started = True
 
@@ -43,15 +45,6 @@ class _SemanticsBase:
 
     def _refresh_front_panel_popup(self) -> None:
         pass
-
-    def _current_source_measure_labels(self):
-        if self.mode.get() == SweepMode.CURRENT_SOURCE.value:
-            return "Isrc", "Vmeas", "V"
-        return "Vsrc", "Imeas", "A"
-
-    @staticmethod
-    def _format_eng_value(value, unit: str) -> str:
-        return f"{value} {unit}"
 
     def _refresh_front_panel_range_widgets(self) -> None:
         pass
@@ -76,6 +69,9 @@ class _SemanticsHarness(MeasurementSemanticsMixin, _SemanticsBase):
         self._live_config = None
         self._run_state = "idle"
         self._connected = True
+        self.app_state = AppState()
+        self.app_state.dispatch(AppAction.CONNECT_START)
+        self.app_state.dispatch(AppAction.CONNECT_SUCCESS)
         self.auto_measure_range = _Var(True)
         self.measure_range = _Var(1e-3)
         self.range_telemetry = _Var(False)

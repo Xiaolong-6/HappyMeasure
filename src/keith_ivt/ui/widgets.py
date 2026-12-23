@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import tkinter as tk
+from tkinter import ttk
 
 
 class ToolTip:
@@ -33,9 +34,13 @@ class ToolTip:
         self._tip = tk.Toplevel(self.widget)
         self._tip.wm_overrideredirect(True)
         self._tip.wm_geometry(f"+{x}+{y}")
+        # A narrow, read-only selector can clip the end of a load or profile name.
+        text = self.text
+        if isinstance(self.widget, ttk.Combobox) and self.widget.get():
+            text = f"{self.widget.get()}\n{text}"
         tk.Label(
             self._tip,
-            text=self.text,
+            text=text,
             justify="left",
             background="#ffffe0",
             relief="solid",

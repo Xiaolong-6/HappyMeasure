@@ -344,7 +344,7 @@ class SettingsPresetMixin(UiMixinTyping):
             "ui_font_family": "UI Font",
             "ui_font_size": "Font Size",
             "ui_theme": "Theme",
-            "show_front_panel_on_start": "Auto-open Front Panel on Start",
+            "show_front_panel_on_start": "Open separate front panel on Start",
             "check_updates_on_startup": "Check Updates on Startup",
             "default_mode": "Source Mode",
             "default_start": "Start",
@@ -438,7 +438,7 @@ class SettingsPresetMixin(UiMixinTyping):
         review dialog returns plain Python values, but the running UI still
         reads BooleanVar/StringVar objects such as show_front_panel_on_start
         when Start is pressed.  Without this explicit sync, a user could save
-        Auto-open Front Panel on Start = No and still get one more auto-popup
+        Open separate front panel on Start = No and still get one more auto-popup
         until the next application restart.
         """
         from keith_ivt.data.settings import sanitize_settings_dict

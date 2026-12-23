@@ -12,6 +12,7 @@ from keith_ivt.data.backup import autosave_result
 from keith_ivt.models import (
     SweepConfig,
     SweepKind,
+    SweepPoint,
     SweepResult,
     validate_config,
 )
@@ -24,6 +25,7 @@ from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
 class SweepControllerMixin(UiMixinTyping):
+    _readout_config: SweepConfig | None
     _last_result: SweepResult | None
     _last_backup_path: Path | None
     _last_live_plot_refresh_at: float | None
@@ -80,7 +82,6 @@ class SweepControllerMixin(UiMixinTyping):
                     ),
                 )
             )
-        self._reset_live_measurement_status()
         try:
             self._measurement_xy.clear()
             self.app_state.point_count = 0
@@ -88,6 +89,7 @@ class SweepControllerMixin(UiMixinTyping):
         except Exception:
             pass
         self._set_run_state("running")
+        self._clear_live_readout()
         self._open_front_panel_for_sweep_start()
         self._redraw_all_plots(live_only=True, force=True)
         self.log_event(f"Sweep started: {config.mode.value} / {config.sweep_kind.value}.")
@@ -98,7 +100,7 @@ class SweepControllerMixin(UiMixinTyping):
         try:
             enabled = bool(self.show_front_panel_on_start.get())
         except Exception:
-            enabled = True
+            enabled = False
         if enabled:
             self._open_front_panel_popup(auto_open=True)
 
@@ -158,6 +160,7 @@ class SweepControllerMixin(UiMixinTyping):
                 pass
             self._set_run_state("running")
             self.log_event("Sweep resumed.")
+        self._refresh_live_measurement_status()
 
     def abort_sweep(self) -> None:
         if self._run_state not in {"running", "paused"}:
@@ -170,8 +173,7 @@ class SweepControllerMixin(UiMixinTyping):
         except Exception:
             pass
         self._set_run_state("stopping")
-        self._reset_live_measurement_status()
-        self._close_auto_front_panel_popup()
+        self._refresh_live_measurement_status()
         self.log_event(
             "Stop requested. Active instrument I/O must return before OUTPUT OFF cleanup can complete."
         )
@@ -264,10 +266,17 @@ class SweepControllerMixin(UiMixinTyping):
                 self._redraw_all_plots(live_only=True)
         self.root.after(35 if processed >= max_messages else 100, self._process_queue)
 
+    def _retain_last_reading(self, config: SweepConfig, points: list[SweepPoint]) -> None:
+        """A terminal message can share a batch with the very last point."""
+        self._readout_config = config
+        self._last_source_value = points[-1].source_value if points else None
+        self._last_measured_value = points[-1].measured_value if points else None
+
     def _handle_complete(self, result: SweepResult) -> None:
         was_stopping = self._run_state == "stopping" or self._stop_requested
         self._set_run_state("stopped" if was_stopping else "completed")
         self._last_result = result
+        self._retain_last_reading(result.config, result.points)
         trace = self._datasets.add_result(result, result.config.device_name)
         self._selected_trace_id = trace.trace_id
         self._live_points.clear()
@@ -283,7 +292,7 @@ class SweepControllerMixin(UiMixinTyping):
             self.log_event(f"Sweep completed. Auto-backup saved: {self._last_backup_path}")
         except Exception as exc:
             self.log_event(f"Sweep completed, backup failed: {exc}")
-        self._reset_live_measurement_status()
+        self._refresh_live_measurement_status()
         self._close_auto_front_panel_popup()
 
     def _handle_error(self, exc: Exception) -> None:
@@ -294,6 +303,7 @@ class SweepControllerMixin(UiMixinTyping):
             self._update_run_button_states()
             self.log_event(f"Error: {error_text}")
 
+            self._retain_last_reading(self._live_config, self._live_points)
             self._live_points.clear()
             self._x_data.clear()
             self._y_data.clear()
@@ -312,7 +322,7 @@ class SweepControllerMixin(UiMixinTyping):
                 self._current_range_control.update_state(CurrentRangeState())
             except Exception:
                 pass
-            self._reset_live_measurement_status()
+            self._refresh_live_measurement_status()
             self._close_auto_front_panel_popup()
             self._redraw_all_plots()
 

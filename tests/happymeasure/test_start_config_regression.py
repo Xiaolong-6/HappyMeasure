@@ -51,7 +51,7 @@ def test_visual_polish_uses_explicit_scrollbar_and_status_styles() -> None:
     assert 'style="Vertical.TScrollbar"' in scaffold
     assert 'style="Vertical.TScrollbar"' in plot
     assert 'style="StatusCell.TLabel"' in status
-    assert "[(2, 170), (2, 170), (3, 300)]" in operator
+    assert "controls.winfo_reqwidth()" in operator
 
 
 def test_make_config_smoke_with_tk_when_enabled() -> None:

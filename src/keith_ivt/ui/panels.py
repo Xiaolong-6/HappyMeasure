@@ -104,63 +104,78 @@ class PanelBuilderMixin(UiMixinTyping):
         top.columnconfigure(1, weight=1)
         self.mode_combo = self._combo(
             top,
-            "1. Mode",
+            "Source",
             self.mode,
             self._available_modes(),
             0,
             "Capability-aware source mode. Current-source or voltage-source IV mode.",
         )
+        self.mode_combo.configure(width=6)
+        self.measure_quantity = ttk.Label(top, style="Card.TLabel")
+        self.measure_quantity.grid(row=0, column=2, sticky="w", padx=(6, 0))
+        add_tip(
+            self.measure_quantity,
+            "Measured quantity. VOLT sources voltage and reads current. CURR sources current and reads voltage.",
+        )
         self.sweep_kind_combo = self._combo(
             top,
-            "2. Sweep type",
+            "Sweep",
             self.sweep_kind,
             self._available_sweep_kinds(),
             1,
             "Sweep algorithm for IV testing. Use Time for fixed-value time traces.",
         )
+        self.sweep_kind_combo.grid_configure(columnspan=2)
         self.hysteresis_check = self._check(
             top,
-            "Forward/reverse hysteresis",
+            "Forward + reverse",
             self.hysteresis,
             2,
             "For Step and Adaptive sweeps, measure the forward source sequence and then sweep back through the same values. Default OFF.",
             command=lambda: self._update_point_count(),
         )
+        self.hysteresis_check.grid_configure(columnspan=3)
         self.debug_model_row = None
         if self.debug.get():
             self.debug_model_row = self._combo(
                 top,
-                "3. Debug load model",
+                "Load",
                 self.debug_model,
                 debug_model_names(),
                 3,
                 "Simulator-only load/response model. In voltage-source mode it returns current; in current-source mode it returns voltage.",
             )
-        # Common safety/range controls stay above the sweep-specific editor so
-        # Adaptive mode cannot push range/compliance fields out of view.
+            self.debug_model_row.grid_configure(columnspan=2)
+        # Keep the Time setpoint next to its compliance limit, above timing controls.
         self.common_box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
         self.common_box.pack(fill="x", padx=10, pady=(8, 4))
         self.common_box.columnconfigure(1, weight=1)
-        self.common_box.columnconfigure(2, weight=0, minsize=84)
-        self._entry(
+        self.constant_row = self._entry(
+            self.common_box,
+            self.const_label,
+            self.constant_value,
+            0,
+            "Constant source value for time sweep.",
+        )
+        self.compliance_row = self._entry(
             self.common_box,
             self.compliance_label,
             self.compliance,
-            0,
+            1,
             "Compliance limit. Units depend on source mode.",
         )
-        self._entry(
+        self.nplc_row = self._entry(
             self.common_box,
             "NPLC",
             self.nplc,
-            1,
+            4,
             "Power-line cycles per integration. Higher NPLC improves noise but increases minimum interval.",
         )
-        self._entry(
+        self.delay_row = self._entry(
             self.common_box,
             "Delay (s)",
             self.delay_s,
-            2,
+            5,
             "Per-point source-settling delay before readback. Default 0 s. Included in the time estimate and Keithley 2400 source delay command.",
         )
         self.source_range_row = self._range_control_row(
@@ -168,7 +183,7 @@ class PanelBuilderMixin(UiMixinTyping):
             "Voltage source range",
             self.source_range,
             self.auto_source_range,
-            3,
+            2,
             "Source-output range. Auto is the normal default, including Fast acquisition.",
         )
         self.measure_range_row = self._range_control_row(
@@ -176,11 +191,12 @@ class PanelBuilderMixin(UiMixinTyping):
             "Current measurement range",
             self.measure_range,
             self.auto_measure_range,
-            4,
+            3,
             "Sensed-quantity range. Fixed measurement range is recommended for mapping; Auto remains available.",
         )
         self.dynamic_box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
         self.dynamic_box.pack(fill="x", padx=10, pady=(4, 8))
+        self._update_units_for_mode()
         self._update_hysteresis_state()
         self._update_dynamic_sweep_fields()
         self._update_range_state()

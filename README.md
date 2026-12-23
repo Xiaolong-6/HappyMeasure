@@ -4,7 +4,7 @@ HappyMeasure is a Windows-friendly Tkinter + Matplotlib measurement application 
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b3**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b4**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -35,6 +35,8 @@ Legacy `python -m keith_ivt` remains available for compatibility.
 
 ## Current development highlights
 
+- **Live Monitor** opens in the main window on Start. **Show setup** returns to the editor without interrupting the run. The separate **Front panel** remains available on demand or via the saved startup preference.
+- The readout separates simulator activity and requested output actions from measured samples. Pause and STOP retain the last reading. The results view restores the complete traces and offers **Export all CSV**.
 - A lightweight static project hub links the HappyMeasure desktop releases to the independently deployed Map Reconstruction and IV Fitter browser applications.
 - Long-running Time plots support live display-only switching between **All data** and **Last N points** while a measurement is running; authoritative acquired/exported data remain complete.
 - Constant-Time acquisition supports Standard/Fast/Custom profiles while preserving output-off safety and deterministic next-run configuration.

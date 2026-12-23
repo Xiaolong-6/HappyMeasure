@@ -9,17 +9,14 @@ from keith_ivt.ui.widgets import add_tip
 class SettingsPanelMixin(UiMixinTyping):
     """Build the user-facing Settings page and its developer-only section."""
 
-    def _settings_heading(self, parent, text: str, row: int = 0) -> None:
-        ttk.Label(
-            parent,
-            text=text,
-            style="Card.TLabel",
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)),
-                "bold",
-            ),
-        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 6))
+    def _settings_group(self, parent, heading: str) -> ttk.Frame:
+        box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 9))
+        box.pack(fill="x", padx=8, pady=4)
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text=heading, style="SettingsHeading.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6)
+        )
+        return box
 
     def _settings_checkbutton(
         self,
@@ -84,11 +81,17 @@ class SettingsPanelMixin(UiMixinTyping):
         self._section_title(parent, "Settings")
         developer_tools = self._ensure_developer_tools_var()
 
-        appearance = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
-        appearance.pack(fill="x", padx=10, pady=(4, 4))
-        appearance.columnconfigure(1, weight=1)
-        self._settings_heading(appearance, "Appearance")
+        display = self._settings_group(parent, "Front panel")
+        self._settings_checkbutton(
+            display,
+            "Open separate window on Start",
+            self.show_front_panel_on_start,
+            1,
+            "Open the separate front panel window automatically at the start of each sweep. "
+            "The main window always shows the measurement readout.",
+        )
 
+        appearance = self._settings_group(parent, "Appearance")
         self.ui_font_combo = self._combo(
             appearance,
             "UI font",
@@ -124,13 +127,10 @@ class SettingsPanelMixin(UiMixinTyping):
             "<<ComboboxSelected>>", lambda _e: self.apply_ui_appearance(), add="+"
         )
 
-        data_box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
-        data_box.pack(fill="x", padx=10, pady=4)
-        data_box.columnconfigure(1, weight=1)
-        self._settings_heading(data_box, "Data & Logging")
+        data_box = self._settings_group(parent, "Logging and cache")
         self._entry(
             data_box,
-            "Log size limit (KB)",
+            "Log limit (KB)",
             self.log_max_kb,
             1,
             "Rotating log size limit in KB. A new log file is created when logs/log.txt reaches this size.",
@@ -152,18 +152,14 @@ class SettingsPanelMixin(UiMixinTyping):
         )
         self.settings_cache_interval_row = self._entry(
             data_box,
-            "Cache interval points",
+            "Cache every (pts)",
             self.cache_interval_points,
             3,
             "Write the temporary cache every N points when caching is enabled.",
         )
         self._update_settings_cache_interval_state()
 
-        app_box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
-        app_box.pack(fill="x", padx=10, pady=4)
-        app_box.columnconfigure(0, weight=1)
-        app_box.columnconfigure(1, weight=1)
-        self._settings_heading(app_box, "Application")
+        app_box = self._settings_group(parent, "Application")
         self._settings_checkbutton(
             app_box,
             "Show developer tools",
@@ -187,11 +183,7 @@ class SettingsPanelMixin(UiMixinTyping):
         if not bool(developer_tools.get()):
             return
 
-        dev_box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 8))
-        dev_box.pack(fill="x", padx=10, pady=(4, 10))
-        dev_box.columnconfigure(0, weight=1)
-        self._settings_heading(dev_box, "Developer Tools")
-
+        dev_box = self._settings_group(parent, "Developer tools")
         self._settings_checkbutton(
             dev_box,
             "Use debug simulator",
@@ -199,39 +191,26 @@ class SettingsPanelMixin(UiMixinTyping):
             1,
             "Use the deterministic simulated source-meter backend instead of a physical instrument.",
         )
-        ttk.Separator(dev_box, orient="horizontal").grid(
-            row=2, column=0, columnspan=2, sticky="ew", pady=(8, 8)
-        )
-        ttk.Label(
-            dev_box,
-            text="Diagnostics",
-            style="Card.TLabel",
-            font=(
-                getattr(self.settings, "ui_font_family", "Verdana"),
-                int(getattr(self.settings, "ui_font_size", 10)),
-                "bold",
-            ),
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(0, 6))
-
+        diagnostics = self._settings_group(parent, "Diagnostics")
         ui_button = ttk.Button(
-            dev_box,
+            diagnostics,
             text="Run UI Diagnostics...",
             command=self._show_ui_diagnostics,
             style="Soft.TButton",
         )
-        ui_button.grid(row=4, column=0, columnspan=2, sticky="ew")
+        ui_button.grid(row=1, column=0, columnspan=2, sticky="ew")
         add_tip(
             ui_button,
             "Exercise real Tk navigation/control callbacks and create a shareable diagnostic report. No hardware commands are sent.",
         )
 
         hardware_button = ttk.Button(
-            dev_box,
+            diagnostics,
             text="Run Hardware Diagnostics...",
             command=self._show_hardware_diagnostics,
             style="Soft.TButton",
         )
-        hardware_button.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        hardware_button.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         add_tip(
             hardware_button,
             "Run real-instrument communication and OUTPUT-OFF safety checks. Requires explicit no-DUT confirmation and never enables source output.",

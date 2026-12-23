@@ -76,3 +76,22 @@ def test_duration_value_survives_toggle_and_dynamic_row_rebuild():
     assert harness.duration_s.get() == 123.45
     assert rebuilt_row[0].disabled is False
     assert rebuilt_row[1].disabled is False
+
+
+def test_fast_timing_ignores_saved_interval_in_both_time_modes():
+    harness = _Harness()
+    harness.sweep_kind = _FakeVar("TIME")
+    harness.acquisition_profile = _FakeVar("Fast")
+    harness.points_text = _FakeVar("")
+    harness.controls_title_text = _FakeVar("")
+    harness._set_sweep_fields_state = lambda: None
+
+    # No interval variable is provided. Neither estimate may depend on it.
+    harness._update_point_count()
+    assert harness.points_text.get() == "Fast · 10 s · No fixed interval"
+    assert harness.controls_title_text.get() == "Fast · 10 s"
+
+    harness.constant_until_stop.set(True)
+    harness._update_point_count()
+    assert harness.points_text.get() == "Fast · Until stop · No fixed interval"
+    assert harness.controls_title_text.get() == "Fast · Until stop"

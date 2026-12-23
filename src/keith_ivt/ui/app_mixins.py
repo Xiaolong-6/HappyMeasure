@@ -16,6 +16,7 @@ from keith_ivt.ui.diagnostics_panel import DiagnosticsUiMixin
 from keith_ivt.ui.fast_acquisition import FastAcquisitionMixin
 from keith_ivt.ui.hardware_controller import HardwareControllerMixin
 from keith_ivt.ui.hardware_discovery_ui import HardwareDiscoveryUiMixin
+from keith_ivt.ui.live_monitor import LiveMonitorMixin
 from keith_ivt.ui.measurement_semantics import MeasurementSemanticsMixin
 from keith_ivt.ui.navigation import NavigationMixin
 from keith_ivt.ui.operator_bar import OperatorBarMixin
@@ -41,6 +42,7 @@ from keith_ivt.ui.widget_helpers import WidgetHelperMixin
 
 
 class AppChromeMixin(
+    LiveMonitorMixin,
     MeasurementSemanticsMixin,
     ThemeMixin,
     NavigationMixin,
