@@ -1,5 +1,10 @@
 # Next release — Draft
 
+## Live measurement display
+
+- Fixed alternating blank and visible Time plots when Auto hides markers or Markers is Off.
+- Refresh the readouts once per UI batch while retaining every sample. Pause failed live rendering until an explicit redraw so repeated errors do not keep clearing the plot.
+
 ## Web project hub and Map Reconstruction migration
 
 - Added a lightweight static HappyMeasure project hub for GitHub Pages.

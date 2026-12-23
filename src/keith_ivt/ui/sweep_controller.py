@@ -238,11 +238,6 @@ class SweepControllerMixin(UiMixinTyping):
                         self.app_state.estimated_total = max(0, int(total))
                     except Exception:
                         pass
-                    self._last_source_value = point.source_value
-                    self._last_measured_value = point.measured_value
-                    self._refresh_live_measurement_status()
-                    if self._run_state != "stopping":
-                        self._refresh_run_status_from_state()
                     redraw_live = True
                 elif kind == "complete":
                     self._handle_complete(payload)
@@ -257,12 +252,16 @@ class SweepControllerMixin(UiMixinTyping):
                     self.log_event(str(payload))
         except queue.Empty:
             pass
-        if (
-            redraw_live
-            and self._run_state in {"running", "paused", "stopping"}
-            and self._live_plot_refresh_due()
-        ):
-            self._redraw_all_plots(live_only=True)
+        # Store every reading, but update Tk and the front panel just once
+        # per batch. Late points must not overwrite the Stop/cleanup display.
+        if redraw_live and self._run_state in {"running", "paused"}:
+            latest = self._live_points[-1]
+            self._last_source_value = latest.source_value
+            self._last_measured_value = latest.measured_value
+            self._refresh_live_measurement_status()
+            self._refresh_run_status_from_state()
+            if self._live_plot_refresh_due():
+                self._redraw_all_plots(live_only=True)
         self.root.after(35 if processed >= max_messages else 100, self._process_queue)
 
     def _handle_complete(self, result: SweepResult) -> None:

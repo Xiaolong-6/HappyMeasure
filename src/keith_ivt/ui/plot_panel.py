@@ -35,6 +35,7 @@ class PlotPanelMixin(UiMixinTyping):
     _plot_pan_state: dict[str, Any] | None
     _plot_hover_annotation: Any | None
     _last_live_plot_refresh_at: float | None
+    _live_plot_failed = False
 
     def _build_plot_panel(self) -> None:
         self.plot_frame.rowconfigure(1, weight=1)
@@ -478,6 +479,8 @@ class PlotPanelMixin(UiMixinTyping):
         return linestyle
 
     def _live_plot_refresh_due(self) -> bool:
+        if self._live_plot_failed:
+            return False
         last = getattr(self, "_last_live_plot_refresh_at", None)
         if last is None:
             return True
@@ -750,6 +753,7 @@ class PlotPanelMixin(UiMixinTyping):
         previous_signature = getattr(ax, "_happy_live_axis_signature", None)
         if previous_signature == signature:
             return
+        ax._happy_view = view
         if previous_signature is not None and hasattr(self, "_plot_renderer"):
             self._plot_renderer.reset_axis_policy_for(ax)
         ax.set_title(title, color=self._palette["fg"])
@@ -874,48 +878,39 @@ class PlotPanelMixin(UiMixinTyping):
 
             # Draw incrementally
             self._plot_renderer.draw_incremental(axes, data_series, force=force)
+            self._axes = axes
             self._last_live_plot_refresh_at = time.monotonic()
 
         except Exception as e:
-            # On error, clear caches and show error (NO recursive retry!)
+            # Keep draining the measurement queue. A broken display must not
+            # clear/recreate the figure on every subsequent batch of points.
             import logging
 
-            logger = logging.getLogger("keith_ivt.ui.plot_panel")
-            logger.debug(f"Incremental plot update failed: {e}")
+            self._live_plot_failed = True
+            self._axes = []
+            logger = logging.getLogger(__name__)
+            logger.exception("Live plot paused")
             try:
-                if hasattr(self, "_plot_renderer"):
-                    self._plot_renderer.reset()
-                self.figure.clear()
+                self._plot_renderer.reset()
                 self.figure.set_facecolor(self._palette["plot_bg"])
                 self.figure.text(
                     0.5,
                     0.5,
-                    f"Plot error: {str(e)[:50]}",
+                    f"Live plot paused: {str(e)[:50]}\nChange History or toggle a view to retry.",
                     ha="center",
                     va="center",
                     color=self._palette["muted"],
                 )
                 self.canvas.draw_idle()
-                self.canvas.flush_events()
             except Exception:
-                self.canvas.draw()
-                try:
-                    self.figure.clear()
-                    self.figure.set_facecolor(self._palette["plot_bg"])
-                    self.figure.text(
-                        0.5,
-                        0.5,
-                        f"Plot error: {str(e)[:50]}",
-                        ha="center",
-                        va="center",
-                        color=self._palette["muted"],
-                    )
-                    self.canvas.draw_idle()
-                    self.canvas.flush_events()
-                except Exception:
-                    self.canvas.draw()
+                logger.exception("Could not display the live plot error")
 
     def _redraw_all_plots(self, live_only: bool = False, *, force: bool = False) -> None:
+        # A new run or an explicit display change can retry a failed plot.
+        if force or not live_only:
+            self._live_plot_failed = False
+        elif self._live_plot_failed:
+            return
         self._plot_live_only = bool(live_only)
         self._plot_hover_annotation = None
         self._plot_pan_state = None

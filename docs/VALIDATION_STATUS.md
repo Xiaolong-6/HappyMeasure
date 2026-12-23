@@ -4,7 +4,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b2** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b3** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 
@@ -43,7 +43,7 @@ No passive-load resistor test was performed in that session. Therefore the repos
 
 ## Automated Windows package gate
 
-On pushes to `main`, `Windows portable package smoke (Python 3.12)` runs after the source gates. For the exact commit it:
+On pushes to `main` or a `test/windows/**` branch, `Windows portable package smoke (Python 3.12)` runs after the source gates. Test branches produce a temporary Actions artifact for bench testing without creating a tag, GitHub Release or Pages deployment. For the exact commit the job:
 
 1. clean-builds the HappyMeasure portable application;
 2. audits package structure and release contents;

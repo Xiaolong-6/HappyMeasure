@@ -294,7 +294,8 @@ def test_power_guard_resolves_injected_ctypes_style_windows_api(monkeypatch) -> 
     class _Windll:
         kernel32 = _Kernel32()
 
-    monkeypatch.setattr(power_guard.ctypes, "windll", _Windll())
+    # Non-Windows test hosts have no ctypes.windll to replace.
+    monkeypatch.setattr(power_guard.ctypes, "windll", _Windll(), raising=False)
     with power_guard.prevent_system_sleep(platform="win32"):
         pass
 

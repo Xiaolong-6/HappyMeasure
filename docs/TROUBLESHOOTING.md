@@ -18,6 +18,12 @@ logs/console_last_run.log
 
 If the app cannot import `keith_ivt`, use `Run_HappyMeasure.bat` or `Run_HappyMeasure.ps1` from the repository root. The maintained launchers set the source path correctly and handle project paths containing spaces. Avoid hand-written unquoted Windows paths.
 
+## Flickering live Time plot
+
+Older builds could alternate between the waveform and `Unrecognized marker style None` when Auto hid markers above 1,500 visible readings or when Markers was Off. The live renderer now clears markers explicitly on the existing curve. Keep the default 5,000-point history for a repeat test. The status bar and front panel show the latest reading in each UI batch. All acquired points still go into the trace.
+
+If a different rendering error pauses the plot, check the measurement status separately. Change the Time history length and press Enter to retry the display. A new measurement also resets the plot. For timing checks compare differences between consecutive `Elapsed_s` values in the saved CSV. Fast mode has no fixed sample interval.
+
 ## Restart UI
 
 **Settings → Restart UI** asks for confirmation, starts a detached replacement process, then closes the current UI.

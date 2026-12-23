@@ -143,6 +143,12 @@ class PlotOptimizer:
         Returns:
             The Line2D object (new or updated)
         """
+        # Line2D construction accepts Python None, but set_marker(None) can
+        # fail on a cached line. Explicitly clear any previous marker on both
+        # paths. An omitted marker still leaves the existing style alone.
+        if "marker" in kwargs and kwargs["marker"] is None:
+            kwargs["marker"] = "None"
+
         # Apply downsampling if needed
         x_plot, y_plot = self.downsample_if_needed(x, y)
 

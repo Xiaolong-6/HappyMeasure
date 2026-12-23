@@ -6,6 +6,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
 from keith_ivt.ui.plot_optimizer import FastPlotRenderer, extrema_envelope
@@ -45,6 +46,73 @@ def _panel() -> PlotPanelMixin:
     panel.plot_y_unit = _Value("Auto")
     panel._swapped_views = set()
     return panel
+
+
+def _live_panel() -> PlotPanelMixin:
+    panel = _panel()
+    panel.figure = Figure(figsize=(4, 3))
+    panel.canvas = FigureCanvasAgg(panel.figure)
+    panel._plot_renderer = FastPlotRenderer(panel.figure, max_points=2_000)
+    panel._palette = dict(fg="black", muted="gray", grid="gray", plot_bg="white", accent="blue")
+    panel.plot_view_vars = {PlotView.SIGNAL_TIME: _Value(True)}
+    panel.arrangement = _Value("Auto")
+    panel.time_plot_marker_mode = _Value("Auto")
+    panel.time_plot_refresh_ms = _Value(250)
+    panel.plot_format = _Value("Lines + markers")
+    panel._run_state = "running"
+    panel._live_config = _large_time_result(0).config
+    panel._live_points = []
+    return panel
+
+
+def test_time_marker_transitions_reuse_the_same_live_line() -> None:
+    panel = _live_panel()
+    points = _large_time_result(5_003).points
+    line = None
+    for count, mode, marker in [
+        (1_500, "Auto", "."),
+        (1_501, "Auto", "None"),
+        (5_000, "Auto", "None"),
+        (5_001, "On", "."),
+        (5_002, "Off", "None"),
+        (5_003, "Off", "None"),
+    ]:
+        panel._live_points = points[:count]
+        panel.time_plot_marker_mode = _Value(mode)
+        panel._redraw_all_plots(live_only=True, force=True)
+        assert not panel.figure.texts
+        (ax,) = panel.figure.axes
+        assert panel._axes == [ax]
+        assert ax._happy_view is PlotView.SIGNAL_TIME
+        (current,) = ax.lines
+        if line is None:
+            line = current
+        assert current is line
+        assert current.get_marker() == marker
+        assert current.get_xdata()[-1] == count - 1
+        assert current.get_xdata()[0] == max(0, count - 5_000)
+        assert len(panel._live_points) == count
+
+
+def test_render_error_waits_for_explicit_retry_without_losing_points(monkeypatch) -> None:
+    panel = _live_panel()
+    panel._live_points = _large_time_result(3).points
+    renderer = panel._plot_renderer
+    with monkeypatch.context() as patch:
+        failed = Mock(side_effect=ValueError("test failure"))
+        patch.setattr(renderer, "draw_incremental", failed)
+        panel._redraw_all_plots(live_only=True)
+        assert not panel._live_plot_refresh_due()
+        assert "test failure" in panel.figure.texts[0].get_text()
+        panel._live_points.append(SweepPoint(1.0, 2.0, elapsed_s=3.0))
+        panel._redraw_all_plots(live_only=True)
+        failed.assert_called_once()
+
+    panel._on_time_plot_settings_changed()
+    assert not panel.figure.texts
+    assert list(panel.figure.axes[0].lines[0].get_xdata()) == [0, 1, 2, 3]
+    panel._last_live_plot_refresh_at = None
+    assert panel._live_plot_refresh_due()
 
 
 def test_live_last_n_limits_before_coordinate_preparation(monkeypatch) -> None:
