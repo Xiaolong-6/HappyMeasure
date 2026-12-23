@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from keith_ivt.drivers.base import instrument_model_from_idn
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+from keith_ivt.services.serial_safety import output_is_off as _output_is_off
 
 PASS = "PASS"
 WARN = "WARN"
@@ -53,16 +54,6 @@ class HardwareDiagnosticReport:
         ]
         lines.extend(f"[{check.status}] {check.name}: {check.detail}" for check in self.checks)
         return "\n".join(lines)
-
-
-def _output_is_off(raw: str) -> bool:
-    value = str(raw).strip().upper()
-    if value in {"OFF", "FALSE"}:
-        return True
-    try:
-        return float(value) == 0.0
-    except (TypeError, ValueError):
-        return False
 
 
 def _supported_identity(idn: str) -> bool:

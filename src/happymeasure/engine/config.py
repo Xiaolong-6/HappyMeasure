@@ -13,6 +13,7 @@ from keith_ivt.models import (
     SweepKind,
     SweepMode,
     Terminal,
+    source_grid,
     source_values_for_config,
     validate_config,
 )
@@ -24,6 +25,8 @@ _FIELDS = {field.name: field.type for field in fields(SweepConfig)}
 def decode_config(payload: object, *, connection_only: bool = False) -> SweepConfig:
     if not isinstance(payload, dict):
         raise ValueError("A configuration object is required.")
+    if payload.get("record_only"):
+        raise ValueError("Unverified imported settings. Enter the program in Setup.")
     data: dict[str, Any] = {"debug": True}
     if connection_only:
         # Connecting does not depend on a half-edited sweep.
@@ -66,7 +69,7 @@ def preview(config: SweepConfig) -> dict[str, Any]:
     timed = config.sweep_kind is SweepKind.CONSTANT_TIME
     scheduled = timed and not (config.fast_acquisition or config.continuous_time)
     if config.sweep_kind is SweepKind.STEP and config.step:
-        estimate += abs((config.stop - config.start) / config.step)
+        estimate = source_grid(config.start, config.stop, config.step).count
         if config.hysteresis:
             estimate = 2 * estimate - 1
     elif scheduled and config.interval_s > 0:

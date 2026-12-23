@@ -26,8 +26,29 @@ export function plotMode(traces: PlotTrace[], preferred: PlotTrace["mode"]) {
   return traces.find((t) => t.points.length)?.mode ?? preferred;
 }
 
+// Acquisition and import append immutable triples to a fresh array per run.
+// Validate the full timeline, including samples outside Last N, only once.
+const timelines = new WeakMap<XYPoint[], { checked: number; issue?: string }>();
+
+export function timingIssue(points: XYPoint[]): string | undefined {
+  let state = timelines.get(points);
+  if (!state || state.checked > points.length) {
+    state = { checked: 0 };
+    timelines.set(points, state);
+  }
+  while (!state.issue && state.checked < points.length) {
+    const i = state.checked++;
+    const time = points[i][2];
+    if (!Number.isFinite(time) || time < 0) state.issue = "Invalid time";
+    else if (i && time < points[i - 1][2]) state.issue = "Time reversed";
+    else if (i && time === points[i - 1][2])
+      state.issue = time === 0 ? "Timing unavailable" : "Repeated time";
+  }
+  return state.issue;
+}
+
 export function sampleRate(points: XYPoint[]) {
-  if (points.length < 2) return null;
+  if (points.length < 2 || timingIssue(points)) return null;
   const elapsed = points.at(-1)![2] - points[0][2];
   if (!(elapsed > 0) || !Number.isFinite(elapsed)) return null;
   const hz = (points.length - 1) / elapsed;
@@ -41,7 +62,9 @@ export function needsPointIndex(traces: PlotTrace[], mode: PlotTrace["mode"]) {
     ({ points, mode: m }) =>
       m === mode &&
       points.length > 0 &&
-      (points.length === 1 ? points[0][2] === 0 : sampleRate(points) == null),
+      (points.length === 1
+        ? points[0][2] === 0 || !!timingIssue(points)
+        : sampleRate(points) == null),
   );
 }
 
@@ -117,7 +140,16 @@ export interface Extent {
 }
 
 function pad(lo: number, hi: number, ratio: number, log = false): Range {
-  const extra = (hi - lo) * ratio || (log ? 0.5 : Math.abs(lo) * 0.05 || 1);
+  // Finite differences can amplify roundoff on an ideal straight line.
+  // Use the constant-value fit within ten relative digits. This changes
+  // only the initial viewport, never the projected data or manual zoom.
+  const magnitude = Math.max(Math.abs(lo), Math.abs(hi), log ? 1 : 0);
+  const extra =
+    hi - lo <= magnitude * 1e-10
+      ? log
+        ? 0.5
+        : magnitude * 0.05 || 1
+      : (hi - lo) * ratio;
   return { lo: lo - extra, hi: hi + extra };
 }
 
@@ -213,7 +245,13 @@ export interface Tick {
   value: number;
   label: string;
 }
-export function axis(range: Range, base: string, count: number, log = false) {
+export function axis(
+  range: Range,
+  base: string,
+  count: number,
+  log = false,
+  index = false,
+) {
   const { lo, hi } = range;
   const ticks: Tick[] = [];
   const span = hi - lo;
@@ -224,9 +262,10 @@ export function axis(range: Range, base: string, count: number, log = false) {
   );
   const raw = span / Math.max(2, count);
   const order = 10 ** Math.floor(Math.log10(raw));
-  const step = decades
+  const grid = decades
     ? Math.ceil(raw)
     : ([1, 2, 2.5, 5, 10].find((n) => n * order >= raw) ?? 10) * order;
+  const step = index ? Math.ceil(grid) : grid;
   const decimals = Math.min(
     12,
     Math.max(
@@ -239,6 +278,7 @@ export function axis(range: Range, base: string, count: number, log = false) {
   for (let i = 0; i <= count + 2; ++i) {
     const value = (start + i) * step;
     if (value > hi) break;
+    if (index && value < 1) continue;
     let label: string;
     if (decades)
       label =
@@ -258,7 +298,11 @@ export function axis(range: Range, base: string, count: number, log = false) {
     else if (decimals > 7 || Math.abs(value / scale) >= 1e6)
       label = String(Number((value / scale).toPrecision(12)));
     else label = (value / scale).toFixed(decimals);
-    ticks.push({ value, label: label.replace("-", "−") });
+    label = label.replace("-", "−");
+    // At deep zoom several candidate ticks can round to the same value.
+    const previous = ticks.at(-1);
+    if (previous?.label !== label && previous?.value !== value)
+      ticks.push({ value, label });
   }
   return { unit, ticks };
 }

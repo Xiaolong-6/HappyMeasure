@@ -52,7 +52,11 @@ class Session:
                 meter.output_off()
                 verify_off(meter)
             except Exception as exc:
-                self.output_alert = f"Output OFF unconfirmed. Verify physical output. {exc}"
+                self.output_alert = (
+                    str(exc)
+                    if "Output OFF unconfirmed" in str(exc)
+                    else f"Output OFF unconfirmed. Verify physical output. {exc}"
+                )
                 raise RuntimeError(self.output_alert) from exc
             finally:
                 meter.close()
@@ -142,11 +146,20 @@ class Session:
                 {
                     "runId": run.id,
                     "name": trace.name,
-                    "config": asdict(result.config),
+                    "config": {
+                        **asdict(result.config),
+                        **({"record_only": True} if result.config_issue else {}),
+                    },
+                    "configIssue": result.config_issue,
+                    **(
+                        {"knownSettings": list(result.known_settings)}
+                        if result.known_settings is not None
+                        else {}
+                    ),
                     "count": len(result.points),
                     "total": result.planned_total,
                     "state": run.state,
-                    "warning": " ".join(result.warnings),
+                    "warning": " ".join([*result.warnings, result.config_issue]).strip(),
                     "error": result.error,
                     "started": result.start_time,
                     "elapsedBasis": result.elapsed_basis,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from fractions import Fraction
 import math
 
 
@@ -121,32 +122,59 @@ class SweepResult:
     range_events: list[dict] = field(default_factory=list)
     pause_events: list[dict] = field(default_factory=list)
     elapsed_basis: str = "wall_clock"
+    # None means a complete configuration. Imported data may have only column
+    # units, with no evidence of the original wiring or protection settings.
+    known_settings: tuple[str, ...] | None = None
+    config_issue: str = ""
 
 
-def make_source_values(start: float, stop: float, step: float) -> list[float]:
-    """Generate source values using ``step`` as a positive magnitude."""
+@dataclass(frozen=True)
+class SourceGrid:
+    """A decimal input grid expressed in integer units of 1 / scale."""
+
+    origin: int
+    stride: int
+    scale: int
+    count: int
+    reaches_stop: bool
+
+
+def source_grid(start: float, stop: float, step: float) -> SourceGrid:
+    """Count inclusive steps before allocating or rounding individual points."""
     if not all(math.isfinite(float(value)) for value in (start, stop, step)):
         raise ValueError("Start, stop, and step must be finite.")
     if step == 0:
         raise ValueError("Step cannot be zero.")
-    if start == stop:
-        return [float(start)]
+    # Use the entered decimal magnitudes. Repeated binary additions can miss
+    # a reachable endpoint, especially on a small span at a large DC offset.
+    terms = [Fraction(str(float(x))) for x in (start, stop, abs(step))]
+    scale = math.lcm(*(x.denominator for x in terms))
+    first, end, size = (int(x * scale) for x in terms)
+    intervals, rem = divmod(abs(end - first), size)
+    # Allow a few ULPs from SI unit conversion, never a fixed SI offset.
+    # This also handles a converted step just above the exact quotient.
+    tolerance = min(size // 1_000_000, (intervals + 1) * size // 10**15)
+    if size - rem <= tolerance:
+        intervals += 1
+        rem = 0
+    return SourceGrid(
+        first, size if end >= first else -size, scale, intervals + 1, rem <= tolerance
+    )
 
-    values: list[float] = []
-    x = start
-    step_magnitude = abs(step)
-    directed_step = step_magnitude if start < stop else -step_magnitude
-    # A fixed absolute tolerance can add thousands of unintended setpoints
-    # for very small SI inputs. Bound the allowance by a fraction of a step.
-    eps = min(step_magnitude * 1e-9 + 1e-15, step_magnitude * 1e-6)
-    ascending = directed_step > 0
-    end = stop + eps if ascending else stop - eps
-    while x <= end if ascending else x >= end:
-        values.append(float(x))
-        following = x + directed_step
-        if following == x:
+
+def make_source_values(start: float, stop: float, step: float) -> list[float]:
+    """Generate the requested grid by index. Never add an off-grid stop."""
+    grid = source_grid(start, stop, step)
+    values = [float(start)]
+    for i in range(1, grid.count):
+        value = (
+            float(stop)
+            if grid.reaches_stop and i == grid.count - 1
+            else (grid.origin + i * grid.stride) / grid.scale
+        )
+        if value == values[-1]:
             raise ValueError("Step is too small to advance the source. Check the units.")
-        x = following
+        values.append(value)
     return values
 
 

@@ -1329,7 +1329,9 @@ header:has(.menu) {
   }
 }
 
-.rescue {
+.rescue,
+button.rescue:hover:not(:disabled) {
+  border-radius: 0;
   background: var(--redbg);
   color: var(--error);
   font-weight: 650;

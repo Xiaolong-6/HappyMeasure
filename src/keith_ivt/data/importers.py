@@ -8,7 +8,12 @@ from pathlib import Path
 import sys
 from typing import Any, Iterator
 
-from keith_ivt.data.exporters import point_fingerprint
+from keith_ivt.data.exporters import (
+    SETTINGS,
+    execution_fingerprint,
+    point_fingerprint,
+    settings_fingerprint,
+)
 from keith_ivt.models import (
     SenseMode,
     SweepConfig,
@@ -129,7 +134,7 @@ def _config_from_metadata(
         measure_range=_float_or_default(metadata.get("measure_range"), 0.0),
         range_settle_delay_ms=_int_or_default(metadata.get("range_settle_delay_ms"), 300),
         discard_after_range_change=_int_or_default(metadata.get("discard_after_range_change"), 2),
-        adaptive_logic=str(metadata.get("adaptive_logic") or "values = logspace(1e-3, 1, 31)"),
+        adaptive_logic=str(metadata.get("adaptive_logic") or ""),
         adaptive_segments=str(metadata.get("adaptive_segments") or ""),
         adaptive_remove_duplicates=_bool_or_default(
             metadata.get("adaptive_remove_duplicates"), True
@@ -257,6 +262,32 @@ def _positive_range(value: Any) -> bool:
     return type(value) in (float, int) and 0 < value <= sys.float_info.max
 
 
+_INCOMPLETE = "Incomplete settings. Enter the program in Setup to run it."
+_CHANGED = "Settings differ from the saved record. Re-enter the program in Setup."
+_UNVERIFIED = "Settings could not be verified. Re-enter the program in Setup."
+
+
+def _settings_status(meta: dict[str, Any], cfg: SweepConfig) -> tuple[tuple[str, ...] | None, str]:
+    # The source direction is explicit in the column order. A generated
+    # display name is legitimate, but says nothing about the instrument.
+    known = tuple(
+        key for key in SETTINGS if key in ("mode", "device_name") or meta.get(key) is not None
+    )
+    if len(known) < len(SETTINGS):
+        return known, _INCOMPLETE
+    if meta.get("config_issue"):
+        # A fresh export must not silently legitimize a previously blocked record.
+        return None, _CHANGED if meta["config_issue"] == _CHANGED else _UNVERIFIED
+    if not meta.get("config_fingerprint"):
+        return None, _UNVERIFIED
+    if meta["config_fingerprint"] != execution_fingerprint(cfg) or (
+        "settings_fingerprint" in meta
+        and meta["settings_fingerprint"] != settings_fingerprint(meta)
+    ):
+        return None, _CHANGED
+    return None, ""
+
+
 def _restore_result(
     meta: dict[str, Any],
     mode: SweepMode,
@@ -308,6 +339,7 @@ def _restore_result(
     elapsed_basis = meta.get("elapsed_basis", "unknown")
     if elapsed_basis not in ("wall_clock", "unknown"):
         raise ValueError("Invalid elapsed_basis in CSV metadata.")
+    known, issue = _settings_status(meta, cfg)
     result = SweepResult(
         cfg,
         points,
@@ -319,6 +351,8 @@ def _restore_result(
         range_events=_range_events(meta, len(points)),
         pause_events=_events(meta, "pause_events"),
         elapsed_basis=elapsed_basis,
+        known_settings=known,
+        config_issue=issue,
     )
     if meta.get("data_fingerprint") and meta["data_fingerprint"] != point_fingerprint(result):
         raise ValueError("CSV data differ from the recorded fingerprint. Check the original file.")

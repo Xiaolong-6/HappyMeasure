@@ -46,6 +46,8 @@ class Port:
         self.responses = {
             "*IDN?": b"KEITHLEY INSTRUMENTS INC.,MODEL 2401,SIM,1.0",
             ":OUTP?": b"0",
+            ":SENS:CURR:PROT?": b"+1.000000E-03",
+            ":SYST:ERR?": b'0,"No error"',
             READ: b"0.1,0.00001",
             AUTO: b"1",
             RANGE: b"0.001",
@@ -66,7 +68,7 @@ class Port:
         return len(data)
 
     def readline(self):
-        return self.responses[self.commands[-1]]
+        return self.responses[self.commands[-1]] + b"\n"
 
 
 @pytest.fixture
@@ -93,9 +95,12 @@ def finish(run):
 
 
 @pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.MANUAL_OUTPUT])
-def test_pause_before_enable_waits_for_worker_and_stop_never_enables(serial_meter, tmp_path, kind):
+@pytest.mark.parametrize("command", [OFF, ":SENS:CURR:PROT?", ":SYST:ERR?"])
+def test_pause_before_enable_waits_for_worker_and_stop_never_enables(
+    serial_meter, tmp_path, kind, command
+):
     meter, port = serial_meter
-    port.block = OFF
+    port.block = command
     run = start(replace(STEP, sweep_kind=kind), meter, tmp_path)
     assert port.entered.wait(2)
     run.request("pause", {})
@@ -113,6 +118,20 @@ def test_pause_before_enable_waits_for_worker_and_stop_never_enables(serial_mete
     assert final["state"] == "stopped" and final["count"] == 0
     assert final["output"] is False and final["outputVerified"]
     assert ON not in port.commands and port.commands[-2:] == [OFF, ":OUTP?"]
+
+
+@pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.MANUAL_OUTPUT])
+@pytest.mark.parametrize("command", [":SENS:CURR:PROT?", ":SYST:ERR?"])
+def test_stop_during_compliance_check_never_enables_output(serial_meter, tmp_path, kind, command):
+    meter, port = serial_meter
+    port.block = command
+    run = start(replace(STEP, sweep_kind=kind), meter, tmp_path)
+    assert port.entered.wait(2)
+    run.request("stop", {})
+    port.release.set()
+    final = finish(run)
+    assert final["state"] == "stopped" and final["outputVerified"]
+    assert port.commands[-3:] == [command, OFF, ":OUTP?"] and ON not in port.commands
 
 
 @pytest.mark.parametrize("stop", [True, False])
@@ -169,8 +188,11 @@ def test_stop_during_autorange_timeout_prevents_retry_and_followup(serial_meter,
     run.request("stop", {})
     port.release.set()
     final = finish(run)
-    assert port.commands[-4:] == [READ, AUTO, OFF, ":OUTP?"]
-    assert final["state"] == "stopped" and final["count"] == 1
+    # The query may have reached the instrument. No late reply can verify OFF.
+    assert port.commands[-4:] == [READ, AUTO, OFF, OFF]
+    assert final["state"] == "error" and final["count"] == 1
+    assert final["output"] is None and not final["outputVerified"]
+    assert "Output OFF unconfirmed" in final["error"]
 
 
 @pytest.mark.parametrize("config", [STEP, FAST, replace(STEP, sweep_kind=SweepKind.MANUAL_OUTPUT)])
@@ -184,7 +206,11 @@ def test_stop_during_configuration_cancels_pending_serial_commands(serial_meter,
     port.release.set()
     final = finish(run)
     assert port.commands.count(port.block) == 1 and ON not in port.commands
-    assert final["state"] == "stopped" and final["outputVerified"]
+    if config is FAST:
+        assert final["state"] == "error" and not final["outputVerified"]
+        assert final["output"] is None and port.commands[-2:] == [OFF, OFF]
+    else:
+        assert final["state"] == "stopped" and final["outputVerified"]
 
 
 def test_serial_cancel_always_allows_off_and_rejects_short_write(serial_meter):
@@ -199,6 +225,8 @@ def test_serial_cancel_always_allows_off_and_rejects_short_write(serial_meter):
     meter.output_off()
     assert port.commands == ["*IDN?", OFF]
     meter.set_cancel_check(None)
+    meter.configure_for_sweep(STEP)
+    meter.set_source("VOLT", STEP.start)
     port.write = lambda data: len(data) - 1
     with pytest.raises(TimeoutError, match="Incomplete"):
         meter.output_on()

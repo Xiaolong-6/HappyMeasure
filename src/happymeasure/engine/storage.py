@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from keith_ivt.data.backup import safe_filename
-from keith_ivt.data.exporters import result_metadata, save_combined_csv, save_csv
+from keith_ivt.data.exporters import csv_text, record_identity, save_csv
 from keith_ivt.data.importers import load_csv
 from keith_ivt.models import SweepResult
 
@@ -51,19 +51,11 @@ def restore(folder: Path, name: str) -> list[SweepResult]:
 
 def trace_identity(result: SweepResult) -> str:
     """Compare the actual contents, never an identity string supplied by the file."""
-    return str(result_metadata(result)["trace_uid"])
+    return record_identity(result)
 
 
 def export_csv(results: list[SweepResult]) -> str:
-    if not any(r.points for r in results):
-        raise ValueError("No measurements to export.")
-    with TemporaryDirectory() as folder:
-        path = Path(folder) / "export.csv"
-        if len(results) == 1:
-            save_csv(results[0], path)
-        else:
-            save_combined_csv(results, path)
-        return path.read_text(encoding="utf-8")
+    return csv_text(results)
 
 
 def import_csv(text: str) -> list[SweepResult]:

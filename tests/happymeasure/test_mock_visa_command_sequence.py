@@ -26,6 +26,10 @@ class FakeSerial:
         return len(data)
 
     def readline(self) -> bytes:
+        if self.commands[-1] == ":SYST:ERR?":
+            return b'0,"No error"\r\n'
+        if self.commands[-1].endswith(":PROT?"):
+            return b"0.01\n" if "CURR" in self.commands[-1] else b"5.0\n"
         return self.responses.pop(0) if self.responses else b"0.1,0.002\n"
 
     def close(self) -> None:
@@ -61,6 +65,7 @@ def test_voltage_source_command_plan_matches_mock_serial_sequence() -> None:
     meter.connect()
     meter.reset()
     meter.configure_for_sweep(cfg)
+    meter.set_source(cfg.source_scpi, cfg.start)
     meter.output_on()
     meter.output_off()
 
@@ -84,6 +89,7 @@ def test_current_source_command_sequence_uses_voltage_compliance_and_measurement
     meter = Keithley2400Serial("COM_FAKE", retry_policy=None)
     meter.connect()
     meter.configure_for_sweep(cfg)
+    meter.set_source(cfg.source_scpi, cfg.start)
     meter.output_on()
     meter.set_source(cfg.source_scpi, 1e-3)
     meter.read_source_and_measure()

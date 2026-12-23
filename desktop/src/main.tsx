@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertCircle, X } from "lucide-react";
 import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
+import { saveCsv } from "./bridge";
 import { Dialogs } from "./Dialogs";
 import { Header, Meter, Footer } from "./Header";
 import { Setup } from "./Setup";
@@ -83,7 +84,12 @@ function App() {
       !b.current.backupError
     ) {
       stage("idle");
-      void invoke("probe_close").catch(b.error);
+      void saveCsv("HappyMeasure-probe.csv", [b.current.id])
+        .then((saved) => {
+          if (!saved) throw Error("Native CSV probe was cancelled.");
+          return invoke("probe_close");
+        })
+        .catch(b.error);
     }
   }, [
     probe,
@@ -115,12 +121,18 @@ function App() {
         fontSize: (13 * b.settings.scale) / 100 + "px",
       }}
     >
+      {b.incomplete && !b.active && (
+        <button className="rescue" disabled={b.busy} onClick={b.retrySync}>
+          Trace {b.incomplete.no} incomplete · Retry stop and recover readings
+        </button>
+      )}
       {(b.recovery.pending.length > 0 || b.recovery.outputAlert) && (
         <button className="rescue" onClick={() => b.open("Recovery")}>
+          <AlertCircle />
           {b.recovery.outputAlert
-            ? "Check output at instrument"
-            : "Unsaved measurements"}{" "}
-          · Review
+            ? "Output unconfirmed · Check the instrument"
+            : "Unsaved measurements"}
+          <u>Review</u>
         </button>
       )}
       <Header b={b} />

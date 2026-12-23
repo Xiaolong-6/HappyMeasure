@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import math
+import re
 import time
 from importlib import import_module
 from typing import Any, Optional
@@ -13,12 +14,19 @@ from keith_ivt.drivers.base import (
     supports_fast_acquisition_for_idn,
 )
 from keith_ivt.instrument.base import SourceMeter
-from keith_ivt.services.serial_safety import SerialCancelled, SerialRetryPolicy
+from keith_ivt.services.serial_safety import (
+    SerialCancelled,
+    SerialDesync,
+    SerialRetryPolicy,
+    output_is_off,
+)
 from keith_ivt.models import SenseMode, SweepConfig, SweepKind
 
 _SERIAL_IMPORT_ERROR: ImportError | None
-_KEITHLEY_OVERFLOW_SENTINEL = 9.91e37
-_KEITHLEY_OVERFLOW_TOLERANCE = 0.01e37
+# Series 2400 User's Manual, section 18, FORMat data elements.
+_KEITHLEY_OVERFLOW_SENTINEL = 9.9e37
+_KEITHLEY_INVALID_SENTINEL = 9.91e37
+_SCPI_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?")
 _2400_MODELS = {"2400", "2401", "2410", "2420", "2430", "2440"}
 try:
     serial: Any = import_module("serial")
@@ -53,6 +61,10 @@ class Keithley2400Serial(SourceMeter):
         self._cancelled: Callable[[], bool] | None = None
         self._restore_fast_settings = False
         self._measurement_overflow_pending = False
+        self._measurement_invalid_pending = False
+        self._desynchronized = False
+        self._protection: tuple[str, float] | None = None
+        self._enable_ready = False
 
     def connect(self) -> None:
         if serial is None:
@@ -69,9 +81,15 @@ class Keithley2400Serial(SourceMeter):
             write_timeout=self.timeout,
         )
 
+        self._desynchronized = False
+        self._enable_ready = False
+        self._protection = None
+        self._restore_fast_settings = False
+
     def close(self) -> None:
-        if self._restore_fast_settings and self._ser is not None and self._ser.is_open:
-            self._restore_fast_acquisition_settings()
+        # Cleanup settings may be restored only after a confirmed output-off.
+        self._enable_ready = False
+        self._protection = None
         if self._ser is not None and self._ser.is_open:
             self._ser.close()
 
@@ -87,13 +105,30 @@ class Keithley2400Serial(SourceMeter):
         if written is not None and written != len(data):
             raise TimeoutError("Incomplete serial command write.")
 
+    def _require_sync(self) -> None:
+        if self._desynchronized:
+            raise SerialDesync(
+                "Serial replies out of sync. Output OFF unconfirmed. "
+                "Check the instrument and reconnect."
+            )
+
     def write(self, command: str) -> None:
         action = command.strip().upper()
+        if action != ":OUTP OFF":
+            self._require_sync()
+        # A check belongs to exactly one enable and no intervening command.
+        ready, self._enable_ready = self._enable_ready, False
+        if action in {":OUTP OFF", "*RST"}:
+            self._protection = None
         if action == ":OUTP ON":
             # The meter may already have accepted a timed-out enable. Replaying
             # that command can turn output back on after the operator stops.
             if self._cancelled is not None and self._cancelled():
                 raise SerialCancelled(command)
+            if not ready:
+                raise RuntimeError(
+                    "Set the initial source and verify compliance before enabling output."
+                )
             self._write_once(command)
             return
         self.retry_policy.run(
@@ -103,27 +138,38 @@ class Keithley2400Serial(SourceMeter):
         )
 
     def _query_once(self, command: str) -> str:
-        self._write_once(command)
         if self._ser is None:
             raise RuntimeError("Serial port is not open.")
-        raw = self._ser.readline().decode("ascii", errors="replace").strip()
-        if not raw:
-            raise TimeoutError(f"No response for command: {command}")
-        return raw
+        if getattr(self._ser, "in_waiting", 0):
+            raise SerialDesync("Unexpected data before query.")
+        self._write_once(command)
+        line = self._ser.readline()
+        if not line:
+            raise TimeoutError("No response.")
+        # pySerial returns the bytes collected so far on timeout. Stripping
+        # first would turn a truncated exponent into a plausible reading.
+        if not line.endswith(b"\n"):
+            raise SerialDesync("Incomplete response (missing LF).")
+        raw = line.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
+        if not raw.strip() or "\r" in raw or "\n" in raw:
+            raise SerialDesync("Invalid serial frame.")
+        return raw.strip()
 
     def query(self, command: str) -> str:
-        # READ? is an acquisition operation, not an idempotent status query.
-        # Retrying it can silently create an extra sample and also delays an
-        # operator Stop while the worker is blocked in serial I/O.
-        if command.strip().upper() == ":READ?":
-            if self._cancelled is not None and self._cancelled():
-                raise SerialCancelled(command)
+        # SCPI replies have no request ID. Retrying even a read-only query
+        # can shift subsequent measurements and OFF verification by one.
+        self._require_sync()
+        if (
+            command.strip().upper() != ":OUTP?"
+            and self._cancelled is not None
+            and self._cancelled()
+        ):
+            raise SerialCancelled(command)
+        try:
             return self._query_once(command)
-        return self.retry_policy.run(
-            lambda: self._query_once(command),
-            label=f"query {command!r}",
-            cancelled=self._cancelled,
-        )
+        except Exception as exc:
+            self._desynchronized = True
+            raise SerialDesync(f"Serial query {command} failed. {exc}") from exc
 
     def identify(self) -> str:
         idn = self.query("*IDN?")
@@ -168,6 +214,8 @@ class Keithley2400Serial(SourceMeter):
         self.write(":OUTP OFF")
 
     def configure_for_sweep(self, config: SweepConfig) -> None:
+        self._protection = None
+        self._enable_ready = False
         src = config.source_scpi
         meas = config.measure_scpi
         acquisition = resolve_time_acquisition(config)
@@ -229,36 +277,70 @@ class Keithley2400Serial(SourceMeter):
                 value = float(self.query(f":SENS:{meas}:RANG?"))
                 if math.isfinite(value) and value > 0:
                     self._cached_measure_range = value
-            except SerialCancelled:
-                raise
-            except Exception:
+            except ValueError:
                 pass
+        self._protection = (meas, float(config.compliance))
 
     def set_source(self, source_cmd: str, value: float) -> None:
-        self._cached_source_cmd = str(source_cmd)
-        self._cached_source_value = float(value)
+        # Verify once, after all setup and the initial setpoint, before the
+        # worker's final Pause/Stop gate. A failed check cannot be replayed.
+        protection, self._protection = self._protection, None
+        self._enable_ready = False
+        if source_cmd != self._cached_source_cmd:
+            raise ValueError("Source function differs from the configured sweep.")
         self.write(f":SOUR:{source_cmd} {value:.12g}")
+        self._cached_source_value = float(value)
+        if protection is None:
+            return
+        meas, expected = protection
+        actual = self.query(f":SENS:{meas}:PROT?")
+        error = self.query(":SYST:ERR?")
+        if not re.fullmatch(r'\+?0+\s*,\s*(?:"No error"|No error)', error, re.IGNORECASE):
+            raise RuntimeError(
+                f"Instrument rejected configuration or returned an invalid status ({error})."
+            )
+        if (
+            not _SCPI_NUMBER.fullmatch(actual)
+            or not math.isfinite(expected)
+            or expected <= 0
+            or not math.isclose(float(actual), expected, rel_tol=5e-7)
+        ):
+            raise RuntimeError(
+                f"Compliance readback mismatch for {meas}. Expected {expected:.12g}, got {actual}."
+            )
+        self._enable_ready = True
 
     def read_source_and_measure(self) -> tuple[float, float]:
         self._measurement_overflow_pending = False
+        self._measurement_invalid_pending = False
         raw = self.query(":READ?")
-        parts = [p.strip() for p in raw.replace(";", ",").split(",") if p.strip()]
-        numbers = [float(p) for p in parts]
-        if self._measurement_only_read:
-            if not numbers:
-                raise ValueError(f"Could not parse measurement from response: {raw!r}")
-            return self._cached_source_value, self._normalise_measurement(numbers[0])
-        if len(numbers) < 2:
-            raise ValueError(f"Could not parse source/measure pair from response: {raw!r}")
-        return numbers[0], self._normalise_measurement(numbers[1])
+        parts = [p.strip() for p in raw.split(",")]
+        expected = 1 if self._measurement_only_read else 2
+        if len(parts) != expected or not all(_SCPI_NUMBER.fullmatch(p) for p in parts):
+            self._desynchronized = True
+            raise SerialDesync(f"Malformed :READ? reply. Expected {expected} numeric field(s).")
+        source = self._cached_source_value if self._measurement_only_read else float(parts[0])
+        if not math.isfinite(source) or abs(source) >= _KEITHLEY_OVERFLOW_SENTINEL:
+            raise ValueError("Missing or invalid source field in :READ? reply.")
+        return source, self._normalise_measurement(float(parts[-1]))
 
     def _normalise_measurement(self, value: float) -> float:
-        """Convert only the documented Keithley overflow sentinel to NaN."""
+        """Distinguish overflow from an unavailable element without a fuzzy boundary."""
         numeric = float(value)
-        if abs(abs(numeric) - _KEITHLEY_OVERFLOW_SENTINEL) <= _KEITHLEY_OVERFLOW_TOLERANCE:
+        if abs(numeric) == _KEITHLEY_INVALID_SENTINEL:
+            self._measurement_invalid_pending = True
+            return math.nan
+        if abs(numeric) == _KEITHLEY_OVERFLOW_SENTINEL:
             self._measurement_overflow_pending = True
             return math.nan
+        if not math.isfinite(numeric) or abs(numeric) >= _KEITHLEY_OVERFLOW_SENTINEL:
+            raise ValueError("Invalid measurement field in :READ? reply.")
         return numeric
+
+    def consume_measurement_invalid(self) -> bool:
+        invalid = self._measurement_invalid_pending
+        self._measurement_invalid_pending = False
+        return invalid
 
     def consume_measurement_overflow(self) -> bool:
         overflowed = self._measurement_overflow_pending
@@ -269,8 +351,6 @@ class Keithley2400Serial(SourceMeter):
         self.write(":OUTP ON")
 
     def _restore_fast_acquisition_settings(self) -> None:
-        if not self._restore_fast_settings:
-            return
         for command in (
             ":SENS:AVER:STAT OFF",
             ":SYST:AZER:STAT ON",
@@ -287,9 +367,11 @@ class Keithley2400Serial(SourceMeter):
     def output_off(self) -> None:
         # Safety commands must never be reported as successful when the serial
         # write failed. Let the error propagate to SweepRunner/context cleanup.
-        try:
-            self.write(":OUTP OFF")
-        finally:
+        self.write(":OUTP OFF")
+        self._require_sync()
+        if self._restore_fast_settings:
+            if not output_is_off(self.query(":OUTP?")):
+                raise RuntimeError("Output OFF unconfirmed. Check the instrument front panel.")
             self._restore_fast_acquisition_settings()
 
     def get_current_autorange(self) -> bool:

@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import csv
+import io
 import hashlib
 import json
+from dataclasses import fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Protocol
 
 from keith_ivt.acquisition import resolve_time_acquisition
-from keith_ivt.models import SweepKind, SweepResult
+from keith_ivt.models import SweepConfig, SweepKind, SweepResult
 
 
 class _CsvWriter(Protocol):
@@ -101,13 +103,22 @@ def _acquisition_metadata(cfg) -> dict[str, Any]:
     }
 
 
-def result_metadata(result: SweepResult) -> dict:
-    """Serializable metadata shared by single, combined, and imported files."""
-    first_timestamp = result.start_time
-    if not first_timestamp and result.points:
-        first_timestamp = getattr(result.points[0], "timestamp", "") or ""
-    data_fingerprint = point_fingerprint(result)
-    cfg = result.config
+# The v2 configuration identity covers effective execution. The editable
+# settings check also covers inactive fields such as the other Adaptive tab.
+SETTINGS = {item.name: item.type for item in fields(SweepConfig)}
+
+
+def settings_fingerprint(metadata: dict[str, Any]) -> str:
+    payload = {}
+    for key, kind in SETTINGS.items():
+        value = metadata.get(key)
+        if kind == "float" and isinstance(value, (float, int)) and not isinstance(value, bool):
+            value = float(value)
+        payload[key] = value
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def execution_fingerprint(cfg: SweepConfig) -> str:
     acquisition = _acquisition_metadata(cfg)
     # Typed integer literals and their float equivalents must retain the
     # same identity when a trace makes a full export/import round trip.
@@ -142,10 +153,20 @@ def result_metadata(result: SweepResult) -> dict:
     }
     if cfg.sweep_kind is SweepKind.ADAPTIVE and not cfg.adaptive_segments.strip():
         fingerprint_payload["adaptive_logic"] = cfg.adaptive_logic
-    config_fingerprint = hashlib.sha256(
+    return hashlib.sha256(
         json.dumps(fingerprint_payload, sort_keys=True).encode("utf-8")
     ).hexdigest()[:16]
-    return {
+
+
+def result_metadata(result: SweepResult) -> dict:
+    """Serializable metadata shared by single, combined, and imported files."""
+    first_timestamp = result.start_time
+    if not first_timestamp and result.points:
+        first_timestamp = getattr(result.points[0], "timestamp", "") or ""
+    data_fingerprint = point_fingerprint(result)
+    cfg = result.config
+    acquisition = _acquisition_metadata(cfg)
+    metadata: dict[str, Any] = {
         "schema": "HappyMeasure CSV v2",
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "start_time": first_timestamp,
@@ -191,33 +212,72 @@ def result_metadata(result: SweepResult) -> dict:
         "debug_model": cfg.debug_model,
         **acquisition,
         "data_fingerprint": data_fingerprint,
-        "config_fingerprint": config_fingerprint,
-        "trace_uid": f"{config_fingerprint}-{data_fingerprint}",
         "acquisition_warnings": list(result.warnings),
     }
+    if result.known_settings is not None:
+        # Never turn parsing fallbacks into recorded acquisition conditions,
+        # including in the human-readable combined metadata table.
+        for key in SETTINGS.keys() | acquisition.keys() | {"configured_interval_s"}:
+            if key not in result.known_settings:
+                metadata[key] = None
+    if result.config_issue:
+        metadata["config_issue"] = result.config_issue
+    settings = settings_fingerprint(metadata)
+    execution = execution_fingerprint(cfg) if result.known_settings is None else settings
+    metadata.update(
+        settings_fingerprint=settings,
+        config_fingerprint=execution,
+        trace_uid=f"{execution}-{data_fingerprint}",
+    )
+    return metadata
+
+
+def record_identity(result: SweepResult) -> str:
+    """Compare the parsed record including provenance, not only its samples."""
+    metadata = result_metadata(result)
+    # Ignore export time and the file's supplied identity. Include the
+    # acquisition outcome and history even when all readings match.
+    keys = (
+        "trace_uid",
+        "settings_fingerprint",
+        "config_issue",
+        "start_time",
+        "state",
+        "error",
+        "acquisition_warnings",
+        "planned_total",
+        "elapsed_basis",
+        "range_events",
+        "pause_events",
+    )
+    record = {key: metadata.get(key) for key in keys}
+    return hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
 
 
 def save_csv(result: SweepResult, path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        _write_single(csv.writer(f), result)
+    return path
+
+
+def _write_single(writer: _CsvWriter, result: SweepResult) -> None:
     x_header, y_header = result.config.csv_headers
     metadata = result_metadata(result)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["# HappyMeasure measurement export"])
-        writer.writerow(["# schema", "single-v2"])
-        writer.writerow(["# metadata", json.dumps(metadata, ensure_ascii=False)])
-        writer.writerow(["# section", "data"])
-        writer.writerow(["Elapsed_s", x_header, y_header])
-        for point in result.points:
-            writer.writerow(
-                [
-                    f"{getattr(point, 'elapsed_s', 0.0):.17g}",
-                    f"{point.source_value:.12g}",
-                    f"{point.measured_value:.12g}",
-                ]
-            )
-    return path
+    writer.writerow(["# HappyMeasure measurement export"])
+    writer.writerow(["# schema", "single-v2"])
+    writer.writerow(["# metadata", json.dumps(metadata, ensure_ascii=False)])
+    writer.writerow(["# section", "data"])
+    writer.writerow(["Elapsed_s", x_header, y_header])
+    for point in result.points:
+        writer.writerow(
+            [
+                f"{getattr(point, 'elapsed_s', 0.0):.17g}",
+                f"{point.source_value:.12g}",
+                f"{point.measured_value:.12g}",
+            ]
+        )
 
 
 def _write_trace_metadata_table(writer: _CsvWriter, results: list[SweepResult]) -> None:
@@ -281,6 +341,25 @@ def save_combined_csv(results: Iterable[SweepResult], path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
+    with path.open("w", newline="", encoding="utf-8") as f:
+        _write_combined(csv.writer(f), results)
+    return path
+
+
+def csv_text(results: list[SweepResult]) -> str:
+    """Render a desktop export without depending on space on the system volume."""
+    if not any(r.points for r in results):
+        raise ValueError("No measurements to export.")
+    with io.StringIO(newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\r\n")
+        if len(results) == 1:
+            _write_single(writer, results[0])
+        else:
+            _write_combined(writer, results)
+        return stream.getvalue()
+
+
+def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
     first = results[0]
     same_mode = all(r.config.mode == first.config.mode for r in results)
     first_axis = [p.source_value for p in first.points]
@@ -293,62 +372,64 @@ def save_combined_csv(results: Iterable[SweepResult], path: str | Path) -> Path:
     use_wide = same_mode and same_source_axis and same_elapsed_axis
     table_format = "wide-v2" if use_wide else "long-v2"
 
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["# HappyMeasure combined device export"])
-        writer.writerow(["# schema", "combined-v2"])
-        writer.writerow(["# created_at", datetime.now().isoformat(timespec="seconds")])
-        writer.writerow(["# format", table_format])
-        writer.writerow(["# trace_count", len(results)])
-        for index, result in enumerate(results, start=1):
-            metadata = result_metadata(result)
-            metadata["trace_index"] = index
-            writer.writerow(["# device_metadata", json.dumps(metadata, ensure_ascii=False)])
+    writer.writerow(["# HappyMeasure combined device export"])
+    writer.writerow(["# schema", "combined-v2"])
+    writer.writerow(["# created_at", datetime.now().isoformat(timespec="seconds")])
+    writer.writerow(["# format", table_format])
+    writer.writerow(["# trace_count", len(results)])
+    for index, result in enumerate(results, start=1):
+        metadata = result_metadata(result)
+        metadata["trace_index"] = index
+        writer.writerow(["# device_metadata", json.dumps(metadata, ensure_ascii=False)])
 
-        _write_trace_metadata_table(writer, results)
+    _write_trace_metadata_table(writer, results)
 
-        writer.writerow(["# section", "data"])
-        if use_wide:
-            x_header, y_header = first.config.csv_headers
-            labels = []
-            for i, r in enumerate(results, start=1):
-                name = r.config.device_name or f"Device_{i}"
-                op = f" · {r.config.operator}" if r.config.operator else ""
-                labels.append(f"T{i:03d} {name}{op} [{y_header}]")
-            writer.writerow(["Elapsed_s", x_header] + labels)
-            for row_idx, x in enumerate(first_axis):
-                p0 = first.points[row_idx]
-                row = [f"{getattr(p0, 'elapsed_s', 0.0):.17g}", f"{x:.12g}"]
-                for result in results:
-                    row.append(f"{result.points[row_idx].measured_value:.12g}")
-                writer.writerow(row)
-        else:
-            writer.writerow(
-                [
-                    "trace_index",
-                    "device_name",
-                    "operator",
-                    "mode",
-                    "sweep_type",
-                    "point_index",
-                    "elapsed_s",
-                    "source_value",
-                    "measured_value",
-                ]
+    writer.writerow(["# section", "data"])
+    if use_wide:
+        x_header, y_header = first.config.csv_headers
+        labels = []
+        for i, r in enumerate(results, start=1):
+            name = r.config.device_name or f"Device_{i}"
+            op = f" · {r.config.operator}" if r.config.operator else ""
+            labels.append(f"T{i:03d} {name}{op} [{y_header}]")
+        writer.writerow(["Elapsed_s", x_header] + labels)
+        for row_idx, x in enumerate(first_axis):
+            p0 = first.points[row_idx]
+            row = [f"{getattr(p0, 'elapsed_s', 0.0):.17g}", f"{x:.12g}"]
+            for result in results:
+                row.append(f"{result.points[row_idx].measured_value:.12g}")
+            writer.writerow(row)
+    else:
+        writer.writerow(
+            [
+                "trace_index",
+                "device_name",
+                "operator",
+                "mode",
+                "sweep_type",
+                "point_index",
+                "elapsed_s",
+                "source_value",
+                "measured_value",
+            ]
+        )
+        for trace_idx, result in enumerate(results, start=1):
+            kind = (
+                result.config.sweep_kind.value
+                if result.known_settings is None or "sweep_kind" in result.known_settings
+                else ""
             )
-            for trace_idx, result in enumerate(results, start=1):
-                for point_idx, point in enumerate(result.points, start=1):
-                    writer.writerow(
-                        [
-                            trace_idx,
-                            result.config.device_name,
-                            result.config.operator,
-                            result.config.mode.value,
-                            result.config.sweep_kind.value,
-                            point_idx,
-                            f"{getattr(point, 'elapsed_s', 0.0):.17g}",
-                            f"{point.source_value:.12g}",
-                            f"{point.measured_value:.12g}",
-                        ]
-                    )
-    return path
+            for point_idx, point in enumerate(result.points, start=1):
+                writer.writerow(
+                    [
+                        trace_idx,
+                        result.config.device_name,
+                        result.config.operator,
+                        result.config.mode.value,
+                        kind,
+                        point_idx,
+                        f"{getattr(point, 'elapsed_s', 0.0):.17g}",
+                        f"{point.source_value:.12g}",
+                        f"{point.measured_value:.12g}",
+                    ]
+                )

@@ -231,7 +231,12 @@ def test_serial_2400_with_fake_serial(monkeypatch):
 
         def __init__(self):
             self.commands = []
-            self.responses = [b"KEITHLEY,MODEL 2400,1,2\n", b"1.0,0.002\n"]
+            self.responses = [
+                b"KEITHLEY,MODEL 2400,1,2\n",
+                b"0.01\n",
+                b'0,"No error"\n',
+                b"1.0,0.002\n",
+            ]
             self.is_open = True
 
         def write(self, data):
@@ -262,8 +267,8 @@ def test_serial_2400_with_fake_serial(monkeypatch):
     )
     inst.configure_for_sweep(cfg)
     inst.set_source("VOLT", 1.0)
-    assert inst.read_source_and_measure() == (1.0, 0.002)
     inst.output_on()
+    assert inst.read_source_and_measure() == (1.0, 0.002)
     inst.output_off()
     inst.close()
     assert any(cmd == ":OUTP OFF" for cmd in port.commands)

@@ -501,3 +501,56 @@ def _run_for_reads_with_control(
         should_stop=lambda: meter.read_count >= reads,
         current_range_control=control,
     )
+
+
+@pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.CONSTANT_TIME])
+@pytest.mark.parametrize("delay", ["query", "settle", "discard"])
+def test_timestamp_matches_accepted_read_before_range_telemetry(monkeypatch, kind, delay):
+    clock = _FakeClock()
+
+    class AutoMeter(_FixedRangeMeter):
+        def get_current_range(self):
+            if self.read_count == 1 and delay == "query":
+                clock.now += 0.3
+            if self.read_count and delay != "query":
+                return 1e-4
+            return 1e-3
+
+    meter = AutoMeter(clock)
+    meter.autorange = True
+    meter.read_duration_s = 0.005
+    config = _continuous_config(
+        start=0.1,
+        stop=0.2,
+        step=0.1,
+        sweep_kind=kind,
+        continuous_time=False,
+        duration_s=0.5,
+        interval_s=0.5,
+        auto_measure_range=True,
+        range_settle_delay_ms=300,
+        discard_after_range_change=int(delay == "discard"),
+    )
+    monkeypatch.setattr(sweep_runner, "_acquisition_clock_ns", clock.perf_counter_ns)
+    monkeypatch.setattr(sweep_runner.time, "sleep", clock.sleep)
+    result = SweepRunner(meter).run(config, current_range_control=CurrentRangeControl())
+    assert len(result.points) == 2
+    assert meter.read_count == 2 + int(delay == "discard")
+    assert [p.elapsed_s for p in result.points] == pytest.approx(
+        [t + meter.read_duration_s for t in meter.read_starts[-2:]]
+    )
+    if kind is SweepKind.CONSTANT_TIME and delay != "discard":
+        assert result.points[1].elapsed_s - result.points[0].elapsed_s == pytest.approx(0.5)
+
+
+def test_invalid_and_overflow_slots_counted_separately(monkeypatch):
+    clock = _FakeClock()
+    meter = _overflow_meter(clock, {1, 2})
+    meter.consume_measurement_overflow = lambda: meter.read_count == 1
+    meter.consume_measurement_invalid = lambda: meter.read_count == 2
+    result = _run_for_reads(monkeypatch, meter, _continuous_config(), reads=4)
+    assert len(result.points) == 2
+    assert result.warnings == [
+        "Skipped 1 Keithley overflow measurement(s).",
+        "Skipped 1 Keithley invalid measurement(s).",
+    ]

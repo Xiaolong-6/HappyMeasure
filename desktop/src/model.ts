@@ -86,6 +86,8 @@ export type Status =
   | "error";
 export type Trace = PlotTrace & {
   config: Config;
+  knownSettings?: string[];
+  configIssue?: string;
   visible: boolean;
   no: string;
   state: Status;
@@ -282,6 +284,34 @@ export function rangeLabel(
     c.auto_measure_range ? "Auto" : fmt(c.measure_range, measure(c)),
   ];
 }
+// Imported files may contain only the measured columns. In that case the
+// decoder's internal defaults must never appear as recorded settings.
+export function hasSettings(t: Trace | undefined, ...keys: (keyof Config)[]) {
+  const known = t?.knownSettings;
+  return !known || keys.every((key) => known.includes(key));
+}
+
+export function shownSettings(c: Config, t?: Trace) {
+  function shown(value: string, ...keys: (keyof Config)[]) {
+    return hasSettings(t, ...keys) ? value : "Unknown";
+  }
+  const range = rangeLabel(t?.range, c);
+  if (!t?.range)
+    range[1] = shown(
+      range[1],
+      "auto_measure_range",
+      ...(c.auto_measure_range ? [] : ["measure_range" as const]),
+    );
+  return {
+    shown,
+    program: shown(titleFor(c), "sweep_kind"),
+    route: shown(wire(c), "terminal", "sense_mode"),
+    limit: shown(fmt(c.compliance, measure(c)), "compliance"),
+    nplc: shown(String(c.nplc), "nplc"),
+    range,
+  };
+}
+
 export function programEnd(c: Config, plan?: Plan) {
   return c.sweep_kind === "STEP" &&
     plan?.last != null &&

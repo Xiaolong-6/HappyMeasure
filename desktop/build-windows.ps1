@@ -74,7 +74,7 @@ try {
     if ($Window.ExitCode -ne 0) {
         throw "WebView recovery test failed with exit code $($Window.ExitCode)."
     }
-    Write-Host "Packaged React + WebView2 panel, rejected close, recovery CSV and clean shutdown passed."
+    Write-Host "Packaged React + WebView2 panel, rejected close, recovery CSV, native CSV export and clean shutdown passed."
 } finally {
     Pop-Location
 }

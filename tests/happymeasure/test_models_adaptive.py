@@ -174,3 +174,39 @@ def test_adaptive_logic_rejects_executable_python(logic: str) -> None:
 def test_adaptive_logic_rejects_huge_generated_plan_before_allocation() -> None:
     with pytest.raises(ValueError, match="must not exceed"):
         adaptive_values_from_logic("values = linspace(0, 1, 100001)")
+
+
+@pytest.mark.parametrize(
+    "low,high,step,expected",
+    [
+        (1.0, 1.002, 0.00001, 201),
+        (2.0, 2.05, 0.0001, 501),
+        (10.0, 10.5, 0.0005, 1001),
+        (0.0, 0.3, 0.1, 4),
+        (0.0, 0.3, 0.1 + 1e-17, 4),
+        (0.0, 2e-18, 1e-18, 3),
+    ],
+)
+def test_step_and_adaptive_include_every_reachable_endpoint(low, high, step, expected):
+    from keith_ivt.sweeps.table_sweep import parse_segment_text
+
+    for start, stop in ((low, high), (high, low)):
+        values = make_source_values(start, stop, step)
+        assert len(values) == expected
+        assert values[0] == start and values[-1] == stop
+        assert len(set(values)) == expected
+        assert (
+            parse_segment_text(
+                f"{start},{stop},{step}", remove_duplicates=False, max_points=expected
+            )
+            == values
+        )
+        with pytest.raises(ValueError, match="exceeds"):
+            parse_segment_text(f"{start},{stop},{step}", max_points=expected - 1)
+
+
+def test_step_keeps_off_grid_last_point_and_zero_crossing():
+    assert make_source_values(0, 1, 0.3) == [0, 0.3, 0.6, 0.9]
+    assert make_source_values(1, 0, 0.3) == [1, 0.7, 0.4, 0.1]
+    assert make_source_values(-0.3, 0.3, 0.1)[3] == 0
+    assert make_source_values(1, 1.000009999999, 0.00001) == [1]

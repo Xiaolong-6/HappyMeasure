@@ -9,9 +9,9 @@ import json
 
 import pytest
 
-from happymeasure.engine import storage
+from happymeasure.engine import Session, storage
 from keith_ivt.data.exporters import result_metadata
-from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, SweepResult
+from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
 
 
 def stopped() -> SweepResult:
@@ -261,3 +261,134 @@ def test_range_history_retains_optional_readback_and_rejects_reordering():
 def test_invalid_elapsed_basis_rejected(basis):
     with pytest.raises(ValueError, match="elapsed_basis"):
         storage.import_csv(storage.export_csv([replace(stopped(), elapsed_basis=basis)]))
+
+
+def _edit_settings(data, edit):
+    rows = list(csv.reader(StringIO(data)))
+    meta = json.loads(rows[2][1])
+    edit(meta)
+    rows[2][1] = json.dumps(meta)
+    stream = StringIO()
+    csv.writer(stream).writerows(rows)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("old_v2", [False, True])
+def test_restore_preserves_blank_inactive_current_program(tmp_path, old_v2):
+    original = stopped()
+    cfg = replace(original.config, stop=50e-6, step=1e-6, adaptive_logic="")
+    record = replace(original, config=cfg, planned_total=51)
+    storage.backup(record, tmp_path)
+    (filename,) = storage.list_backups(tmp_path)
+    if old_v2:
+        path = tmp_path / filename
+        path.write_text(
+            _edit_settings(
+                path.read_text(encoding="utf-8"), lambda m: m.pop("settings_fingerprint")
+            ),
+            encoding="utf-8",
+        )
+    session = Session(tmp_path)
+    (row,) = session.dispatch({"op": "restore", "name": filename})["runs"]
+    assert not row["configIssue"]
+    assert row["config"]["adaptive_logic"] == ""
+    assert session.dispatch({"op": "preview", "config": row["config"]})["total"] == 51
+    with pytest.raises(ValueError):
+        session.dispatch({"op": "preview", "config": dict(row["config"], sweep_kind="ADAPTIVE")})
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda m: m.pop("adaptive_logic"),
+        lambda m: m.update(compliance=10),
+        lambda m: m.pop("config_fingerprint"),
+        lambda m: m.update(terminal="FRON"),
+        lambda m: m.update(port="OTHER"),
+        lambda m: m.update(adaptive_logic="values = [1]"),
+    ],
+)
+def test_incomplete_or_changed_program_preserves_measurements_but_cannot_replay(tmp_path, edit):
+    session = Session(tmp_path)
+    original = stopped()
+    config = replace(
+        original.config, sweep_kind=SweepKind.ADAPTIVE, adaptive_logic="values = [1e-6, 2e-6]"
+    )
+    data = storage.export_csv([replace(original, config=config)])
+    (reference,) = session.dispatch({"op": "import", "csv": data})["runs"]
+    assert session.dispatch({"op": "preview", "config": reference["config"]})["max"] == 2e-6
+    data = _edit_settings(data, edit)
+    for _ in range(2):
+        (row,) = session.dispatch({"op": "import", "csv": data})["runs"]
+        assert row["count"] == 2 and row["state"] == "stopped"
+        assert row["configIssue"] and row["configIssue"] in row["warning"]
+        assert row["config"]["record_only"] is True
+        with pytest.raises(ValueError, match="Unverified"):
+            session.dispatch({"op": "preview", "config": row["config"]})
+        data = session.dispatch({"op": "export", "runIds": [row["runId"]]})["csv"]
+
+
+def test_inactive_program_edit_cannot_evade_settings_check():
+    data = storage.export_csv([stopped()])
+    (record,) = storage.import_csv(
+        _edit_settings(data, lambda m: m.update(adaptive_logic="values = [1]"))
+    )
+    assert record.config_issue
+
+
+def test_imported_columns_do_not_create_recorded_settings_on_reexport(tmp_path):
+    session = Session(tmp_path)
+    data = "Elapsed_s,Voltage_V,Current_A\n0,0.1,1e-5\n1,0.2,2e-5\n"
+    (row,) = session.dispatch({"op": "import", "csv": data})["runs"]
+    assert row["configIssue"] and set(row["knownSettings"]) == {"mode", "device_name"}
+    original = session.runs[row["runId"]].result
+    for extra in ([], [original], [stopped()]):
+        csv_text = storage.export_csv([original] + extra)
+        restored = storage.import_csv(csv_text)[0]
+        assert restored.config_issue and restored.known_settings == original.known_settings
+        assert storage.trace_identity(restored) == storage.trace_identity(original)
+        metadata = result_metadata(restored)
+        for key in (
+            "terminal",
+            "baud_rate",
+            "nplc",
+            "compliance",
+            "debug",
+            "sweep_kind",
+            "source_range",
+            "effective_interval_s",
+            "delay_s",
+            "auto_measure_range",
+        ):
+            assert metadata[key] is None
+        if extra:
+            rows = list(csv.reader(StringIO(csv_text)))
+            header = next(i for i, row in enumerate(rows) if row and row[0] == "trace_index")
+            assert rows[header + 1][4] == rows[header + 1][10] == ""
+            if extra[0] is not original:
+                assert rows[-3][4] == ""
+
+
+@pytest.mark.parametrize(
+    "difference",
+    [
+        dict(start_time="2026-03-01T10:01:02.103"),
+        dict(state="error", error="Output OFF unconfirmed"),
+        dict(warnings=["Delayed response."]),
+        dict(range_events=[]),
+        dict(pause_events=[]),
+    ],
+)
+def test_skip_duplicate_preserves_distinct_history_of_identical_points(tmp_path, difference):
+    session = Session(tmp_path)
+    original = stopped()
+    other = replace(original, **difference)
+    session.dispatch({"op": "import", "csv": storage.export_csv([original])})
+    review = session.dispatch(
+        {"op": "import", "csv": storage.export_csv([original, other]), "review": True}
+    )
+    assert review == {"runs": [], "duplicates": 1}
+    (added,) = session.dispatch({"op": "resolve_import", "action": "skip"})["runs"]
+    restored = session.runs[added["runId"]].result
+    for key, value in difference.items():
+        assert getattr(restored, key) == value

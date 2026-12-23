@@ -53,6 +53,10 @@ class SourceMeter(ABC):
 
         return False
 
+    def consume_measurement_invalid(self) -> bool:
+        """Return and clear a marker for a field the instrument did not measure."""
+        return False
+
     def __enter__(self) -> "SourceMeter":
         self.connect()
         return self

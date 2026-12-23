@@ -28,6 +28,8 @@ import { columnNames, FileInput } from "./Workspace";
 import { call } from "./bridge";
 import {
   connectionFields,
+  shownSettings,
+  hasSettings,
   fmt,
   load,
   measure,
@@ -190,27 +192,67 @@ function Hardware({ b }: Props) {
     </>
   );
 }
-function Details({ c, plan }: { c: Config; plan?: Plan }) {
+function Details({
+  c,
+  plan,
+  trace,
+}: {
+  c: Config;
+  plan?: Plan;
+  trace?: Trace;
+}) {
+  const { shown, program, limit, route, nplc } = shownSettings(c, trace);
+  const knownProgram = hasSettings(trace, "sweep_kind");
+  const bounds =
+    c.sweep_kind === "STEP"
+      ? shown(span(c), "start", "stop")
+      : c.sweep_kind === "TIME"
+        ? shown(span(c), "constant_value")
+        : span(c);
   const rows = [
     ["Device", c.device_name],
     ["Operator", c.operator || "—"],
-    ["Program", titleFor(c)],
-    ["Source", source(c) + " · " + span(c)],
-    ["Compliance", fmt(c.compliance, measure(c))],
-    ["Terminals", wire(c)],
-    ["Integration", c.nplc + " NPLC"],
-    ["Delay", fmt(c.delay_s, "s")],
+    ["Program", program],
+    [
+      "Source",
+      knownProgram
+        ? source(c) + " · " + bounds
+        : source(c) + " → " + measure(c),
+    ],
+    ["Compliance", limit],
+    ["Terminals", route],
+    ["Integration", hasSettings(trace, "nplc") ? nplc + " NPLC" : "Unknown"],
+    ["Delay", shown(fmt(c.delay_s, "s"), "delay_s")],
     [
       "Source range",
-      c.auto_source_range ? "Auto" : fmt(c.source_range, source(c)),
+      c.auto_source_range
+        ? shown("Auto", "auto_source_range")
+        : shown(
+            fmt(c.source_range, source(c)),
+            "auto_source_range",
+            "source_range",
+          ),
     ],
     [
       "Read range",
-      c.auto_measure_range ? "Auto" : fmt(c.measure_range, measure(c)),
+      c.auto_measure_range
+        ? shown("Auto", "auto_measure_range")
+        : shown(
+            fmt(c.measure_range, measure(c)),
+            "auto_measure_range",
+            "measure_range",
+          ),
     ],
     [
       "Instrument",
-      c.debug ? c.debug_model : c.port + " · " + c.baud_rate + " baud",
+      c.debug
+        ? shown(c.debug_model, "debug", "debug_model")
+        : shown(
+            c.port + " · " + c.baud_rate + " baud",
+            "debug",
+            "port",
+            "baud_rate",
+          ),
     ],
   ];
   if (plan?.min != null && plan.max != null && plan.last != null) {
@@ -227,17 +269,33 @@ function Details({ c, plan }: { c: Config; plan?: Plan }) {
     rows.push(
       [
         "Duration",
-        c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s"),
+        shown(
+          c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s"),
+          "continuous_time",
+          "duration_s",
+        ),
       ],
       [
         "Interval",
-        c.fast_acquisition ? "As fast as possible" : fmt(c.interval_s, "s"),
+        shown(
+          c.fast_acquisition ? "As fast as possible" : fmt(c.interval_s, "s"),
+          "fast_acquisition",
+          "interval_s",
+        ),
       ],
     );
-  else rows.push(["Direction", c.hysteresis ? "Forward + reverse" : "Forward"]);
-  if (c.sweep_kind === "STEP") rows.push(["Step", fmt(c.step, source(c))]);
+  else if (knownProgram)
+    rows.push([
+      "Direction",
+      shown(c.hysteresis ? "Forward + reverse" : "Forward", "hysteresis"),
+    ]);
+  if (knownProgram && c.sweep_kind === "STEP")
+    rows.push(["Step", shown(fmt(c.step, source(c)), "step")]);
   if (c.sweep_kind === "ADAPTIVE")
-    rows.push(["Sequence", c.adaptive_segments || c.adaptive_logic]);
+    rows.push([
+      "Sequence",
+      c.adaptive_segments || c.adaptive_logic || "Unknown",
+    ]);
   return (
     <div className="detailList">
       {rows.map(([k, v]) => (
@@ -294,7 +352,10 @@ function Presets({ b }: Props) {
             <button
               className="outline"
               onClick={() => {
-                b.patch({ ...item.config, ...connectionFields(b.draft) });
+                b.replaceDraft({
+                  ...item.config,
+                  ...connectionFields(b.draft),
+                });
                 b.setSetup(true);
                 b.open("");
               }}
@@ -437,10 +498,13 @@ function TraceActions({ b }: Props) {
       >
         Back up now
       </button>
+      {t.configIssue && <div className="warning">{t.configIssue}</div>}
       <button
         className="outline"
+        disabled={!!t.configIssue}
         onClick={() => {
-          b.patch({ ...t.config, ...connectionFields(b.draft) });
+          if (t.configIssue) return;
+          b.replaceDraft({ ...t.config, ...connectionFields(b.draft) });
           b.setSetup(true);
           b.open("");
         }}
@@ -555,7 +619,7 @@ function Body({ b }: Props) {
       return (
         <>
           <b>{t ? "Trace " + t.no : "Next run"}</b>
-          <Details c={t?.config ?? c} plan={t ? t.plan : b.preview} />
+          <Details c={t?.config ?? c} plan={t ? t.plan : b.preview} trace={t} />
           {t && (
             <>
               <b>

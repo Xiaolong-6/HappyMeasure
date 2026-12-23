@@ -17,11 +17,17 @@ Closing the main window asks the engine to stop and join the worker, disconnect 
 
 A failed backup is distinct from a failed measurement. The engine records the terminal outcome before writing the recovery copy. Nonempty stopped and failed traces attempt recovery even if automatic backup is off. The affected trace cannot be removed while its write is pending. A successful retry clears the pending write. For a manual export, the desktop acknowledges the same trace IDs only after native Save As succeeds. A successful save does not rewrite recorded warnings or convert a partial run into a completed run.
 
-The engine writes a temporary file, syncs it and replaces the destination. Restore lists finished CSV files. It creates new records and preserves the current setup. Use the duplicate review if the same data are already open. For storage paths and the command protocol see [React desktop](REACT_DESKTOP.md).
+Automatic backup stages and syncs a file in the backup directory. For Save As, the native window chooses a destination before asking the engine for CSV text. The engine serializes in memory. Rust writes and syncs a temporary file beside the selected destination, then atomically replaces it. This path can use a second volume even if the system temporary directory is full. Sufficient memory for the CSV is still required. Restore lists finished CSV files. It creates new records and preserves the current setup. Use the duplicate review if the same data are already open. For storage paths and the command protocol see [React desktop](REACT_DESKTOP.md).
 
 On end-of-input the engine requests Stop and joins the worker. A missing heartbeat independently raises a run error at a cooperative check. A blocked serial transaction can delay either path. Abrupt process termination and power loss can prevent any write. These paths cannot offer interactive recovery after the UI has gone.
 
 ## Shared serial rules
+
+The serial driver requires a complete LF or CRLF response and exactly the requested number of numeric measurement fields. A timed-out query, framing failure, unexpected buffered data or malformed measurement invalidates the connection. The driver allows only output-off writes until the port is reopened. It never retries an uncertain query. A delayed zero reading cannot confirm output status. The only accepted off-state replies are `0`, `+0`, `OFF` and `FALSE`.
+
+After the initial setpoint, the serial driver queries the applicable current or voltage protection limit and the instrument error queue. The limit must match within a relative tolerance of 5 × 10⁻⁷ and the queue response must report zero and no error. This check is required for the single output enable, including a manual pulse. It adds no per-sample protection queries. Fast and Custom restore filter, autozero and display settings only after an affirmative off-state check. A failed OFF write returns directly to the outer cleanup path.
+
+The [Series 2400 manual](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf) describes the FORMat markers. The driver keeps overflow (9.9 × 10³⁷) separate from an invalid field (9.91 × 10³⁷). Neither is stored as a measurement.
 
 The serial driver checks for cancellation between acquisition transactions and during retry waits. It sends output enable and each `:READ?` once because a timeout can leave the result ambiguous. An incomplete write fails. Cancellation never suppresses output-off cleanup. The React session also checks `:OUTP?` on physical connection, run cleanup and disconnect. A positive off-state response applies only to the instant checked.
 

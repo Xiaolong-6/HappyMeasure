@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from keith_ivt.models import SenseMode, SweepConfig
+from keith_ivt.models import SenseMode, SweepConfig, SweepKind, source_values_for_config
 
 
 def build_keithley2400_sweep_command_plan(
@@ -42,6 +42,14 @@ def build_keithley2400_sweep_command_plan(
         )
     commands.append(f":FORM:ELEM {src},{meas}")
     if include_output:
+        first = config.start
+        if config.sweep_kind is SweepKind.ADAPTIVE:
+            first = source_values_for_config(config)[0]
+        elif config.sweep_kind in (SweepKind.CONSTANT_TIME, SweepKind.MANUAL_OUTPUT):
+            first = config.constant_value
+        commands.append(f":SOUR:{src} {first:.12g}")
+        commands.append(f":SENS:{meas}:PROT?")
+        commands.append(":SYST:ERR?")
         commands.append(":OUTP ON")
         commands.append(":OUTP OFF")
     return commands

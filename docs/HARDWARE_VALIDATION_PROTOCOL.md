@@ -31,6 +31,8 @@ Example:
 
 Change all bench-specific values to the actual instrument configuration. Do not commit the physical serial number or local result-folder paths.
 
+For the updated serial driver, record the configured response terminator, the accepted protection readback in both source directions, and the zero-error reply format. Check that setup errors prevent enable. Use injected faults for truncated or delayed replies and failed off writes. Verify on the instrument that shutdown precedes display or filter restoration. Recheck the UI after closing and reopening a connection with an unresolved alert. Do not attach a device to perform a communication fault test.
+
 ## Level 1 — Known passive load
 
 Optional deeper quantitative validation uses a known resistor with conservative source/compliance settings and compares `I ≈ V/R`. This level validates analog source/readback behavior more directly than no-DUT smoke.

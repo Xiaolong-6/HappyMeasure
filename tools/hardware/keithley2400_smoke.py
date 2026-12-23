@@ -31,8 +31,7 @@ SOURCE_RANGE_V = 0.2
 COMPLIANCE_A = 100e-6
 FAST_MEASURE_RANGE_A = 1e-3
 FAST_DURATION_S = 2.0
-OVERFLOW_SENTINEL = 9.91e37
-OVERFLOW_TOLERANCE = 0.01e37
+OVERFLOW_SENTINEL = 9.9e37
 
 
 def diagnostic_clock_ns() -> int:
@@ -102,9 +101,9 @@ def ask_yes_no(question: str) -> bool:
 
 def parse_on_off(raw: str) -> bool | None:
     v = raw.strip().upper()
-    if v in {"1", "ON", "TRUE"}:
+    if v in {"1", "+1", "ON", "TRUE"}:
         return True
-    if v in {"0", "OFF", "FALSE"}:
+    if v in {"0", "+0", "OFF", "FALSE"}:
         return False
     return None
 
@@ -201,13 +200,13 @@ def make_fast_cfg(
 
 
 def is_overflow_reading(value: float) -> bool:
-    """Mirror the driver overflow sentinel so stored data can be audited."""
+    """Reject stored overflow, missing fields and other out-of-domain values."""
 
     try:
         numeric = float(value)
     except (TypeError, ValueError):
         return False
-    return abs(abs(numeric) - OVERFLOW_SENTINEL) <= OVERFLOW_TOLERANCE
+    return math.isfinite(numeric) and abs(numeric) >= OVERFLOW_SENTINEL
 
 
 def choose_measure_range(expected_A: float) -> float:

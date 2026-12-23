@@ -234,3 +234,31 @@ def test_removing_unsaved_trace_requires_successful_recovery(session, recovery):
     send(session, "remove", runId=rid)
     assert session.store.get(int(rid)) is None and rid not in session.runs
     assert not send(session, "recovery_state")["pending"]
+
+
+def test_export_survives_unavailable_backup_and_system_temp(session, monkeypatch, tmp_path):
+    import errno
+
+    def unavailable(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "simulated storage full")
+
+    monkeypatch.setattr(storage, "backup", unavailable)
+    monkeypatch.setattr(storage, "TemporaryDirectory", unavailable)
+    send(session, "connect", config=CONFIG)
+    ids = [measure(session, "A"), measure(session, "B")]
+    for export_ids in (ids[:1], ids):
+        text = send(session, "export", runIds=export_ids)["csv"]
+        assert len(send(session, "recovery_state")["pending"]) == 2
+        with pytest.raises(RuntimeError, match="Backup failed"):
+            send(session, "shutdown")
+        alternate = tmp_path / "alternate.csv"
+        alternate.write_bytes(text.encode("utf-8"))
+        results = storage.read_csv(alternate)
+        assert len(results) == len(export_ids)
+        for rid, result in zip(export_ids, results):
+            assert storage.trace_identity(result) == storage.trace_identity(
+                session.runs[rid].result
+            )
+    send(session, "export_saved", runIds=ids)
+    assert not send(session, "recovery_state")["pending"]
+    send(session, "shutdown")

@@ -8,10 +8,9 @@ import {
   num,
   outputLabel,
   parts,
-  rangeLabel,
+  shownSettings,
   source,
   statusLabel,
-  wire,
 } from "./model";
 
 declare global {
@@ -42,18 +41,19 @@ function snapshot(b: Bench) {
   const t = b.current,
     c = t?.config ?? b.config,
     last = t?.points.at(-1);
+  const { route, limit, range } = shownSettings(c, t);
   return {
     run: b.active,
     state: t?.pausePending ? "Pausing" : statusLabel[t?.state ?? "idle"],
     model: b.device?.label ?? "Disconnected",
     name: c.device_name,
-    route: wire(c),
+    route,
     output: outputLabel(b.output, b.verified, !!b.device?.debug),
     on: b.output,
     source: parts(last?.[0] ?? NaN, source(c), true),
     read: parts(last?.[1] ?? NaN, measure(c), true),
-    limit: fmt(c.compliance, measure(c)),
-    range: rangeLabel(t?.range, c),
+    limit,
+    range,
     lock: !!(t?.range?.telemetry && t.range.actual_range_A),
     canRange: !!b.active && c.mode === "VOLT" && t.state !== "stopping",
     canPause: !!b.active && !t?.pausePending && t.state !== "stopping",

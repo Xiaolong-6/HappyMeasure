@@ -12,10 +12,10 @@ The instrument strip follows the active run or selected record. **Last** identif
 
 1. Choose Voltage → A or Current → V. Check the source, compliance units, terminals and sensing. The editor keeps separate program values for the two directions.
 2. Enter numbers in base units or use explicit quantities such as `100 mV` and `5 µA`. An unfinished active value blocks Start. Inactive fields retain draft edits.
-3. Check the preview and limits. **Step** follows the requested spacing. If the stop is off the grid, check the last planned value. **Adaptive** accepts segment rows, base-unit text or restricted logic. The overview keeps the extrema of each sampled interval. **Time** holds a constant source.
+3. Check the preview and limits. **Step** counts a decimal grid before generating the indexed values. It includes a reachable stop once per forward sweep. Check the last planned value when the stop falls between grid points. **Adaptive** accepts segment rows, base-unit text or restricted logic. The table and text draft survives a switch to Logic and reopening Setup. Replacing the draft or choosing Discard clears inactive edits. The overview keeps the extrema of each sampled interval. **Time** holds a constant source.
 4. Start the simulator. The editor locks while acquiring. A physical measurement also requires explicit review of the target and program.
 
-Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The configured limit alone cannot tell you whether the instrument reached compliance.
+Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The serial driver checks the programmed protection limit and the instrument error queue before enabling output. A failed check blocks output. A matching limit cannot establish whether the instrument reached compliance during a reading.
 
 ## Monitor and stop
 
@@ -30,23 +30,25 @@ Standard and Custom Time use a scheduled interval. Fast reads as quickly as the 
 Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and double-click to fit. Use the wheel to zoom. If the plots exceed the available height, scroll through them and use **Shift + wheel** to zoom. Each plot keeps at least 200 CSS pixels of height. **Save plot** includes all selected views and their legend, including panels outside the viewport. The transient cursor is excluded.
 
 - The chart compares visible traces of one source mode at a time. Select a visible trace to change mode. The shared cursor compares matching points on monotone sweeps. With two such Linear traces, Δ uses the higher trace number minus the lower one. Selecting another row leaves the sign unchanged.
-- Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes.
-- If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Rate is unavailable when the first and last samples have no positive time span. The average includes pauses.
+- Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes. Auto-fit gives nearly constant values a minimum display span so rounding noise does not fill the plot. Manual zoom and exported values are unchanged.
+- If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Negative, missing, repeated or reversing sample times invalidate the rate. The whole trace is checked, including samples outside Last N. The footer identifies a visible trace. The average includes pauses.
 - **Plot options** controls display refresh and the Time window. Last N, zoom, transforms, visibility and pixel reduction affect presentation only. The engine retains all accepted readings.
 
 ## Keep and recover data
 
 Use the eye to control visibility, **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
 
-Choose **Export selected** for the current trace even if hidden, **Export visible** for all traces with the eye enabled, or **Export all** for the whole list. CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. When existing data match, choose **Skip duplicates**, **Keep copies** or **Cancel**.
+Choose **Export selected** for the current trace even if hidden, **Export visible** for all traces with the eye enabled, or **Export all** for the whole list. CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. Incomplete or inconsistent settings prevent copying a program to the next run. You can still inspect or export its readings. When an existing record matches, choose **Skip duplicates**, **Keep copies** or **Cancel**.
 
 Automatic backup defaults to on. Stopped and failed runs with readings attempt a backup even when normal autosave is off. Restore lists completed writes in `%LOCALAPPDATA%/HappyMeasure/backups` or the `backups` subdirectory of `HAPPYMEASURE_DATA_DIR`. Save important traces explicitly. A killed process, power failure, full disk or exhausted memory can prevent recovery.
+
+After an interrupted link, check the output at the instrument immediately. A stopped record can take several polls to finish loading. If a trace remains incomplete, use **Retry stop and recover readings** before reconnecting. If only a backup remains, use Restore and **Keep copies**.
 
 If close is blocked, open **Recovery** from the warning banner. Confirm output off at the instrument before choosing **Record manual check**. Use **Retry backup** or **Save CSV as…** for each pending trace. Retry close once all issues are resolved. An interrupted engine link can prevent further saves.
 
 ## Connection and tools
 
-**Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response.
+**Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response. Configure LF or CRLF response termination. A missing terminator, unexpected field count or timed-out query interrupts acquisition and requires reconnection. See [Error recovery](ERROR_RECOVERY.md).
 
 To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. Reopen **Hardware → Serial instrument**, select the port and baud and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. Diagnostic reports can contain the instrument identity. Review them before sharing.
 
@@ -90,9 +92,9 @@ npm test
 
 The supported test target is the TIME Fast timing (simulated serial) model. Compare 90 seconds of visible and hidden plotting with Last N at 5,000. Force a two-second UI stall during a separate ten-second run. Check strictly increasing times, finite readings, exported rows at CSV precision and counts across the engine and UI. Report median, P99, maximum and counts over 25, 50 and 100 ms separately from missing rows. Exercise pause, resume, stop, restart and close. Fast is best effort. A large time gap alone cannot establish CSV loss.
 
-The short workflow pass also checks invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at seven window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
+The short workflow pass also drops three poll replies, tests a second outage with three failed Stop attempts and verifies complete CSV contents after recovery. It covers empty current-source Logic on restore, unknown metadata, reversed timestamps, hidden traces, invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at seven window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
 
-Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, checks for a nonempty CSV and closes within one minute. This covers one native recovery path. Real hardware and native file-picker behavior require separate validation.
+Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, invokes the production CSV export with a fixed destination inside the isolated directory, checks both files and closes within one minute. Real hardware and native file-picker behavior require separate validation.
 
 ## Migration and limits
 

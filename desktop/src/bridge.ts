@@ -33,6 +33,8 @@ export type Imported = {
     runId: string;
     name: string;
     config: Config;
+    knownSettings?: string[];
+    configIssue?: string;
     count: number;
     total: number | null;
     state: Status;
@@ -84,5 +86,15 @@ export async function saveFile(name: string, data: string | Blob) {
   );
   return import.meta.env.DEV && window.__hmTestSave
     ? window.__hmTestSave(name, bytes)
-    : invoke<string | null>("save_file", { name, bytes });
+    : invoke<string | null>("save_file", { name, bytes, runIds: null });
+}
+
+// In the packaged app the native dialog opens first. CSV bytes never have
+// to cross the WebView boundary or use the system temporary directory.
+export async function saveCsv(name: string, runIds: string[]) {
+  if (import.meta.env.DEV && window.__hmTestSave) {
+    const { csv } = await call<{ csv: string }>("export", { runIds });
+    return saveFile(name, csv);
+  }
+  return invoke<string | null>("save_file", { name, bytes: [], runIds });
 }

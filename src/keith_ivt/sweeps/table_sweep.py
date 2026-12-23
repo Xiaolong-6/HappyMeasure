@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import math
 
 from keith_ivt.core.adaptive_logic import MAX_ADAPTIVE_POINTS
-from keith_ivt.models import make_source_values
+from keith_ivt.models import make_source_values, source_grid
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ def _segment_point_count(start: float, stop: float, step: float) -> int:
     span = abs(stop - start) / abs(step)
     if not math.isfinite(span):
         raise ValueError("range creates too many points")
-    return int(math.floor(span + 1e-9)) + 1
+    return source_grid(start, stop, step).count
 
 
 def remove_duplicate_values(values: list[float]) -> list[float]:

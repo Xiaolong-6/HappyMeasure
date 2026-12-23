@@ -113,6 +113,12 @@ def test_fast_profile_configures_measurement_only_without_per_point_range_querie
         query_commands.append(command)
         if command == ":READ?":
             return "-4.200000E-04"
+        if command == ":SENS:CURR:PROT?":
+            return "0.001"
+        if command == ":SYST:ERR?":
+            return '+0,"No error"'
+        if command == ":OUTP?":
+            return "0"
         raise AssertionError(f"Unexpected query: {command}")
 
     meter.query = fake_query  # type: ignore[method-assign]
@@ -140,12 +146,12 @@ def test_fast_profile_configures_measurement_only_without_per_point_range_querie
     source, measured = meter.read_source_and_measure()
     assert source == pytest.approx(0.25)
     assert measured == pytest.approx(-4.2e-4)
-    assert query_commands == [":READ?"]
+    assert query_commands == [":SENS:CURR:PROT?", ":SYST:ERR?", ":READ?"]
 
     # Range-state calls used by SweepRunner must stay cache-only in Fast.
     assert meter.get_current_autorange() is False
     assert meter.get_current_range() == pytest.approx(1e-3)
-    assert query_commands == [":READ?"]
+    assert query_commands == [":SENS:CURR:PROT?", ":SYST:ERR?", ":READ?"]
 
 
 def test_custom_concurrent_setup_restores_the_intended_voltage_measurement_function() -> None:
@@ -246,6 +252,12 @@ def test_custom_source_write_each_sample_writes_exactly_once_per_sample() -> Non
         reads.append(command)
         if command == ":READ?":
             return "0.25,-4.2E-4"
+        if command == ":SENS:CURR:PROT?":
+            return "0.001"
+        if command == ":SYST:ERR?":
+            return '+0,"No error"'
+        if command == ":OUTP?":
+            return "0"
         raise AssertionError(f"Unexpected query: {command}")
 
     meter.query = fake_query  # type: ignore[method-assign]
@@ -263,7 +275,7 @@ def test_custom_source_write_each_sample_writes_exactly_once_per_sample() -> Non
     result = SweepRunner(meter).run(config)
 
     assert len(result.points) == 4
-    assert reads == [":READ?"] * 4
+    assert reads == [":SENS:CURR:PROT?", ":SYST:ERR?", *([":READ?"] * 4), ":OUTP?"]
     source_writes = [command for command in writes if command.startswith(":SOUR:VOLT ")]
     # One pre-run source set plus exactly one write per acquired sample: the
     # runner owns scheduling, so the driver read path must not add its own.

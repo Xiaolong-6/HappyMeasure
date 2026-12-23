@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from tkinter import messagebox
 
-from keith_ivt.models import SweepConfig, SweepKind
+from keith_ivt.models import SweepConfig, SweepKind, source_grid
 
 
 def step_count(start: float, stop: float, step: float) -> int:
@@ -24,7 +24,7 @@ def step_count(start: float, stop: float, step: float) -> int:
     span = abs(stop - start) / step
     if not math.isfinite(span):
         raise ValueError("The requested point count is too large. Check the units.")
-    return math.floor(span + 1e-9) + 1
+    return source_grid(start, stop, step).count
 
 
 def timed_count(duration: float, interval: float) -> int:

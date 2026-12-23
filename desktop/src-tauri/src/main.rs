@@ -68,6 +68,12 @@ async fn probe_close(
             .any(|f| f.path().extension().is_some_and(|ext| ext == "csv")
                 && f.metadata().is_ok_and(|m| m.len() > 0));
         if !written { return Err("Missing recovery CSV".into()); }
+        let export = std::fs::read_to_string(dir.path().join("export.csv"))
+            .map_err(|e| e.to_string())?;
+        if !export.lines().nth(4).is_some_and(|s| s.starts_with("Elapsed_s,"))
+            || export.lines().nth(5).is_none() {
+            return Err("Native CSV export is incomplete.".into());
+        }
         session.mounted.store(true, Ordering::Release);
     } else if window.label() != "panel" || session.rejected.load(Ordering::Acquire) {
         return Ok(());
@@ -101,20 +107,40 @@ async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, re
 }
 
 #[tauri::command]
-async fn save_file(window: tauri::Window, name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
+async fn save_file(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+    name: String,
+    bytes: Vec<u8>,
+    run_ids: Option<Vec<String>>,
+) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("Use the main window for exports.".into());
+    }
+    let session = Arc::clone(state.inner());
     spawn_blocking(move || -> Result<Option<String>, String> {
         let suggested = Path::new(&name);
         let extension = suggested.extension().and_then(|s| s.to_str()).ok_or("Missing file format")?;
         if !matches!(extension, "csv" | "png" | "txt" | "json") || name.contains(['/', '\\', ':', '\0']) {
             return Err("Invalid export name or format".into());
         }
-        let Some(path) = rfd::FileDialog::new()
-            .set_parent(&window)
-            .add_filter(extension.to_uppercase(), &[extension])
-            .set_file_name(&name)
-            .save_file()
-        else {
-            return Ok(None);
+        let path = if let Some(dir) = &session.probe {
+            // The simulator-only package gate exercises the normal CSV writer
+            // against an isolated destination, without interacting with a user.
+            if run_ids.is_none() || name != "HappyMeasure-probe.csv" {
+                return Err("Unexpected test export.".into());
+            }
+            dir.path().join("export.csv")
+        } else {
+            let Some(chosen) = rfd::FileDialog::new()
+                .set_parent(&window)
+                .add_filter(extension.to_uppercase(), &[extension])
+                .set_file_name(&name)
+                .save_file()
+            else {
+                return Ok(None);
+            };
+            chosen
         };
         if !path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(extension)) {
             return Err(format!("Choose a .{extension} file."));
@@ -122,7 +148,29 @@ async fn save_file(window: tauri::Window, name: String, bytes: Vec<u8>) -> Resul
         // Keep the original file if writing the replacement fails.
         let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing export folder")?)
             .map_err(|e| e.to_string())?;
-        temporary.write_all(&bytes).map_err(|e| e.to_string())?;
+        if let Some(ids) = run_ids {
+            if extension != "csv" || !bytes.is_empty() {
+                return Err("Invalid measurement export.".into());
+            }
+            // Only choose and open the destination in native code. Fetch the
+            // CSV after the dialog without holding the pipe while it is open.
+            let reply = {
+                let mut slot = session.child.lock().map_err(|_| "Engine transport failed")?;
+                if session.closing.load(Ordering::Acquire) {
+                    return Err("The main window is closing.".into());
+                }
+                slot.as_mut().ok_or("Engine is closed")?.request(&serde_json::json!({
+                    "id": "native-export", "op": "export", "runIds": ids
+                }))?
+            };
+            if reply["ok"] != true {
+                return Err(reply["error"].as_str().unwrap_or("CSV export failed.").to_owned());
+            }
+            let csv = reply["data"]["csv"].as_str().ok_or("Missing CSV data.")?;
+            temporary.write_all(csv.as_bytes()).map_err(|e| e.to_string())?;
+        } else {
+            temporary.write_all(&bytes).map_err(|e| e.to_string())?;
+        }
         temporary.as_file().sync_all().map_err(|e| e.to_string())?;
         temporary.persist(&path).map_err(|e| e.to_string())?;
         Ok(Some(path.to_string_lossy().into_owned()))

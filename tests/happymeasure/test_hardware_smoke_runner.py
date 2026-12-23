@@ -23,6 +23,7 @@ smoke = _load_smoke_module()
 
 
 def test_overflow_reading_mirrors_driver_sentinel() -> None:
+    assert smoke.is_overflow_reading(9.9e37) is True
     assert smoke.is_overflow_reading(9.91e37) is True
     assert smoke.is_overflow_reading(-9.91e37) is True
     assert smoke.is_overflow_reading(9.905e37) is True

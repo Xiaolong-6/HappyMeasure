@@ -199,3 +199,61 @@ test("engineering units and readable exact decade labels", () => {
     ["10⁻⁶", "10⁻⁵", "10⁻⁴"],
   );
 });
+test("an internal clock reset invalidates the entire time overlay including Last N", () => {
+  const valid = trace([
+    [1, 0, 0],
+    [1, 1, 1],
+  ]);
+  const running = trace([
+    [1, 1, 0],
+    [1, 2, 1],
+    [1, 3, 2],
+  ]);
+  assert.equal(sampleRate(running.points), 1);
+  assert.equal(needsPointIndex([valid, running], "VOLT"), false);
+  running.points.push([1, 4, 0.001]);
+  assert.equal(sampleRate(running.points), null);
+  running.points.push([1, 5, 1.001], [1, 6, 2.001]);
+  assert.equal(sampleRate(running.points), null);
+  const index = needsPointIndex([valid, running], "VOLT");
+  assert.equal(index, true);
+  assert.deepEqual([...project(running, "Time", 2, index).x], [5, 6]);
+  assert.deepEqual(
+    axis({ lo: 0.9, hi: 4.1 }, "", 12, false, index).ticks.map((t) => t.label),
+    ["1", "2", "3", "4"],
+  );
+  assert.equal(running.points[3][2], 0.001);
+  assert.equal(sampleRate(valid.points), 1);
+  for (const bad of [NaN, Infinity, -1, 1]) {
+    const points = [0, 1, bad, 3].map((t) => [0, 1, t]);
+    assert.equal(sampleRate(points), null);
+    assert.ok(needsPointIndex([trace(points)], "VOLT"));
+  }
+});
+
+test("differentiating an ideal 10 kΩ resistor does not magnify numerical noise", () => {
+  const points = [1, 2, 3, 4, 5].map((i) => [i / 100, i / 1e6, i - 1]);
+  for (const view of ["V/I", "dV/dI"]) {
+    const series = project(trace(points), view, 0);
+    const original = [...series.y];
+    const y = bounds([series], view).y;
+    assert.ok(y.lo < 9900 && y.hi > 10100);
+    const labels = axis(y, "Ω", 7).ticks.map((t) => t.label);
+    assert.ok(labels.length >= 3);
+    assert.equal(new Set(labels).size, labels.length);
+    assert.deepEqual([...series.y], original);
+  }
+  const real = project(
+    trace([
+      [0.01, 1e-6, 0],
+      [0.02000002, 2e-6, 1],
+    ]),
+    "V/I",
+    0,
+  );
+  assert.ok(bounds([real], "V/I").y.hi - bounds([real], "V/I").y.lo < 1);
+  const deep = axis({ lo: 9999.999999999996, hi: 10000 }, "Ω", 7).ticks;
+  assert.ok(deep.length > 0);
+  assert.equal(new Set(deep.map((t) => t.label)).size, deep.length);
+  assert.equal(new Set(deep.map((t) => t.value)).size, deep.length);
+});

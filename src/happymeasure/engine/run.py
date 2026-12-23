@@ -156,7 +156,8 @@ class Run:
                 meter.output_off()
                 self._verify_shutdown(meter)
             except Exception as off_error:
-                error += f" Output OFF unconfirmed. Check front panel. {off_error}"
+                if str(off_error) not in error or "Output OFF unconfirmed" not in error:
+                    error += f" Output OFF unconfirmed. Check front panel. {off_error}"
             self.result.warnings.append(f"Partial measurement: {error}")
         # Finalize metadata before writing the recovery file. A late Stop while
         # saving cannot relabel a completed acquisition or skip a needed backup.

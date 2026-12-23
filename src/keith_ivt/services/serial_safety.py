@@ -7,6 +7,15 @@ from typing import Callable, TypeVar
 T = TypeVar("T")
 
 
+class SerialDesync(TimeoutError):
+    """Reply ownership is uncertain. Only output-off writes are safe until reconnect."""
+
+
+def output_is_off(raw: str) -> bool:
+    """Parse a discrete status. A numeric measurement of zero is not a status."""
+    return raw.strip().upper() in {"0", "+0", "OFF", "FALSE"}
+
+
 class SerialCancelled(Exception):
     """Stop was requested between serial transactions."""
 

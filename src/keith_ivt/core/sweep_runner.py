@@ -5,12 +5,12 @@ import time
 import sys
 import math
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import CurrentRangeControl, CurrentRangeState
 from keith_ivt.instrument.base import SourceMeter
-from keith_ivt.services.serial_safety import SerialCancelled
+from keith_ivt.services.serial_safety import SerialCancelled, SerialDesync
 from keith_ivt.models import (
     SweepConfig,
     SweepKind,
@@ -23,7 +23,13 @@ from keith_ivt.models import (
 PointCallback = Callable[[SweepPoint, int, int], None]
 StopCallback = Callable[[], bool]
 PauseCallback = Callable[[], bool]
-StableRead = tuple[float, float] | None
+
+
+class StableRead(NamedTuple):
+    source: float
+    measured: float
+    received_ns: int
+    timestamp: str
 
 
 def _fast_capability_ok(instrument: Any) -> bool:
@@ -40,11 +46,12 @@ def _fast_capability_ok(instrument: Any) -> bool:
     return bool(getattr(capabilities, "supports_fast_acquisition", False))
 
 
-class SkippedOverflowRead:
-    """Marker for a recognised Constant-Time overflow that was not stored."""
+class SkippedRead(NamedTuple):
+    """Known instrument sentinel in a time slot with no valid measurement."""
 
+    received_ns: int
+    overflow: bool
 
-SKIPPED_OVERFLOW_READ = SkippedOverflowRead()
 
 MIN_RANGE_STABILIZATION_ATTEMPTS = 50
 
@@ -150,6 +157,7 @@ class SweepRunner:
         discard_remaining = 0
         last_actual_range_A: float | None = None
         overflow_count = 0
+        invalid_count = 0
 
         def _should_stop() -> bool:
             nonlocal stopped_by_operator
@@ -262,17 +270,19 @@ class SweepRunner:
                         break
                     slot_index += 1
                     assert t0_ns is not None
-                    elapsed_ns = _acquisition_clock_ns() - t0_ns
-                    if isinstance(stable_read, SkippedOverflowRead):
-                        overflow_count += 1
+                    elapsed_ns = stable_read.received_ns - t0_ns
+                    if isinstance(stable_read, SkippedRead):
+                        if stable_read.overflow:
+                            overflow_count += 1
+                        else:
+                            invalid_count += 1
                     else:
-                        reported_source, measured = stable_read
                         index += 1
                         point = SweepPoint(
-                            source_value=reported_source,
-                            measured_value=measured,
+                            source_value=stable_read.source,
+                            measured_value=stable_read.measured,
                             elapsed_s=elapsed_ns * 1e-9,
-                            timestamp=datetime.now().isoformat(timespec="milliseconds"),
+                            timestamp=stable_read.timestamp,
                         )
                         points.append(point)
                         if on_point is not None:
@@ -319,17 +329,16 @@ class SweepRunner:
                     )
                     if stable_read is None:
                         break
-                    if isinstance(stable_read, SkippedOverflowRead):
+                    if isinstance(stable_read, SkippedRead):
                         raise RuntimeError(
                             "Unexpected overflow skip outside Constant Time acquisition."
                         )
-                    reported_source, measured = stable_read
                     assert t0_ns is not None
                     point = SweepPoint(
-                        source_value=reported_source,
-                        measured_value=measured,
-                        elapsed_s=(_acquisition_clock_ns() - t0_ns) * 1e-9,
-                        timestamp=datetime.now().isoformat(timespec="milliseconds"),
+                        source_value=stable_read.source,
+                        measured_value=stable_read.measured,
+                        elapsed_s=(stable_read.received_ns - t0_ns) * 1e-9,
+                        timestamp=stable_read.timestamp,
                     )
                     points.append(point)
                     if on_point is not None:
@@ -351,6 +360,11 @@ class SweepRunner:
                         f"Skipped {overflow_count} Keithley overflow measurement(s)."
                     )
 
+                if invalid_count:
+                    result.warnings.append(
+                        f"Skipped {invalid_count} Keithley invalid measurement(s)."
+                    )
+
         return result
 
     def _read_stable_at_source(
@@ -362,7 +376,7 @@ class SweepRunner:
         should_stop: StopCallback | None,
         stop_before_read: StopCallback,
         result: SweepResult,
-    ) -> tuple[StableRead | SkippedOverflowRead, int, float | None]:
+    ) -> tuple[StableRead | SkippedRead | None, int, float | None]:
         max_attempts = max(
             MIN_RANGE_STABILIZATION_ATTEMPTS,
             int(config.discard_after_range_change) + 5,
@@ -383,14 +397,23 @@ class SweepRunner:
             if stop_before_read():
                 return None, discard_remaining, last_actual_range_A
             reported_source, measured = self.instrument.read_source_and_measure()
-            overflow_marker = getattr(
-                self.instrument, "consume_measurement_overflow", lambda: False
-            )
-            if not math.isfinite(float(measured)) and overflow_marker():
-                if config.sweep_kind is SweepKind.CONSTANT_TIME and math.isfinite(
-                    float(reported_source)
-                ):
-                    return SKIPPED_OVERFLOW_READ, discard_remaining, last_actual_range_A
+            # Timestamp each reply before any telemetry queries or settling.
+            # A discarded reading also discards its own timestamps.
+            received_ns = _acquisition_clock_ns()
+            timestamp = datetime.now().isoformat(timespec="milliseconds")
+            if (
+                config.sweep_kind is SweepKind.CONSTANT_TIME
+                and math.isfinite(float(reported_source))
+                and not math.isfinite(float(measured))
+            ):
+                overflow = getattr(self.instrument, "consume_measurement_overflow", lambda: False)()
+                invalid = getattr(self.instrument, "consume_measurement_invalid", lambda: False)()
+                if overflow or invalid:
+                    return (
+                        SkippedRead(received_ns, overflow),
+                        discard_remaining,
+                        last_actual_range_A,
+                    )
             reported_source, measured = self._validated_readback(reported_source, measured)
             discard_remaining, last_actual_range_A, should_discard = self._range_discard_decision(
                 config,
@@ -401,7 +424,11 @@ class SweepRunner:
                 result,
             )
             if not should_discard:
-                return (reported_source, measured), discard_remaining, last_actual_range_A
+                return (
+                    StableRead(reported_source, measured, received_ns, timestamp),
+                    discard_remaining,
+                    last_actual_range_A,
+                )
         raise RuntimeError(
             "Current range did not stabilize at the active source setpoint "
             f"after {max_attempts} reads."
@@ -418,12 +445,20 @@ class SweepRunner:
             return previous
         try:
             autorange = bool(self.instrument.get_current_autorange())
+        except (SerialCancelled, SerialDesync):
+            if should_stop is not None and should_stop():
+                return previous
+            raise
         except Exception as exc:
             warning = f"Current autorange query failed: {exc}"
         if should_stop is not None and should_stop():
             return previous
         try:
             actual = float(self.instrument.get_current_range())
+        except (SerialCancelled, SerialDesync):
+            if should_stop is not None and should_stop():
+                return previous
+            raise
         except Exception as exc:
             warning = f"Current range query failed: {exc}"
         return control.update_state(
@@ -510,7 +545,7 @@ class SweepRunner:
                     actual = float(self.instrument.get_current_range())
                     self.instrument.set_current_autorange(False)
                     self.instrument.set_current_range(actual)
-            except SerialCancelled:
+            except (SerialCancelled, SerialDesync):
                 raise
             except Exception as exc:
                 warning = f"Current range control failed: {exc}"
@@ -604,7 +639,7 @@ class SweepRunner:
         except Exception as off_exc:
             if active_exc is not None:
                 raise RuntimeError(
-                    "Measurement failed, and the safety output-off command also failed. "
+                    "Measurement failed, and the safety output-off command or confirmation also failed. "
                     f"Original error: {active_exc}; output-off error: {off_exc}"
                 ) from active_exc
             raise

@@ -25,7 +25,7 @@ import {
 import {
   estimate,
   programEnd,
-  rangeLabel,
+  shownSettings,
   outputLabel,
   fmt,
   measure,
@@ -35,7 +35,6 @@ import {
   span,
   statusLabel,
   titleFor,
-  wire,
 } from "./model";
 import type { Bench } from "./useBench";
 import { Spark } from "./Setup";
@@ -217,7 +216,12 @@ export function Meter({
   const live = !!b.active,
     what = measure(c) === "A" ? "current" : "voltage";
   const prefix = live ? "" : pt ? "Last " : "";
-  const [rangeName, rangeValue] = rangeLabel(t?.range, c);
+  const {
+    range: [rangeName, rangeValue],
+    route,
+    program,
+    limit,
+  } = shownSettings(c, t);
   return (
     <section className={"meter " + (enlarge ? "large" : "")}>
       <div className="identity">
@@ -230,20 +234,20 @@ export function Meter({
         </div>
         <h1 title={c.device_name}>{c.device_name}</h1>
         <div className="subMeter">
-          <span>{titleFor(c)}</span>
+          <span>{program}</span>
           <i />
           <span className="direction">
             {source(c)} → {measure(c)}
           </span>
           <i />
-          {wire(c)}
+          {route}
         </div>
       </div>
       <div className="readout">
         <label>{prefix}source</label>
         <Digits n={pt?.[0]} u={source(c)} />
         <div className="subMeter">
-          Compliance <b>{fmt(c.compliance, measure(c))}</b>
+          Compliance <b>{limit}</b>
         </div>
       </div>
       <div className="readout measured">

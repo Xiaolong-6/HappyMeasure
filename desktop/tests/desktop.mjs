@@ -18,6 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const src = fileURLToPath(new URL("../../src/", import.meta.url));
@@ -33,6 +34,8 @@ const env = {
 const timingModel = "TIME Fast timing (simulated serial)";
 const viewport = { width: 1440, height: 900 };
 const summary = { version: null, runs: [], controls: {} };
+let droppedPolls = 0,
+  droppedStops = 0;
 let stage = "starting";
 let modelSelected = null;
 let page, browser, server, run, saved, failure;
@@ -112,6 +115,14 @@ async function exchange(request) {
   ) {
     failure = new Error("Test attempted a non-simulator operation");
     throw failure;
+  }
+  if (request.op === "poll" && droppedPolls) {
+    droppedPolls--;
+    throw Error("Dropped poll for recovery test");
+  }
+  if (request.op === "stop" && droppedStops) {
+    droppedStops--;
+    throw Error("Dropped stop for recovery test");
   }
   const reply = await send(request);
   try {
@@ -528,6 +539,10 @@ async function workflows() {
   check((await field(/^Step$/).inputValue()) === "10 mV", "Preset round trip");
   stage = "Current source / dark";
   await ui(".editor select").selectOption("CURR");
+  await button(".modes", /^Adaptive$/).click();
+  await button(".editor .seg", /^Logic$/).click();
+  await ui(".editor textarea").fill("");
+  await button(".modes", /^Step$/).click();
   await fill(/^Stop$/, "8 µA");
   await fill(/^Step$/, "1 µA");
   await fill(/Device/i, "I1 · Current source");
@@ -545,6 +560,23 @@ async function workflows() {
   await button("dialog", /4-wire/).click();
   await capture("Dark-Hardware");
   await close();
+  stage = "Inactive current program stays empty after restore";
+  const beforeCopy = await rows();
+  await nav("Restore");
+  await ui("dialog[open] button.listItem").click();
+  await button("dialog", /Keep copies/).click();
+  await checkRows(beforeCopy + 1);
+  await ui('[title="Trace actions"]').click();
+  await button("dialog", /Copy settings to next run/).click();
+  await ready();
+  check((await count()) === 9, "Restored wrong current trace");
+  await button(".modes", /^Adaptive$/).click();
+  check(
+    (await ui(".editor textarea").inputValue()) === "",
+    "Invented Adaptive logic",
+  );
+  await sleep(350);
+  check(await ui(".start").isDisabled(), "Blank Adaptive program can start");
   stage = "Custom timing";
   await button(".modes", /Time/).click();
   await button(".editor .seg", /Custom/).click();
@@ -722,6 +754,45 @@ async function workflows() {
     "Reversed source and measure",
   );
   await close();
+  stage = "Missing instrument settings";
+  await ui('.meter [title="Details"]').click();
+  const details = await ui("dialog .detailList").innerText();
+  check(
+    ["Compliance", "Terminals", "Integration", "Instrument"].every((key) =>
+      new RegExp(key + "\\s*Unknown").test(details),
+    ),
+    "Imported columns invented instrument settings",
+  );
+  await close();
+  await ui('[title="Trace actions"]').click();
+  check(
+    await button("dialog", /Copy settings to next run/).isDisabled(),
+    "Data-only record allowed setup copy",
+  );
+  await close();
+  stage = "Adaptive drafts and plot accuracy";
+  await checkPlotWorkflows(page);
+  for (const manual of [false, true]) {
+    stage = "Interrupted transport and final drain";
+    await start();
+    await until(() => run.points.length > 10, "data before interrupted polls");
+    const prefix = run.points.length;
+    droppedStops = manual ? 3 : 0;
+    droppedPolls = 3;
+    if (manual) {
+      const retry = button(".app", /Retry stop and recover/);
+      await retry.waitFor();
+      check(
+        !droppedStops && !droppedPolls,
+        "Did not exercise stop retry limit",
+      );
+      await retry.click();
+    }
+    await finished("stopped");
+    check(run.count > prefix, "No new points during poll outage");
+    await exportAndCompare();
+    await connect(timingModel);
+  }
   stage = "Recovery after failed close";
   await rename(join(temp, "backups"), join(temp, "earlier"));
   await writeFile(join(temp, "backups"), "blocked");
@@ -757,7 +828,7 @@ async function workflows() {
   );
   if (failure) throw failure;
   console.log(
-    "HM_WORKFLOWS_OK panel, drafts, migration, five plots, Escape, zero stop, failed close, Save As, duplicate review, SI units, presets, import, recovery, current source, Custom, resize",
+    "HM_WORKFLOWS_OK interrupted polls, stop retry, adaptive drafts, plot integrity, panel, drafts, migration, five plots, Escape, zero stop, failed close, Save As, duplicate review, SI units, presets, import, recovery, current source, Custom, resize",
   );
 }
 
@@ -767,7 +838,13 @@ async function exercise() {
   server = await createServer({
     root: desktop,
     logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, open: false },
+    server: {
+      host: "127.0.0.1",
+      port: 0,
+      open: false,
+      watch: null,
+      hmr: false,
+    },
   });
   await server.listen();
   browser = await chromium.launch({

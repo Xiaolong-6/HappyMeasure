@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+from keith_ivt.services.serial_safety import output_is_off as _output_is_off
 
 
 @dataclass(frozen=True)
@@ -12,16 +13,6 @@ class HardwarePreflightResult:
     baud_rate: int
     idn: str
     output_off_confirmed: bool
-
-
-def _output_is_off(raw: str) -> bool:
-    value = str(raw).strip().upper()
-    if value in {"OFF", "FALSE"}:
-        return True
-    try:
-        return float(value) == 0.0
-    except (TypeError, ValueError):
-        return False
 
 
 def run_keithley_preflight(

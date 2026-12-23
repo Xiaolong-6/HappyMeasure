@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { append, call, saveFile, type Chunk, type Imported } from "./bridge";
+import {
+  append,
+  call,
+  saveFile,
+  saveCsv,
+  type Chunk,
+  type Imported,
+} from "./bridge";
 import {
   defaults,
   load,
@@ -19,6 +26,8 @@ import {
 } from "./model";
 import type { PlotView } from "./TracePlot";
 
+type AdaptiveEditor = { textMode: boolean; segments: string };
+
 export function useBench() {
   const [info, infoSet] = useState<DeviceInfo>({
     models: [],
@@ -27,7 +36,19 @@ export function useBench() {
   });
   const [device, setDevice] = useState<Connection>();
   const programs = useRef<Partial<Record<Config["mode"], Partial<Config>>>>({});
+  // Logic uses an empty segment string on the wire. Retain the inactive
+  // table and the editor choice even when Setup unmounts or the units change.
+  const [editors, setEditors] = useState<
+    Partial<Record<Config["mode"], AdaptiveEditor>>
+  >({});
   const [draft, setDraft] = useState<Config>(defaults);
+  const rememberAdaptive = (editor: AdaptiveEditor) =>
+    setEditors((old) => ({ ...old, [draft.mode]: editor }));
+  function replaceDraft(next: Config) {
+    programs.current = {};
+    setEditors({});
+    setDraft(next);
+  }
   const [duplicates, setDuplicates] = useState(0);
   const [verified, setVerified] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>({
@@ -45,6 +66,7 @@ export function useBench() {
   const [runs, setRuns] = useState<Trace[]>([]);
   const [selected, select] = useState("");
   const [active, setActive] = useState("");
+  const [incomplete, setIncomplete] = useState<Trace>();
   const [busy, setBusy] = useState(true);
   const [output, setOutput] = useState<boolean | null>(null);
   const [problem, setProblem] = useState("");
@@ -132,6 +154,8 @@ export function useBench() {
   const connect = (cfg: Config) =>
     guard(async () => {
       if (active) return;
+      if (incomplete)
+        throw Error("Recover the interrupted trace before reconnecting.");
       if (device) {
         setDevice(undefined);
         setOutput(null);
@@ -233,11 +257,19 @@ export function useBench() {
       state: "running",
     };
   }
-  async function follow(run: Trace) {
+  async function follow(run: Trace, retry = false) {
     const runId = run.id;
-    let faults = 0;
+    let faults = 0,
+      recovering = retry,
+      stopConfirmed = false;
     while (true) {
       try {
+        if (recovering && !stopConfirmed) {
+          // A lost stop reply is safe to retry. Do not refresh the worker
+          // heartbeat by polling until the engine accepts this stop.
+          await call("stop", { runId });
+          stopConfirmed = true;
+        }
         const b = await call<Chunk>("poll", {
           runId,
           offset: run.points.length,
@@ -269,7 +301,24 @@ export function useBench() {
             : {}),
         });
         if (final && !more) {
+          // The terminal count is authoritative, even after a broken link.
+          // Disconnect a failed physical run and latch any unresolved OFF
+          // check in the same Recovery flow used when closing the window.
+          if (!run.config.debug && (state === "error" || recovering)) {
+            setDevice(undefined);
+            try {
+              await call("disconnect");
+            } catch (reason) {
+              error(reason);
+              await reviewRecovery().catch(error);
+            }
+          }
+          setIncomplete(undefined);
           setActive("");
+          if (recovering) {
+            say("Recovered trace " + run.no + " · " + num(b.count) + " points");
+            if (run.config.debug) setProblem("");
+          }
           record(
             run.name +
               " · " +
@@ -279,9 +328,15 @@ export function useBench() {
               " points",
           );
           if (b.backupError) void reviewRecovery(true).catch(error);
-          if (b.error || state === "error")
-            error(b.error || "Run failed. Check output at the instrument.");
-          else if (state === "stopped" && !b.count)
+          if (b.error || state === "error") {
+            if (!run.config.debug && b.output !== false) {
+              record(b.error || "Measurement failed");
+              setProblem(
+                "Check output at the instrument before reconnecting. See Log for details.",
+              );
+            } else
+              error(b.error || "Run failed. Check output at the instrument.");
+          } else if (state === "stopped" && !b.count)
             say("Stopped · no readings to save");
           else if (
             state === "stopped" &&
@@ -297,26 +352,40 @@ export function useBench() {
         );
       } catch (e) {
         setOutput(null);
+        setVerified(false);
         faults++;
         if (faults === 1)
           error(
             "Measurement link interrupted. Check physical output. " + String(e),
           );
-        if (faults >= 3) {
-          try {
-            await call("stop", { runId });
-          } catch {
-            /* The engine watchdog also stops on UI loss. */
-          }
-          change(runId, { state: "error" });
-          setActive("");
+        if (!recovering && faults >= 3) {
+          recovering = true;
+          faults = 0;
           setDevice(undefined);
+          change(runId, { state: "stopping" });
+          continue;
+        }
+        if (recovering && faults >= 3) {
+          const message =
+            "Incomplete display. Check output and retry trace recovery.";
+          change(runId, { state: "error", error: message });
+          setIncomplete(run);
+          setActive("");
+          error(message);
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
   }
+  const retrySync = () =>
+    guard(async () => {
+      if (!incomplete || active) return;
+      select(incomplete.id);
+      setActive(incomplete.id);
+      change(incomplete.id, { state: "stopping" });
+      await follow(incomplete, true);
+    });
   const start = (confirmHardware = false) =>
     guard(async () => {
       if (active || !device || !preview || invalid) return;
@@ -398,6 +467,8 @@ export function useBench() {
           append(t.points, t.id, b);
         }
         t.state = item.state || "unknown";
+        t.knownSettings = item.knownSettings;
+        t.configIssue = item.configIssue;
         t.warning = item.warning;
         t.error = item.error;
         t.name = item.name;
@@ -419,6 +490,8 @@ export function useBench() {
   const remove = (runId: string) =>
     guard(async () => {
       if (active) return;
+      if (runId === incomplete?.id)
+        throw Error("Retry trace recovery before removing this record.");
       await call("remove", { runId });
       await reviewRecovery();
       setRuns((old) => old.filter((r) => r.id !== runId));
@@ -438,15 +511,10 @@ export function useBench() {
     guard(async () => {
       if (active || !items.length) return;
       const runIds = items.map((t) => t.id);
-      const result = await call<{ csv: string }>("export", { runIds });
-      if (
-        await download(
-          "HappyMeasure-" +
-            (items.length > 1 ? "traces" : items[0].no) +
-            ".csv",
-          result.csv,
-        )
-      ) {
+      const name =
+        "HappyMeasure-" + (items.length > 1 ? "traces" : items[0].no) + ".csv";
+      if (await saveCsv(name, runIds)) {
+        say("Saved " + name);
         if (
           items.some(
             (t) =>
@@ -473,6 +541,11 @@ export function useBench() {
     });
   return {
     programs,
+    incomplete,
+    retrySync,
+    adaptiveEditor: editors[draft.mode],
+    rememberAdaptive,
+    replaceDraft,
     duplicates,
     verified,
     recovery,

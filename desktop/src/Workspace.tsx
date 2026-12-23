@@ -21,6 +21,7 @@ import {
 import { TracePlot, type PlotView } from "./TracePlot";
 import {
   fmt,
+  hasSettings,
   measure,
   num,
   source,
@@ -29,7 +30,7 @@ import {
   titleFor,
   type Trace,
 } from "./model";
-import { plotMode, sampleRate } from "./plotMath";
+import { plotMode, sampleRate, timingIssue } from "./plotMath";
 import type { Bench } from "./useBench";
 import "./charts.css";
 const views: PlotView[] = ["Linear", "Log", "V/I", "dV/dI", "Time"];
@@ -136,16 +137,18 @@ const columns: Record<string, (r: Trace) => string> = {
   Mode: (r) => source(r.config) + " → " + measure(r.config),
   Source: recordedSpan,
   Limit: (r) =>
-    r.config.compliance > 0 ? fmt(r.config.compliance, measure(r.config)) : "—",
+    hasSettings(r, "compliance") && r.config.compliance > 0
+      ? fmt(r.config.compliance, measure(r.config))
+      : "—",
   Points: (r) =>
     r.total && r.points.length !== r.total
       ? num(r.points.length) + " / " + num(r.total)
       : num(r.points.length),
   Time: (r) =>
-    r.points.length && r.points.at(-1)![2] > 0
+    r.points.length && !timingIssue(r.points) && r.points.at(-1)![2] > 0
       ? r.points.at(-1)![2].toFixed(2) + " s"
       : "—",
-  NPLC: (r) => String(r.config.nplc),
+  NPLC: (r) => (hasSettings(r, "nplc") ? String(r.config.nplc) : "—"),
 };
 export const columnNames = Object.keys(columns);
 function TraceTable({ b }: { b: Bench }) {
@@ -267,14 +270,18 @@ function TraceTable({ b }: { b: Bench }) {
                       </button>
                     </td>
                     <td>
-                      {titleFor(r.config)}
+                      {hasSettings(r, "sweep_kind")
+                        ? titleFor(r.config)
+                        : "Imported"}
                       {traceNotice(r)}
                     </td>
                     {cols.map((k) => (
                       <td
                         key={k}
                         title={
-                          k === "Source" && r.config.sweep_kind === "STEP"
+                          k === "Source" &&
+                          r.config.sweep_kind === "STEP" &&
+                          hasSettings(r, "sweep_kind", "start", "stop")
                             ? "Recorded readbacks · requested bounds " +
                               span(r.config)
                             : undefined
@@ -312,7 +319,16 @@ export function Workspace({ b }: { b: Bench }) {
     visible,
     b.current?.visible ? b.current.mode : (visible[0]?.mode ?? b.config.mode),
   );
-  const hz = sampleRate(b.current?.points ?? []);
+  // The meter and export selection can still describe a hidden trace.
+  // Label the plot statistics with a trace that actually shares its axes.
+  const series = visible.filter((r) => r.mode === mode && r.points.length);
+  const shown = series.find((r) => r.id === b.current?.id) ?? series[0];
+  const hz = shown ? sampleRate(shown.points) : null;
+  const windowed =
+    b.plot &&
+    b.views.includes("Time") &&
+    b.settings.lastN > 0 &&
+    shown?.points.length > b.settings.lastN;
   const [scrollable, setScrollable] = useState(false);
   useLayoutEffect(() => {
     const grid = plots.current;
@@ -351,7 +367,6 @@ export function Workspace({ b }: { b: Bench }) {
         ? 2
         : 1;
     const ratio = charts[0].width / Math.max(1, charts[0].clientWidth);
-    const series = visible.filter((t) => t.mode === mode && t.points.length);
     const cells = Math.max(1, Math.floor((columns * width) / (230 * ratio)));
     const legendHeight = series.length
       ? Math.ceil((Math.ceil(series.length / cells) * 25 + 14) * ratio)
@@ -474,17 +489,19 @@ export function Workspace({ b }: { b: Bench }) {
             ? "Scroll for plots · Shift + wheel to zoom"
             : (b.device?.label ?? "Disconnected")}
         </span>
-        {b.current ? (
+        {shown ? (
           <span>
-            {b.views.includes("Time") && b.settings.lastN
-              ? "Last " + num(b.settings.lastN) + " in view   ·   "
-              : ""}
-            {num(b.current.points.length)} pts{" "}
+            Trace {shown.no} · {num(shown.points.length)} pts
             {hz !== null
-              ? "  ·  " + hz.toFixed(1) + " Sa/s"
-              : b.current.points.length > 1
-                ? "  ·  Rate unavailable"
+              ? " · " + hz.toFixed(1) + " Sa/s"
+              : shown.points.length > 1
+                ? " · " + (timingIssue(shown.points) ?? "Rate unavailable")
                 : ""}
+            {windowed && " · Last " + num(b.settings.lastN) + " in view"}
+          </span>
+        ) : b.runs.length ? (
+          <span>
+            {visible.length ? "No readings yet" : "No visible traces"}
           </span>
         ) : (
           <span>

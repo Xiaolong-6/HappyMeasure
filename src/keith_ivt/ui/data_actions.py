@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from keith_ivt.data.backup import autosave_result, default_backup_dir
-from keith_ivt.data.exporters import result_metadata, save_csv
+from keith_ivt.data.exporters import record_identity, save_csv
 from keith_ivt.data.importers import load_csv
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
 from keith_ivt.ui.menu_utils import make_touch_menu, popup_menu
@@ -38,8 +38,7 @@ class DataActionMixin(UiMixinTyping):
 
     @staticmethod
     def _import_signature(result: SweepResult) -> tuple:
-        meta = result_metadata(result)
-        return (meta.get("trace_uid"), meta.get("point_count"))
+        return (record_identity(result), len(result.points))
 
     @staticmethod
     def _partial_import_signature(result: SweepResult) -> tuple:

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -18,6 +18,9 @@ import {
   num,
   parse,
   programEnd,
+  shownSettings,
+  hasSettings,
+  type Trace,
   source,
   type Config,
   type Kind,
@@ -243,9 +246,8 @@ export function Spark({
 }
 
 type Edit = { c: Config; patch: Patch };
-function Adaptive({ c, patch }: Edit) {
-  const [textMode, setText] = useState(false);
-  const saved = useRef<{ mode: string; value: string } | undefined>(undefined);
+function Adaptive({ b }: { b: Bench }) {
+  const { config: c, patch, adaptiveEditor, rememberAdaptive } = b;
   // A whitespace-only field selects Logic in the engine. A comment-only
   // segment instead fails validation, so clearing Text can never run Logic.
   const empty = "# Empty segment list";
@@ -257,21 +259,26 @@ function Adaptive({ c, patch }: Edit) {
     rows.length <= 100 &&
     rows.every((r) => r.length === 3) &&
     !text.includes("#");
-  const view = text === "" ? "Logic" : textMode || !table ? "Text" : "Rows";
+  const view =
+    text === ""
+      ? "Logic"
+      : adaptiveEditor?.textMode || !table
+        ? "Text"
+        : "Rows";
   function change(next: string) {
     if (next === "Logic") {
-      if (text !== "") saved.current = { mode: c.mode, value: text };
+      if (text === "") return;
+      rememberAdaptive({ textMode: view === "Text", segments: text });
       patch({ adaptive_segments: "" });
     } else {
-      if (text === "")
-        patch({
-          adaptive_segments:
-            saved.current?.mode === c.mode
-              ? saved.current.value
-              : [c.start, c.stop, c.step].join(", "),
-        });
-      if (next === "Rows" && text === empty) patch({ adaptive_segments: ",," });
-      setText(next === "Text");
+      const sourceText =
+        text ||
+        adaptiveEditor?.segments ||
+        [c.start, c.stop, c.step].join(", ");
+      const segments =
+        next === "Rows" && sourceText === empty ? ",," : sourceText;
+      rememberAdaptive({ textMode: next === "Text", segments });
+      if (segments !== text) patch({ adaptive_segments: segments });
     }
   }
   function update(next: string[][]) {
@@ -571,6 +578,7 @@ function program(c: Config): Partial<Config> {
     measure_range,
     adaptive_logic,
     adaptive_segments,
+    adaptive_remove_duplicates,
   } = c;
   return {
     mode,
@@ -585,6 +593,7 @@ function program(c: Config): Partial<Config> {
     measure_range,
     adaptive_logic,
     adaptive_segments,
+    adaptive_remove_duplicates,
   };
 }
 export const currentProgram: Partial<Config> = {
@@ -600,38 +609,49 @@ export const currentProgram: Partial<Config> = {
   measure_range: 2,
   adaptive_segments: "0, 0.00005, 0.000001",
   adaptive_logic: "values = linspace(0, 0.00005, 51)",
+  adaptive_remove_duplicates: defaults.adaptive_remove_duplicates,
 };
 
-function changes(c: Config): Record<string, string> {
+function changes(c: Config, t?: Trace): Record<string, string> {
+  const { limit, route, nplc, shown } = shownSettings(c, t);
   const u = source(c);
   const result: Record<string, string> = {
     Device: c.device_name,
     Operator: c.operator || "—",
     Source: u + " → " + measure(c),
-    Mode: kinds[c.sweep_kind],
-    Limit: fmt(c.compliance, measure(c)),
-    Wiring: (c.terminal === "REAR" ? "Rear" : "Front") + " · " + c.sense_mode,
-    NPLC: String(c.nplc),
+    Mode: shown(kinds[c.sweep_kind], "sweep_kind"),
+    Limit: limit,
+    Wiring: route,
+    NPLC: nplc,
   };
+  if (!hasSettings(t, "sweep_kind")) return result;
   if (c.sweep_kind === "STEP")
     Object.assign(result, {
-      Start: fmt(c.start, u),
-      Stop: fmt(c.stop, u),
-      Step: fmt(c.step, u),
+      Start: shown(fmt(c.start, u), "start"),
+      Stop: shown(fmt(c.stop, u), "stop"),
+      Step: shown(fmt(c.step, u), "step"),
     });
   if (c.sweep_kind === "TIME")
     Object.assign(result, {
-      Bias: fmt(c.constant_value, u),
-      Duration: c.continuous_time ? "Continuous" : fmt(c.duration_s, "s"),
-      Interval: c.fast_acquisition ? "Fast" : fmt(c.interval_s, "s"),
+      Bias: shown(fmt(c.constant_value, u), "constant_value"),
+      Duration: shown(
+        c.continuous_time ? "Continuous" : fmt(c.duration_s, "s"),
+        "continuous_time",
+        "duration_s",
+      ),
+      Interval: shown(
+        c.fast_acquisition ? "Fast" : fmt(c.interval_s, "s"),
+        "fast_acquisition",
+        "interval_s",
+      ),
     });
-  else result.Reverse = c.hysteresis ? "Yes" : "No";
+  else result.Reverse = shown(c.hysteresis ? "Yes" : "No", "hysteresis");
   return result;
 }
 
 function Diff({ b }: { b: Bench }) {
   if (!b.current || b.active) return null;
-  const a = changes(b.current.config),
+  const a = changes(b.current.config, b.current),
     z = changes(b.config);
   const keys = [...new Set([...Object.keys(a), ...Object.keys(z)])].filter(
     (k) => a[k] !== z[k],
@@ -760,10 +780,7 @@ export function Setup({
             type="button"
             title="Revert setup edits"
             disabled={locked || !changed}
-            onClick={() => {
-              saved.current = {};
-              patch(b.baseline);
-            }}
+            onClick={() => b.replaceDraft(b.baseline)}
           >
             <Undo2 size={14} />
             Discard
@@ -854,9 +871,7 @@ export function Setup({
             canFast={canFast}
           />
         )}
-        {c.sweep_kind === "ADAPTIVE" && (
-          <Adaptive key={c.mode} c={c} patch={patch} />
-        )}
+        {c.sweep_kind === "ADAPTIVE" && <Adaptive key={c.mode} b={b} />}
         {c.sweep_kind !== "TIME" && (
           <Check
             label="Forward + reverse"

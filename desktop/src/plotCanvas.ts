@@ -6,6 +6,7 @@ import {
   nearest,
   project,
   needsPointIndex,
+  timingIssue,
   valueText,
 } from "./plotMath";
 import type { PlotView, PlotTrace, Extent, Series } from "./plotMath";
@@ -132,6 +133,8 @@ export function paint(
   const mode = options.sourceMode ?? traces[0]?.mode ?? "VOLT";
   const matching = traces.filter((t) => t.mode === mode && t.points.length);
   const index = view === "Time" && needsPointIndex(matching, mode);
+  const reason =
+    index && matching.map((t) => timingIssue(t.points)).find(Boolean);
   const series = matching.map((t) => project(t, view, lastN, index));
   const { xLabel, xUnit, yLabel, yUnit } = quantities(view, mode, index);
   const log = view === "Log";
@@ -161,6 +164,8 @@ export function paint(
     extent.x,
     xUnit,
     Math.max(2, Math.floor(width / (compact ? 58 : 82))),
+    false,
+    index,
   );
   const dx = (extent.x.hi - extent.x.lo) / width;
   const dy = (extent.y.hi - extent.y.lo) / height;
@@ -196,7 +201,7 @@ export function paint(
   c.textAlign = "center";
   c.fillText(
     index
-      ? "Point index · timing unavailable"
+      ? "Point index · " + (reason || "Timing unavailable").toLowerCase()
       : xLabel + (xAxis.unit ? " (" + xAxis.unit + ")" : ""),
     left + width / 2,
     h - (compact ? 10 : 15),
@@ -364,7 +369,7 @@ export function paint(
       o.textAlign = "left";
       o.fillStyle = ink.fg;
       o.fillText(
-        xLabel + "   " + valueText(source, xUnit),
+        xLabel + "   " + (index ? String(source) : valueText(source, xUnit)),
         bx + 12,
         by + 17,
         bw - 78,

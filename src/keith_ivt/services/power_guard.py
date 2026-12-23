@@ -54,7 +54,10 @@ class SystemSleepGuard:
             return self._setter
         if self._platform != "win32":
             raise OSError("Windows execution-state API is unavailable on this platform")
-        setter = ctypes.windll.kernel32.SetThreadExecutionState
+        loader = getattr(ctypes, "windll", None)
+        if loader is None:
+            raise OSError("Windows execution-state API is unavailable on this platform")
+        setter = loader.kernel32.SetThreadExecutionState
         setter.argtypes = [ctypes.c_uint]
         setter.restype = ctypes.c_uint
         self._setter = setter
