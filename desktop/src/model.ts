@@ -1,70 +1,205 @@
-import type {PlotTrace} from './TracePlot'
-export type Kind='STEP'|'TIME'|'ADAPTIVE'
-export const defaults={
- mode:'VOLT' as 'VOLT'|'CURR', sweep_kind:'STEP' as Kind, start:-0.2, stop:0.65,step:0.01,
- compliance:0.001,nplc:1,delay_s:0,port:'',baud_rate:57600,terminal:'REAR',sense_mode:'2W',
- device_name:'Device 01',operator:'', debug:true,debug_model:'Linear resistor 10 kΩ',
- output_off_after_run:true,hysteresis:false,constant_value:0.1,duration_s:10,continuous_time:false,
- interval_s:.5,auto_source_range:true,auto_measure_range:true,source_range:2,measure_range:0.01,
- range_settle_delay_ms:300,discard_after_range_change:2,
- adaptive_segments:'-0.2, 0.4, 0.02\n0.4, 0.65, 0.005',adaptive_logic:'values = logspace(1e-3, 1, 31)',
- adaptive_remove_duplicates:true,fast_acquisition:false,custom_acquisition:false,
- zero_refresh_before_run:true,autozero_during_run:false,digital_filter:false,digital_filter_count:2,
- concurrent_measurement:false,display_during_run:true,measurement_only_read:true,range_telemetry:false,
- source_write_each_sample:false,trigger_delay_s:0
+import type { PlotTrace } from "./TracePlot";
+export type Kind = "STEP" | "TIME" | "ADAPTIVE";
+export const defaults = {
+  mode: "VOLT" as "VOLT" | "CURR",
+  sweep_kind: "STEP" as Kind,
+  start: -0.2,
+  stop: 0.65,
+  step: 0.01,
+  compliance: 0.001,
+  nplc: 1,
+  delay_s: 0,
+  port: "",
+  baud_rate: 57600,
+  terminal: "REAR",
+  sense_mode: "2W",
+  device_name: "Device 01",
+  operator: "",
+  debug: true,
+  debug_model: "Linear resistor 10 kΩ",
+  output_off_after_run: true,
+  hysteresis: false,
+  constant_value: 0.1,
+  duration_s: 10,
+  continuous_time: false,
+  interval_s: 0.5,
+  auto_source_range: true,
+  auto_measure_range: true,
+  source_range: 2,
+  measure_range: 0.01,
+  range_settle_delay_ms: 300,
+  discard_after_range_change: 2,
+  adaptive_segments: "-0.2, 0.4, 0.02\n0.4, 0.65, 0.005",
+  adaptive_logic: "values = logspace(1e-3, 1, 31)",
+  adaptive_remove_duplicates: true,
+  fast_acquisition: false,
+  custom_acquisition: false,
+  zero_refresh_before_run: true,
+  autozero_during_run: false,
+  digital_filter: false,
+  digital_filter_count: 2,
+  concurrent_measurement: false,
+  display_during_run: true,
+  measurement_only_read: true,
+  range_telemetry: false,
+  source_write_each_sample: false,
+  trigger_delay_s: 0,
+};
+export type Config = typeof defaults;
+export type Patch = (update: Partial<Config>) => void;
+export type Connection = { label: string; debug: boolean; fast: boolean };
+export type Plan = { total: number | null; values: number[] };
+export type RangeInfo = {
+  autorange: boolean | null;
+  actual_range_A: number | null;
+  telemetry: boolean;
+  warning?: string;
+};
+export type DeviceInfo = { models: string[]; ports: string[]; version: string };
+export type Status =
+  | "idle"
+  | "running"
+  | "paused"
+  | "stopping"
+  | "completed"
+  | "stopped"
+  | "error";
+export type Trace = PlotTrace & {
+  config: Config;
+  visible: boolean;
+  no: string;
+  state: Status;
+  total: number | null;
+  warning?: string;
+  range?: RangeInfo;
+};
+export const palette = [
+  "#007d78",
+  "#e4703c",
+  "#4271cc",
+  "#9260cf",
+  "#bf467c",
+  "#9a7e14",
+];
+export const statusLabel = {
+  idle: "Ready",
+  running: "Running",
+  paused: "Paused",
+  stopping: "Stopping",
+  completed: "Complete",
+  stopped: "Stopped",
+  error: "Error",
+};
+export const kinds = { STEP: "Step", TIME: "Time", ADAPTIVE: "Adaptive" };
+export const num = (n: number) => n.toLocaleString("en-US");
+export const source = (c: Config) => (c.mode === "VOLT" ? "V" : "A");
+export const measure = (c: Config) => (c.mode === "VOLT" ? "A" : "V");
+export const wire = (c: Config) =>
+  (c.terminal === "REAR" ? "Rear" : "Front") +
+  " · " +
+  c.sense_mode[0] +
+  "-wire";
+const scales: Record<string, number> = {
+  p: 1e-12,
+  n: 1e-9,
+  µ: 1e-6,
+  μ: 1e-6,
+  u: 1e-6,
+  m: 1e-3,
+  "": 1,
+  k: 1e3,
+  M: 1e6,
+};
+export function parse(text: string, unit: string) {
+  const m = text
+    .trim()
+    .match(
+      /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([pnµμumkM]?)([AVs]?)$/,
+    );
+  if (!m || (m[3] && m[3] !== unit) || (m[2] && !m[3])) return NaN;
+  return Number(m[1]) * scales[m[2]];
 }
-export type Config=typeof defaults
-export type Patch=(update:Partial<Config>)=>void
-export type Connection={label:string;debug:boolean;fast:boolean}
-export type Plan={total:number|null;values:number[]}
-export type RangeInfo={autorange:boolean|null;actual_range_A:number|null;telemetry:boolean;warning?:string}
-export type DeviceInfo={models:string[];ports:string[];version:string}
-export type Status='idle'|'running'|'paused'|'stopping'|'completed'|'stopped'|'error'
-export type Trace=PlotTrace & {config:Config;visible:boolean;no:string;state:Status;total:number|null;warning?:string;range?:RangeInfo}
-export const palette=['#007d78','#e4703c','#4271cc','#9260cf','#bf467c','#9a7e14']
-export const statusLabel={idle:'Ready',running:'Running',paused:'Paused',stopping:'Stopping',completed:'Complete',stopped:'Stopped',error:'Error'}
-export const kinds={STEP:'Step',TIME:'Time',ADAPTIVE:'Adaptive'}
-export const num=(n:number)=>n.toLocaleString('en-US')
-export const source=(c:Config)=>c.mode==='VOLT'?'V':'A'
-export const measure=(c:Config)=>c.mode==='VOLT'?'A':'V'
-export const wire=(c:Config)=>(c.terminal==='REAR'?'Rear':'Front')+' · '+c.sense_mode[0]+'-wire'
-const scales:Record<string,number>={p:1e-12,n:1e-9,µ:1e-6,'μ':1e-6,u:1e-6,m:1e-3,'':1,k:1e3,M:1e6}
-export function parse(text:string,unit:string){
- const m=text.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([pnµμumkM]?)([AVs]?)$/)
- if(!m || (m[3] && m[3]!==unit) || (m[2] && !m[3]))return NaN
- return Number(m[1])*scales[m[2]]
+export function parts(n: number, unit: string, digits = false) {
+  if (!Number.isFinite(n)) return ["—", unit];
+  const p =
+    !n || !unit
+      ? ""
+      : (Object.keys(scales)
+          .reverse()
+          .find((k) => Math.abs(n) >= scales[k]) ?? "p");
+  const v = n / scales[p];
+  return [
+    digits
+      ? (v < 0 ? "−" : "+") +
+        Math.abs(v).toFixed(
+          Math.max(0, 4 - Math.floor(Math.log10(Math.max(1, Math.abs(v))))),
+        )
+      : String(+v.toPrecision(10)),
+    (p === "u" ? "µ" : p) + unit,
+  ];
 }
-export function parts(n:number,unit:string,digits=false){
- if(!Number.isFinite(n))return ['—',unit]
- const p=(!n||!unit)?'':Object.keys(scales).reverse().find(k=>Math.abs(n)>=scales[k])??'p'
- const v=n/scales[p]
- return [digits? (v<0?'−':'+')+Math.abs(v).toFixed(Math.max(0,4-Math.floor(Math.log10(Math.max(1,Math.abs(v)))))):String(+v.toPrecision(10)), (p==='u'?'µ':p)+unit]
+export const fmt = (n: number, u: string) => parts(n, u).join(" ").trim();
+export const titleFor = (c: Config) =>
+  kinds[c.sweep_kind] +
+  (c.fast_acquisition ? " · Fast" : c.custom_acquisition ? " · Custom" : "");
+export const span = (c: Config) =>
+  c.sweep_kind === "TIME"
+    ? fmt(c.constant_value, source(c))
+    : c.sweep_kind === "STEP"
+      ? fmt(c.start, source(c)) + " → " + fmt(c.stop, source(c))
+      : "Custom sequence";
+export const connectionFields = (c: Config) => ({
+  debug: c.debug,
+  debug_model: c.debug_model,
+  port: c.port,
+  baud_rate: c.baud_rate,
+});
+export function normalize(c: Config) {
+  const time = c.sweep_kind === "TIME",
+    fast = time && c.fast_acquisition;
+  return {
+    ...c,
+    fast_acquisition: fast,
+    custom_acquisition: time && c.custom_acquisition,
+    hysteresis: !time && c.hysteresis,
+    continuous_time: time && c.continuous_time,
+    nplc: fast ? 0.1 : c.nplc,
+    delay_s: fast ? 0 : c.delay_s,
+    output_off_after_run: true,
+    autorange: c.auto_measure_range,
+    device_name: c.device_name.trim() || "Device",
+  };
 }
-export const fmt=(n:number,u:string)=>parts(n,u).join(' ').trim()
-export const titleFor=(c:Config)=>kinds[c.sweep_kind]+(c.fast_acquisition?' · Fast':c.custom_acquisition?' · Custom':'')
-export const span=(c:Config)=>c.sweep_kind==='TIME'?fmt(c.constant_value,source(c)):c.sweep_kind==='STEP'?fmt(c.start,source(c))+' → '+fmt(c.stop,source(c)):'Custom sequence'
-export const connectionFields=(c:Config)=>({debug:c.debug,debug_model:c.debug_model,port:c.port,baud_rate:c.baud_rate})
-export function normalize(c:Config){
- const time=c.sweep_kind==='TIME', fast=time&&c.fast_acquisition
- return {...c,fast_acquisition:fast,custom_acquisition:time&&c.custom_acquisition,hysteresis:!time&&c.hysteresis,
- continuous_time:time&&c.continuous_time,nplc:fast?.1:c.nplc,delay_s:fast?0:c.delay_s,output_off_after_run:true,
- autorange:c.auto_measure_range,device_name:c.device_name.trim()||'Device'}
+export function estimate(c: Config, n: number | null) {
+  if (c.sweep_kind === "TIME")
+    return c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s");
+  if (n == null) return "—";
+  const sec = (c.nplc / 50 + c.delay_s + 0.055 + 560 / c.baud_rate) * n;
+  return (
+    "≈ " + (sec >= 60 ? (sec / 60).toFixed(1) + " min" : sec.toFixed(1) + " s")
+  );
 }
-export function estimate(c:Config,n:number|null){
- if(c.sweep_kind==='TIME')return c.continuous_time?'Until stopped':fmt(c.duration_s,'s')
- if(n==null)return '—'
- const sec=(c.nplc/50+c.delay_s+.055+560/c.baud_rate)*n
- return '≈ '+ (sec>=60?(sec/60).toFixed(1)+' min':sec.toFixed(1)+' s')
+export const prefs = {
+  dark: false,
+  markers: false,
+  lastN: 5000,
+  refresh: 150,
+  record: true,
+  autoBackup: true,
+  columns: ["Source", "Limit", "Points", "Time"],
+};
+export type Prefs = typeof prefs;
+export function load<T>(key: string, fallback: T): T {
+  try {
+    return JSON.parse(localStorage.getItem("hm:" + key) || "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
-export const prefs={dark:false,markers:false,lastN:5000,refresh:150,record:true,autoBackup:true,columns:['Source','Limit','Points','Time']}
-export type Prefs=typeof prefs
-export function load<T>(key:string,fallback:T):T{
- try{return JSON.parse(localStorage.getItem('hm:'+key)||'null')??fallback}catch{return fallback}
-}
-export function save(key:string,value:unknown){
- try{
-   localStorage.setItem('hm:'+key,JSON.stringify(value))
- }catch{
-   window.dispatchEvent(new Event('hm-storage-failed'))
- }
+export function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem("hm:" + key, JSON.stringify(value));
+  } catch {
+    window.dispatchEvent(new Event("hm-storage-failed"));
+  }
 }

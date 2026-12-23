@@ -6,7 +6,7 @@ Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the applica
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b10**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b11**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -84,7 +84,7 @@ The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communicat
 
 ## Screenshots
 
-The portable build includes full-size PNGs under `docs/screenshots` and the accompanying TIME Fast results. These [React desktop](docs/REACT_DESKTOP.md) examples are from the Windows simulator job on build 1.2b10. Later builds place More commands above the readings and show additional table rows when space permits.
+The portable build includes full-size PNGs under `docs/screenshots` and the accompanying TIME Fast results. These [React desktop](docs/REACT_DESKTOP.md) examples are from the Windows simulator job on [the WebView startup validation commit](https://github.com/Xiaolong-6/HappyMeasure/commit/5cb2e9111dd99bbbf38d5b658eb7115afd709de6).
 
 [![Step comparison](docs/screenshots/react-compare.jpg)](docs/screenshots/react-compare.jpg)
 

@@ -1,150 +1,733 @@
-import {useEffect,useRef,useState} from 'react'
-import {Activity,AlertTriangle,ArrowRight,Check as Tick,Download,FileText,PlugZap,RefreshCw,Save,Square,Trash2,X} from 'lucide-react'
-import {Check,Field,Seg} from './Setup'
-import {columnNames,FileInput} from './Workspace'
-import {call} from './bridge'
-import {connectionFields,fmt,load,measure,num,palette,save,source,span,titleFor,wire,type Config,type Trace} from './model'
-import type {Bench} from './useBench'
-type Props={b:Bench}
-function Wiring({c}:{c:Config}){
- return <div className="wiring"><span>SMU</span>
- <svg viewBox="0 0 300 94" height="94" width="100%" aria-label="Requested terminal wiring">
- {['HI','LO'].map((s,i)=><g key={s} transform={i?'translate(0 94) scale(1 -1)':''}>
- <path d="M0 19H300" stroke="currentColor" strokeWidth="2"/>
- <circle cx="284" cy="19" r="3" fill="currentColor"/>
- {c.sense_mode==='4W'&&<path d="M0 36H284V19" stroke="currentColor" strokeDasharray="5 3" fill="none"/>}
- <g transform={i?'translate(0 94) scale(1 -1)':''} fill="currentColor" fontSize="11" textAnchor="middle">
- <text x="150" y={i?89:13}>Force {s}</text>{c.sense_mode==='4W'&&<text x="150" y={i?54:32}>Sense {s}</text>}</g>
- </g>)}</svg><span>DUT</span></div>
+import { useEffect, useRef, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Check as Tick,
+  Download,
+  FileText,
+  PlugZap,
+  RefreshCw,
+  Save,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Check, Field, Seg } from "./Setup";
+import { columnNames, FileInput } from "./Workspace";
+import { call } from "./bridge";
+import {
+  connectionFields,
+  fmt,
+  load,
+  measure,
+  num,
+  palette,
+  save,
+  source,
+  span,
+  titleFor,
+  wire,
+  type Config,
+  type Trace,
+} from "./model";
+import type { Bench } from "./useBench";
+type Props = { b: Bench };
+function Wiring({ c }: { c: Config }) {
+  return (
+    <div className="wiring">
+      <span>SMU</span>
+      <svg
+        viewBox="0 0 300 94"
+        height="94"
+        width="100%"
+        aria-label="Requested terminal wiring"
+      >
+        {["HI", "LO"].map((s, i) => (
+          <g key={s} transform={i ? "translate(0 94) scale(1 -1)" : ""}>
+            <path d="M0 19H300" stroke="currentColor" strokeWidth="2" />
+            <circle cx="284" cy="19" r="3" fill="currentColor" />
+            {c.sense_mode === "4W" && (
+              <path
+                d="M0 36H284V19"
+                stroke="currentColor"
+                strokeDasharray="5 3"
+                fill="none"
+              />
+            )}
+            <g
+              transform={i ? "translate(0 94) scale(1 -1)" : ""}
+              fill="currentColor"
+              fontSize="11"
+              textAnchor="middle"
+            >
+              <text x="150" y={i ? 89 : 13}>
+                Force {s}
+              </text>
+              {c.sense_mode === "4W" && (
+                <text x="150" y={i ? 54 : 32}>
+                  Sense {s}
+                </text>
+              )}
+            </g>
+          </g>
+        ))}
+      </svg>
+      <span>DUT</span>
+    </div>
+  );
 }
-function Hardware({b}:Props){
- const [cfg,edit]=useState(b.draft)
- const patch=(u:Partial<Config>)=>edit(c=>({...c,...u}))
- async function ports(){try{const result=await call<{ports:string[]}>('ports');b.infoSet({...b.info,...result})}catch(e){b.error(e)}}
- return <>
- <Seg labels={['Simulator','Serial instrument']} value={cfg.debug?'Simulator':'Serial instrument'} set={s=>patch({debug:s==='Simulator'})}/>
- {cfg.debug?<Field label="Simulator model"><select aria-label="Simulator model" value={cfg.debug_model} onChange={e=>patch({debug_model:e.target.value})}>{b.info.models.map(m=><option key={m}>{m}</option>)}</select></Field>:<>
- <div className="pair"><Field label="Serial port"><select value={cfg.port} onChange={e=>patch({port:e.target.value})}><option value="">Select a port</option>{b.info.ports.map(p=><option key={p}>{p}</option>)}</select></Field>
- <Field label="Baud rate"><select value={cfg.baud_rate} onChange={e=>patch({baud_rate:+e.target.value})}>{[9600,19200,38400,57600].map(n=><option key={n}>{n}</option>)}</select></Field></div>
- <div className="between"><span className="muted">Detect lists ports only.</span><button className="outline" onClick={ports}><RefreshCw/>Detect COM</button></div></>}
- <div className="pair"><Field label="Terminals"><Seg labels={['Front','Rear']} value={cfg.terminal==='REAR'?'Rear':'Front'} set={s=>patch({terminal:s==='Rear'?'REAR':'FRON'})}/></Field>
- <Field label="Sensing"><Seg labels={['2-wire','4-wire']} value={cfg.sense_mode==='2W'?'2-wire':'4-wire'} set={s=>patch({sense_mode:s[0]+'W'})}/></Field></div>
- <Wiring c={cfg}/><span className="muted">Requested wiring · {wire(cfg)}</span>
- <div className="between">
- <button className="outline" disabled={!b.device||b.busy} onClick={b.disconnect}>Disconnect</button>
- <button className="primary connect" disabled={b.busy||(!cfg.debug&&!cfg.port)} onClick={()=>b.connect(cfg)}><PlugZap/>Connect</button></div>
- </>
+function Hardware({ b }: Props) {
+  const [cfg, edit] = useState(b.draft);
+  const patch = (u: Partial<Config>) => edit((c) => ({ ...c, ...u }));
+  async function ports() {
+    try {
+      const result = await call<{ ports: string[] }>("ports");
+      b.infoSet({ ...b.info, ...result });
+    } catch (e) {
+      b.error(e);
+    }
+  }
+  return (
+    <>
+      <Seg
+        labels={["Simulator", "Serial instrument"]}
+        value={cfg.debug ? "Simulator" : "Serial instrument"}
+        set={(s) => patch({ debug: s === "Simulator" })}
+      />
+      {cfg.debug ? (
+        <Field label="Simulator model">
+          <select
+            aria-label="Simulator model"
+            value={cfg.debug_model}
+            onChange={(e) => patch({ debug_model: e.target.value })}
+          >
+            {b.info.models.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </Field>
+      ) : (
+        <>
+          <div className="pair">
+            <Field label="Serial port">
+              <select
+                value={cfg.port}
+                onChange={(e) => patch({ port: e.target.value })}
+              >
+                <option value="">Select a port</option>
+                {b.info.ports.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Baud rate">
+              <select
+                value={cfg.baud_rate}
+                onChange={(e) => patch({ baud_rate: +e.target.value })}
+              >
+                {[9600, 19200, 38400, 57600].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="between">
+            <span className="muted">Detect lists ports only.</span>
+            <button className="outline" onClick={ports}>
+              <RefreshCw />
+              Detect COM
+            </button>
+          </div>
+        </>
+      )}
+      <div className="pair">
+        <Field label="Terminals">
+          <Seg
+            labels={["Front", "Rear"]}
+            value={cfg.terminal === "REAR" ? "Rear" : "Front"}
+            set={(s) => patch({ terminal: s === "Rear" ? "REAR" : "FRON" })}
+          />
+        </Field>
+        <Field label="Sensing">
+          <Seg
+            labels={["2-wire", "4-wire"]}
+            value={cfg.sense_mode === "2W" ? "2-wire" : "4-wire"}
+            set={(s) => patch({ sense_mode: s[0] + "W" })}
+          />
+        </Field>
+      </div>
+      <Wiring c={cfg} />
+      <span className="muted">Requested wiring · {wire(cfg)}</span>
+      <div className="between">
+        <button
+          className="outline"
+          disabled={!b.device || b.busy}
+          onClick={b.disconnect}
+        >
+          Disconnect
+        </button>
+        <button
+          className="primary connect"
+          disabled={b.busy || (!cfg.debug && !cfg.port)}
+          onClick={() => b.connect(cfg)}
+        >
+          <PlugZap />
+          Connect
+        </button>
+      </div>
+    </>
+  );
 }
-function Details({c}:{c:Config}){
- const rows=[
- ['Device',c.device_name],['Operator',c.operator||'—'],['Program',titleFor(c)],['Source',source(c)+' · '+span(c)],
- ['Compliance',fmt(c.compliance,measure(c))],['Terminals',wire(c)],['Integration',c.nplc+' NPLC'],['Delay',fmt(c.delay_s,'s')],
- ['Source range',c.auto_source_range?'Auto':fmt(c.source_range,source(c))],
- ['Read range',c.auto_measure_range?'Auto':fmt(c.measure_range,measure(c))],
- ['Instrument',c.debug?c.debug_model:c.port+' · '+c.baud_rate+' baud']
- ]
- if(c.sweep_kind==='TIME')rows.push(['Duration',c.continuous_time?'Until stopped':fmt(c.duration_s,'s')],['Interval',c.fast_acquisition?'As fast as possible':fmt(c.interval_s,'s')])
- else rows.push(['Direction',c.hysteresis?'Forward + reverse':'Forward'])
- if(c.sweep_kind==='STEP')rows.push(['Step',fmt(c.step,source(c))])
- if(c.sweep_kind==='ADAPTIVE')rows.push(['Sequence',c.adaptive_segments||c.adaptive_logic])
- return <div className="detailList">{rows.map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+function Details({ c }: { c: Config }) {
+  const rows = [
+    ["Device", c.device_name],
+    ["Operator", c.operator || "—"],
+    ["Program", titleFor(c)],
+    ["Source", source(c) + " · " + span(c)],
+    ["Compliance", fmt(c.compliance, measure(c))],
+    ["Terminals", wire(c)],
+    ["Integration", c.nplc + " NPLC"],
+    ["Delay", fmt(c.delay_s, "s")],
+    [
+      "Source range",
+      c.auto_source_range ? "Auto" : fmt(c.source_range, source(c)),
+    ],
+    [
+      "Read range",
+      c.auto_measure_range ? "Auto" : fmt(c.measure_range, measure(c)),
+    ],
+    [
+      "Instrument",
+      c.debug ? c.debug_model : c.port + " · " + c.baud_rate + " baud",
+    ],
+  ];
+  if (c.sweep_kind === "TIME")
+    rows.push(
+      [
+        "Duration",
+        c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s"),
+      ],
+      [
+        "Interval",
+        c.fast_acquisition ? "As fast as possible" : fmt(c.interval_s, "s"),
+      ],
+    );
+  else rows.push(["Direction", c.hysteresis ? "Forward + reverse" : "Forward"]);
+  if (c.sweep_kind === "STEP") rows.push(["Step", fmt(c.step, source(c))]);
+  if (c.sweep_kind === "ADAPTIVE")
+    rows.push(["Sequence", c.adaptive_segments || c.adaptive_logic]);
+  return (
+    <div className="detailList">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <span>{k}</span>
+          <b>{v}</b>
+        </div>
+      ))}
+    </div>
+  );
 }
-function Presets({b}:Props){
- const [items,set]=useState(()=>load<{name:string;config:Config}[]>('presets',[]))
- const [name,edit]=useState('')
- function update(v:typeof items){save('presets',v);set(v)}
- return <><Field label="Preset name"><input value={name} onChange={e=>edit(e.target.value)}/></Field>
- <button className="primary" disabled={!name.trim()||!b.preview||items.some(x=>x.name===name.trim())} onClick={()=>{update([{name:name.trim(),config:b.draft},...items]);edit('')}}><Save/>Save current setup</button>
- <p>Loading a preset keeps the connected instrument and updates the next run.</p>
- {items.map(item=><div key={item.name} className="between listItem"><div><b>{item.name}</b><p>{titleFor(item.config)} · {span(item.config)}</p></div><div className="row">
- <button className="outline" onClick={()=>{b.patch({...item.config,...connectionFields(b.draft)});b.setSetup(true);b.open('')}}>Load</button>
- <button title="Delete preset" onClick={()=>update(items.filter(x=>x!==item))}><Trash2/></button></div></div>)}</>
+function Presets({ b }: Props) {
+  const [items, set] = useState(() =>
+    load<{ name: string; config: Config }[]>("presets", []),
+  );
+  const [name, edit] = useState("");
+  function update(v: typeof items) {
+    save("presets", v);
+    set(v);
+  }
+  return (
+    <>
+      <Field label="Preset name">
+        <input value={name} onChange={(e) => edit(e.target.value)} />
+      </Field>
+      <button
+        className="primary"
+        disabled={
+          !name.trim() ||
+          !b.preview ||
+          items.some((x) => x.name === name.trim())
+        }
+        onClick={() => {
+          update([{ name: name.trim(), config: b.draft }, ...items]);
+          edit("");
+        }}
+      >
+        <Save />
+        Save current setup
+      </button>
+      <p>
+        Loading a preset keeps the connected instrument and updates the next
+        run.
+      </p>
+      {items.map((item) => (
+        <div key={item.name} className="between listItem">
+          <div>
+            <b>{item.name}</b>
+            <p>
+              {titleFor(item.config)} · {span(item.config)}
+            </p>
+          </div>
+          <div className="row">
+            <button
+              className="outline"
+              onClick={() => {
+                b.patch({ ...item.config, ...connectionFields(b.draft) });
+                b.setSetup(true);
+                b.open("");
+              }}
+            >
+              Load
+            </button>
+            <button
+              title="Delete preset"
+              onClick={() => update(items.filter((x) => x !== item))}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
 }
-function Restore({b}:Props){
- const [names,set]=useState<string[]>()
- async function refresh(){try{set((await call<{names:string[]}>('backups')).names)}catch(e){b.error(e)}}
- useEffect(()=>{void refresh()},[])
- return <><div className="between"><FileInput b={b}/><button onClick={refresh}><RefreshCw/>Refresh</button></div>
- <p>Open a recovery file as a new trace. Your current setup is preserved.</p>
- {names?.length===0&&<b>No local backups yet.</b>}
- {names?.map(name=><button key={name} disabled={b.busy} className="listItem" onClick={()=>b.ingest('restore',{name})}><FileText/>{name}</button>)}</>
+function Restore({ b }: Props) {
+  const [names, set] = useState<string[]>();
+  async function refresh() {
+    try {
+      set((await call<{ names: string[] }>("backups")).names);
+    } catch (e) {
+      b.error(e);
+    }
+  }
+  useEffect(() => {
+    void refresh();
+  }, []);
+  return (
+    <>
+      <div className="between">
+        <FileInput b={b} />
+        <button onClick={refresh}>
+          <RefreshCw />
+          Refresh
+        </button>
+      </div>
+      <p>
+        Open a recovery file as a new trace. Your current setup is preserved.
+      </p>
+      {names?.length === 0 && <b>No local backups yet.</b>}
+      {names?.map((name) => (
+        <button
+          key={name}
+          disabled={b.busy}
+          className="listItem"
+          onClick={() => b.ingest("restore", { name })}
+        >
+          <FileText />
+          {name}
+        </button>
+      ))}
+    </>
+  );
 }
-function Data({t}:{t:Trace}){
- const [offset,set]=useState(0)
- return <>
- <div className="between"><b>{t.name} · {num(t.points.length)} points</b><div className="row">
- <button className="outline" disabled={!offset} onClick={()=>set(offset-100)}>Previous</button>
- <button className="outline" disabled={offset+100>=t.points.length} onClick={()=>set(offset+100)}>Next</button></div></div>
- <div className="dataTable"><table><thead><tr><th>#</th><th>Elapsed (s)</th><th>Source ({source(t.config)})</th><th>Read ({measure(t.config)})</th></tr></thead>
- <tbody>{t.points.slice(offset,offset+100).map(([s,m,e],i)=><tr key={offset+i}><td>{offset+i+1}</td><td>{e.toFixed(7)}</td><td>{s.toPrecision(10)}</td><td>{m.toPrecision(10)}</td></tr>)}</tbody></table></div></>
+function Data({ t }: { t: Trace }) {
+  const [offset, set] = useState(0);
+  return (
+    <>
+      <div className="between">
+        <b>
+          {t.name} · {num(t.points.length)} points
+        </b>
+        <div className="row">
+          <button
+            className="outline"
+            disabled={!offset}
+            onClick={() => set(offset - 100)}
+          >
+            Previous
+          </button>
+          <button
+            className="outline"
+            disabled={offset + 100 >= t.points.length}
+            onClick={() => set(offset + 100)}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+      <div className="dataTable">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Elapsed (s)</th>
+              <th>Source ({source(t.config)})</th>
+              <th>Read ({measure(t.config)})</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.points.slice(offset, offset + 100).map(([s, m, e], i) => (
+              <tr key={offset + i}>
+                <td>{offset + i + 1}</td>
+                <td>{e.toFixed(7)}</td>
+                <td>{s.toPrecision(10)}</td>
+                <td>{m.toPrecision(10)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }
-function TraceActions({b}:Props){
- const t=b.current,[confirm,set]=useState(false)
- return <><Field label="Legend name"><input value={t.name} onChange={e=>b.change(t.id,{name:e.target.value})}/></Field>
- <div className="row">{palette.map(color=><button key={color} style={{background:color,color:'white',width:32}} title={color} onClick={()=>b.change(t.id,{color})}>{color===t.color&&<Tick/>}</button>)}</div>
- <button className="outline" onClick={()=>b.open('Details')}>Recorded settings</button>
- <button className="outline" disabled={!t.points.length} onClick={async()=>{
-   try{await call('backup',{runId:t.id});b.open('');b.say('Recovery copy saved')}catch(e){b.error(e)}
- }}>Back up now</button>
- <button className="outline" onClick={()=>{b.patch({...t.config,...connectionFields(b.draft)});b.setSetup(true);b.open('')}}>Copy settings to next run</button>
- <button className="danger" onClick={()=>confirm?void b.remove(t.id):set(true)}><Trash2/>{confirm?'Confirm removal from session':'Remove trace'}</button></>
+function TraceActions({ b }: Props) {
+  const t = b.current,
+    [confirm, set] = useState(false);
+  return (
+    <>
+      <Field label="Legend name">
+        <input
+          value={t.name}
+          onChange={(e) => b.change(t.id, { name: e.target.value })}
+        />
+      </Field>
+      <div className="row">
+        {palette.map((color) => (
+          <button
+            key={color}
+            style={{ background: color, color: "white", width: 32 }}
+            title={color}
+            onClick={() => b.change(t.id, { color })}
+          >
+            {color === t.color && <Tick />}
+          </button>
+        ))}
+      </div>
+      <button className="outline" onClick={() => b.open("Details")}>
+        Recorded settings
+      </button>
+      <button
+        className="outline"
+        disabled={!t.points.length}
+        onClick={async () => {
+          try {
+            await call("backup", { runId: t.id });
+            b.open("");
+            b.say("Recovery copy saved");
+          } catch (e) {
+            b.error(e);
+          }
+        }}
+      >
+        Back up now
+      </button>
+      <button
+        className="outline"
+        onClick={() => {
+          b.patch({ ...t.config, ...connectionFields(b.draft) });
+          b.setSetup(true);
+          b.open("");
+        }}
+      >
+        Copy settings to next run
+      </button>
+      <button
+        className="danger"
+        onClick={() => (confirm ? void b.remove(t.id) : set(true))}
+      >
+        <Trash2 />
+        {confirm ? "Confirm removal from session" : "Remove trace"}
+      </button>
+    </>
+  );
 }
-function FrontPanel({b}:Props){
- const t=b.current,[range,set]=useState(.001)
- return <>
- <div className="between"><b>{b.device?.label??'Disconnected'}</b><span>Output {b.output===null?'unknown':b.output?'on':'off'}</span></div>
- <p>Command status only. Verify physical output on the instrument.</p>
- <Wiring c={b.active?t.config:b.config}/>
- <span>{wire(b.active?t.config:b.config)} · {b.active?'Current run':'Next run'}</span>
- {b.active&&t.mode==='VOLT'&&<>
- <div className="rule"/><b>Live current range</b>
- <div className="row">
- <button className="outline" onClick={()=>b.control('range',{action:'auto'})}>Auto</button>
- <button className="outline" disabled={!t.range?.telemetry||!t.range.actual_range_A} onClick={()=>b.control('range',{action:'lock'})}>Lock current</button>
- <select aria-label="Fixed current range" value={range} onChange={e=>set(+e.target.value)}>{Array.from({length:12},(_,i)=>Number('1e'+(i-12))).map(v=><option key={v} value={v}>{fmt(v,'A')}</option>)}</select>
- <button className="outline" onClick={()=>b.control('range',{action:'fixed',value:range})}>Apply</button></div>
- {t.range?.warning&&<div className="warning">{t.range.warning}</div>}</>}
- {!b.active&&<button className="primary" onClick={()=>b.open('Hardware')}>Hardware <ArrowRight/></button>}</>
+function FrontPanel({ b }: Props) {
+  const t = b.current,
+    [range, set] = useState(0.001);
+  return (
+    <>
+      <div className="between">
+        <b>{b.device?.label ?? "Disconnected"}</b>
+        <span>
+          Output {b.output === null ? "unknown" : b.output ? "on" : "off"}
+        </span>
+      </div>
+      <p>Command status only. Verify physical output on the instrument.</p>
+      <Wiring c={b.active ? t.config : b.config} />
+      <span>
+        {wire(b.active ? t.config : b.config)} ·{" "}
+        {b.active ? "Current run" : "Next run"}
+      </span>
+      {b.active && t.mode === "VOLT" && (
+        <>
+          <div className="rule" />
+          <b>Live current range</b>
+          <div className="row">
+            <button
+              className="outline"
+              onClick={() => b.control("range", { action: "auto" })}
+            >
+              Auto
+            </button>
+            <button
+              className="outline"
+              disabled={!t.range?.telemetry || !t.range.actual_range_A}
+              onClick={() => b.control("range", { action: "lock" })}
+            >
+              Lock current
+            </button>
+            <select
+              aria-label="Fixed current range"
+              value={range}
+              onChange={(e) => set(+e.target.value)}
+            >
+              {Array.from({ length: 12 }, (_, i) =>
+                Number("1e" + (i - 12)),
+              ).map((v) => (
+                <option key={v} value={v}>
+                  {fmt(v, "A")}
+                </option>
+              ))}
+            </select>
+            <button
+              className="outline"
+              onClick={() =>
+                b.control("range", { action: "fixed", value: range })
+              }
+            >
+              Apply
+            </button>
+          </div>
+          {t.range?.warning && <div className="warning">{t.range.warning}</div>}
+        </>
+      )}
+      {!b.active && (
+        <button className="primary" onClick={() => b.open("Hardware")}>
+          Hardware <ArrowRight />
+        </button>
+      )}
+    </>
+  );
 }
-function Body({b}:Props){
- const t=b.current,c=b.config,p=b.settings
- const patch=(u:Partial<typeof p>)=>b.setSettings(v=>({...v,...u}))
- switch(b.modal){
- case 'Hardware':return <Hardware b={b}/>
- case 'Details':return <><b>{t?'Trace '+t.no:'Next run'}</b><Details c={t?.config??c}/>{t?.warning&&<div className="warning">{t.warning}</div>}</>
- case 'Review output':return <><div className="warning"><AlertTriangle/>Starting will enable physical output. Verify the wiring, source and compliance before continuing.</div>
- <Details c={c}/><div className="between"><button className="outline" onClick={()=>b.open('')}>Cancel</button><button className="danger" disabled={b.busy} onClick={()=>b.start(true)}>Enable output and start</button></div></>
- case 'Front panel':return <FrontPanel b={b}/>
- case 'Presets':return <Presets b={b}/>
- case 'Restore':return <Restore b={b}/>
- case 'View data':return <Data t={t}/>
- case 'Trace actions':return <TraceActions b={b}/>
- case 'Columns':return <>{columnNames.map(k=><Check key={k} label={k} on={p.columns.includes(k)} set={on=>patch({columns:on?[...p.columns,k]:p.columns.filter(x=>x!==k)})}/>)}</>
- case 'Settings':case 'Plot options':return <>
- {b.modal==='Settings'&&<><b>Appearance</b><Seg labels={['Light','Dark']} value={p.dark?'Dark':'Light'} set={s=>patch({dark:s==='Dark'})}/>
- <Check label="Keep session log on this PC" on={p.record} set={record=>patch({record})}/>
- <Check label="Back up completed measurements" on={p.autoBackup} set={autoBackup=>patch({autoBackup})}/>
- <span className="muted">Stopped or interrupted measurements still save partial data when available.</span><div className="rule"/></>}
- <Check label="Show point markers" on={p.markers} set={markers=>patch({markers})}/>
- <Field label="Time view"><select value={p.lastN} onChange={e=>patch({lastN:+e.target.value})}>
- {[0,100,500,1000,2500,5000,10000,50000].map(n=><option key={n} value={n}>{n?'Last '+num(n)+' points':'All points'}</option>)}</select></Field>
- <Field label="Display refresh"><select value={p.refresh} onChange={e=>patch({refresh:+e.target.value})}>{[100,150,250,500,1000].map(n=><option key={n} value={n}>{n} ms</option>)}</select></Field>
- <p>Display settings leave sampling and full-resolution CSV exports unchanged.</p></>
- case 'Log':return <><div className="between"><button className="outline" disabled={!!b.active} onClick={()=>b.download('HappyMeasure-log.txt',b.log.join('\n'))}><Download/>Save log</button><button onClick={()=>b.setLog([])}>Clear</button></div>
- <pre>{b.log.join('\n')||'No events recorded.'}</pre></>
- default:return <><div className="row"><div className="mark"><Activity/></div><h2>HappyMeasure {b.info.version}</h2></div>
- <p>General-purpose I–V and time measurements for Keithley source meters.</p>
- <p>React · TypeScript · Tauri<br/>Python measurement engine</p>
- <p className="warning">Development build. Hardware qualification is pending. Confirm output at the instrument before handling a device.</p></>
- }
+function Body({ b }: Props) {
+  const t = b.current,
+    c = b.config,
+    p = b.settings;
+  const patch = (u: Partial<typeof p>) =>
+    b.setSettings((v) => ({ ...v, ...u }));
+  switch (b.modal) {
+    case "Hardware":
+      return <Hardware b={b} />;
+    case "Details":
+      return (
+        <>
+          <b>{t ? "Trace " + t.no : "Next run"}</b>
+          <Details c={t?.config ?? c} />
+          {t?.warning && <div className="warning">{t.warning}</div>}
+        </>
+      );
+    case "Review output":
+      return (
+        <>
+          <div className="warning">
+            <AlertTriangle />
+            Starting will enable physical output. Verify the wiring, source and
+            compliance before continuing.
+          </div>
+          <Details c={c} />
+          <div className="between">
+            <button className="outline" onClick={() => b.open("")}>
+              Cancel
+            </button>
+            <button
+              className="danger"
+              disabled={b.busy}
+              onClick={() => b.start(true)}
+            >
+              Enable output and start
+            </button>
+          </div>
+        </>
+      );
+    case "Front panel":
+      return <FrontPanel b={b} />;
+    case "Presets":
+      return <Presets b={b} />;
+    case "Restore":
+      return <Restore b={b} />;
+    case "View data":
+      return <Data t={t} />;
+    case "Trace actions":
+      return <TraceActions b={b} />;
+    case "Columns":
+      return (
+        <>
+          {columnNames.map((k) => (
+            <Check
+              key={k}
+              label={k}
+              on={p.columns.includes(k)}
+              set={(on) =>
+                patch({
+                  columns: on
+                    ? [...p.columns, k]
+                    : p.columns.filter((x) => x !== k),
+                })
+              }
+            />
+          ))}
+        </>
+      );
+    case "Settings":
+    case "Plot options":
+      return (
+        <>
+          {b.modal === "Settings" && (
+            <>
+              <b>Appearance</b>
+              <Seg
+                labels={["Light", "Dark"]}
+                value={p.dark ? "Dark" : "Light"}
+                set={(s) => patch({ dark: s === "Dark" })}
+              />
+              <Check
+                label="Keep session log on this PC"
+                on={p.record}
+                set={(record) => patch({ record })}
+              />
+              <Check
+                label="Back up completed measurements"
+                on={p.autoBackup}
+                set={(autoBackup) => patch({ autoBackup })}
+              />
+              <span className="muted">
+                Stopped or interrupted measurements still save partial data when
+                available.
+              </span>
+              <div className="rule" />
+            </>
+          )}
+          <Check
+            label="Show point markers"
+            on={p.markers}
+            set={(markers) => patch({ markers })}
+          />
+          <Field label="Time view">
+            <select
+              value={p.lastN}
+              onChange={(e) => patch({ lastN: +e.target.value })}
+            >
+              {[0, 100, 500, 1000, 2500, 5000, 10000, 50000].map((n) => (
+                <option key={n} value={n}>
+                  {n ? "Last " + num(n) + " points" : "All points"}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Display refresh">
+            <select
+              value={p.refresh}
+              onChange={(e) => patch({ refresh: +e.target.value })}
+            >
+              {[100, 150, 250, 500, 1000].map((n) => (
+                <option key={n} value={n}>
+                  {n} ms
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p>
+            Display settings leave sampling and full-resolution CSV exports
+            unchanged.
+          </p>
+        </>
+      );
+    case "Log":
+      return (
+        <>
+          <div className="between">
+            <button
+              className="outline"
+              disabled={!!b.active}
+              onClick={() =>
+                b.download("HappyMeasure-log.txt", b.log.join("\n"))
+              }
+            >
+              <Download />
+              Save log
+            </button>
+            <button onClick={() => b.setLog([])}>Clear</button>
+          </div>
+          <pre>{b.log.join("\n") || "No events recorded."}</pre>
+        </>
+      );
+    default:
+      return (
+        <>
+          <div className="row">
+            <div className="mark">
+              <Activity />
+            </div>
+            <h2>HappyMeasure {b.info.version}</h2>
+          </div>
+          <p>
+            General-purpose I–V and time measurements for Keithley source
+            meters.
+          </p>
+          <p>
+            React · TypeScript · Tauri
+            <br />
+            Python measurement engine
+          </p>
+          <p className="warning">
+            Development build. Hardware qualification is pending. Confirm output
+            at the instrument before handling a device.
+          </p>
+        </>
+      );
+  }
 }
-export function Dialogs({b}:Props){
- const ref=useRef<HTMLDialogElement>(null)
- useEffect(()=>{const d=ref.current!;if(b.modal){d.showModal();d.scrollTop=0}else d.close()},[b.modal])
- return <dialog ref={ref} aria-label={b.modal} onCancel={()=>b.open('')} onClick={e=>{if(e.target===ref.current)b.open('')}}>
- {b.modal&&<div className="dialogBody" key={b.modal}>
- <div className="between dialogHead"><h2>{b.modal}</h2><button title="Close" onClick={()=>b.open('')}><X/></button></div>
- <div className="stack content"><Body b={b}/>{b.problem&&<div className="warning">{b.problem}</div>}</div>
- {b.active&&<div className="dialogStop"><button className="danger" onClick={()=>b.control('stop')}><Square/>Stop measurement</button></div>}
- </div>}</dialog>
+export function Dialogs({ b }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    if (b.modal) {
+      d.showModal();
+      d.scrollTop = 0;
+    } else d.close();
+  }, [b.modal]);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={b.modal}
+      onCancel={() => b.open("")}
+      onClick={(e) => {
+        if (e.target === ref.current) b.open("");
+      }}
+    >
+      {b.modal && (
+        <div className="dialogBody" key={b.modal}>
+          <div className="between dialogHead">
+            <h2>{b.modal}</h2>
+            <button title="Close" onClick={() => b.open("")}>
+              <X />
+            </button>
+          </div>
+          <div className="stack content">
+            <Body b={b} />
+            {b.problem && <div className="warning">{b.problem}</div>}
+          </div>
+          {b.active && (
+            <div className="dialogStop">
+              <button className="danger" onClick={() => b.control("stop")}>
+                <Square />
+                Stop measurement
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </dialog>
+  );
 }

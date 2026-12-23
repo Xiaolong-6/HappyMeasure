@@ -10,13 +10,13 @@ The former desktop Map Reconstruction portable application was retired from this
 
 ## Standard build
 
-For the React desktop, install Node.js 22.12 or newer, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, the Windows SDK and a supported Python. The target PC needs the Microsoft Edge WebView2 Runtime. It needs no system Python, Rust or Node installation. Build from the repository root.
+For the React desktop, install Node.js 22.13 or newer, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, the Windows SDK and a supported Python. The target PC needs the Microsoft Edge WebView2 Runtime. It needs no system Python, Rust or Node installation. Build from the repository root.
 
 ```powershell
 .\tools\build\Build_Portable_Windows_App.ps1
 ```
 
-The PowerShell build installs dependencies, type-checks and bundles the UI, runs simulator tests in Playwright Chromium, compiles Rust and freezes the Python sidecar. Missing npm and Cargo locks are generated during the build. The ZIP records both locks in `docs/dependencies/` and simulator evidence in `docs/screenshots/`. Before archiving it runs `HappyMeasure.exe --engine-self-test` to check child launch, a UTF-8 handshake, simulator model discovery and clean shutdown. This probe does not open a serial connection. Exit code zero indicates success.
+The PowerShell build installs dependencies, type-checks and bundles the UI, runs simulator tests in Playwright Chromium, compiles Rust and freezes the Python sidecar. The committed npm and Cargo locks are required. Update the desktop version in both manifests and both lock files whenever the Python development identity changes. The ZIP records both locks in `docs/dependencies/` and simulator evidence in `docs/screenshots/`. Before archiving it runs `HappyMeasure.exe --engine-self-test` to check child launch, a UTF-8 handshake, simulator model discovery and clean shutdown. It then launches `HappyMeasure.exe --ui-self-test` to check the native WebView, React layout and a validated simulation preview within one minute. Neither probe opens a serial connection. Exit code zero indicates success.
 
 For the classic Tk package, use `.\tools\build\Build_Portable_Windows_App.ps1 -Classic` or `tools\build\Build_Portable_Windows_App.bat`. Both variants write the same output paths. Copy any ZIP you want to keep elsewhere before switching.
 

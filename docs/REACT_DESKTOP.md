@@ -38,7 +38,7 @@ After a lost heartbeat of about ten seconds, or on EOF, the engine requests coop
 Use a supported Python environment with this project installed, Node 22.13 or later and npm. From desktop run the commands below. Set PYTHON to the active interpreter if needed. The test starts its own loopback Vite server and drives the real Python module through a development-only bridge. The packaged application only uses Tauri. See [Windows build](WINDOWS_PORTABLE_BUILD.md) for the native build.
 
 ```sh
-npm install
+npm ci
 npm run build
 node --experimental-strip-types --test tests/plot.test.mjs
 npx playwright-core install chromium
@@ -46,6 +46,8 @@ npm test
 ```
 
 The supported test target is the TIME Fast timing (simulated serial) model. Compare 90 seconds of visible and hidden plotting with Last N at 5,000. Force a two-second UI stall during a separate ten-second run. Check strictly increasing times, finite readings, exported rows at CSV precision and counts across the engine and UI. Report median, P99, maximum and counts over 25, 50 and 100 ms separately from missing rows. Exercise pause, resume, stop, restart and close. Fast is best effort. A large time gap alone cannot establish CSV loss.
+
+The short workflow pass also checks invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at seven window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
 
 Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. In addition, the packaged --ui-self-test must mount the actual WebView, receive a simulator connection and a valid plan, lay out the chart, then exit cleanly within one minute. They do not establish native UI or hardware parity.
 

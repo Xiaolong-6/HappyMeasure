@@ -4,11 +4,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if (Test-Path -LiteralPath 'package-lock.json') {
-        & npm.cmd ci
-    } else {
-        & npm.cmd install --package-lock
-    }
+    & npm.cmd ci
     if ($LASTEXITCODE) { throw "Desktop dependency install failed." }
     & npm.cmd run build
     if ($LASTEXITCODE) { throw "Desktop type check or frontend build failed." }
@@ -26,10 +22,6 @@ try {
 
     Push-Location -LiteralPath (Join-Path $PSScriptRoot "src-tauri")
     try {
-        if (-not (Test-Path -LiteralPath 'Cargo.lock')) {
-            cargo generate-lockfile
-            if ($LASTEXITCODE) { throw "Cargo dependency resolution failed." }
-        }
         cargo build --locked --release --target-dir target
         if ($LASTEXITCODE) { throw "Tauri shell build failed." }
     } finally {

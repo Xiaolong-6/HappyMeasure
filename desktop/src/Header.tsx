@@ -1,92 +1,352 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {Activity,BookOpen,ChartSpline,CheckCircle2,ChevronDown,ChevronUp,ClipboardList,History,Info,Maximize2,Minimize2,Monitor,PanelLeft,Pause,Play,PlugZap,Power,Settings2,SlidersHorizontal,Square,Unplug} from 'lucide-react'
-import {estimate,fmt,measure,num,parts,source,span,statusLabel,titleFor,wire} from './model'
-import type {Bench} from './useBench'
-import {Spark} from './Setup'
-const actions=[['Plot',ChartSpline],['Setup',PanelLeft],['Presets',SlidersHorizontal],['Front panel',Monitor],['Restore',History],['Log',ClipboardList],['Settings',Settings2],['About',Info]] as const
-function Commands({b}:{b:Bench}){
- const host=useRef<HTMLDivElement>(null),probe=useRef<HTMLDivElement>(null)
- const [n,setN]=useState(actions.length as number),[more,show]=useState(false)
- useLayoutEffect(()=>{
- const fit=()=>{
- const available=host.current!.clientWidth
- const widths=Array.from(probe.current!.children,x=>x.getBoundingClientRect().width)
- const button=widths.pop()!
- let total=widths.reduce((x,y)=>x+y,0)
- if(total>available){total+=button;while(widths.length&&total>available)total-=widths.pop()!}
- setN(widths.length);show(false)
- }
- const obs=new ResizeObserver(fit)
- obs.observe(host.current!);obs.observe(probe.current!);fit()
- return()=>obs.disconnect()
- },[])
- useEffect(()=>{
- const out=(e:PointerEvent)=>{if(!host.current?.contains(e.target as Node))show(false)}
- document.addEventListener('pointerdown',out)
- return()=>document.removeEventListener('pointerdown',out)
- },[])
- function act(k:string){
- show(false)
- if(k==='Plot'){b.setPlot(true);b.setSetup(false);return}
- if(k==='Setup'){b.setSetup(!b.setup);b.setPlot(true);return}
- b.open(k)
- }
- const list=actions.map(([key,Icon])=><button key={key} className={(key==='Setup'&&b.setup)||(key==='Plot'&&!b.setup)?'selected':''}
- disabled={!!b.active&&['Presets','Settings','Restore'].includes(key)} onClick={()=>act(key)}><Icon/>{key}</button>)
- const trigger=<button aria-expanded={more} onClick={()=>show(!more)}>More{more?<ChevronUp/>:<ChevronDown/>}</button>
- return <div ref={host} className="commands" onKeyDown={e=>{if(e.key==='Escape')show(false)}}>
- <div ref={probe} aria-hidden="true" inert className="measureNav">{list}{trigger}</div>
- {list.slice(0,n)}{n<list.length&&trigger}
- {more&&<div className="menu">{list.slice(n)}</div>}</div>
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Activity,
+  BookOpen,
+  ChartSpline,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
+  History,
+  Info,
+  Maximize2,
+  Minimize2,
+  Monitor,
+  PanelLeft,
+  Pause,
+  Play,
+  PlugZap,
+  Power,
+  Settings2,
+  SlidersHorizontal,
+  Square,
+  Unplug,
+} from "lucide-react";
+import {
+  estimate,
+  fmt,
+  measure,
+  num,
+  parts,
+  source,
+  span,
+  statusLabel,
+  titleFor,
+  wire,
+} from "./model";
+import type { Bench } from "./useBench";
+import { Spark } from "./Setup";
+const actions = [
+  ["Plot", ChartSpline],
+  ["Setup", PanelLeft],
+  ["Presets", SlidersHorizontal],
+  ["Front panel", Monitor],
+  ["Restore", History],
+  ["Log", ClipboardList],
+  ["Settings", Settings2],
+  ["About", Info],
+] as const;
+function Commands({ b }: { b: Bench }) {
+  const host = useRef<HTMLDivElement>(null),
+    probe = useRef<HTMLDivElement>(null);
+  const [n, setN] = useState(actions.length as number),
+    [more, show] = useState(false);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const available = host.current!.clientWidth;
+      const widths = Array.from(
+        probe.current!.children,
+        (x) => x.getBoundingClientRect().width,
+      );
+      const button = widths.pop()!;
+      let total = widths.reduce((x, y) => x + y, 0);
+      if (total > available) {
+        total += button;
+        while (widths.length && total > available) total -= widths.pop()!;
+      }
+      setN(widths.length);
+      show(false);
+    };
+    const obs = new ResizeObserver(fit);
+    obs.observe(host.current!);
+    obs.observe(probe.current!);
+    fit();
+    return () => obs.disconnect();
+  }, []);
+  useEffect(() => {
+    const out = (e: PointerEvent) => {
+      if (!host.current?.contains(e.target as Node)) show(false);
+    };
+    document.addEventListener("pointerdown", out);
+    return () => document.removeEventListener("pointerdown", out);
+  }, []);
+  function act(k: string) {
+    show(false);
+    if (k === "Plot") {
+      b.setPlot(true);
+      b.setSetup(false);
+      return;
+    }
+    if (k === "Setup") {
+      b.setSetup(!b.setup);
+      b.setPlot(true);
+      return;
+    }
+    b.open(k);
+  }
+  const list = actions.map(([key, Icon]) => (
+    <button
+      key={key}
+      className={
+        (key === "Setup" && b.setup) || (key === "Plot" && !b.setup)
+          ? "selected"
+          : ""
+      }
+      disabled={!!b.active && ["Presets", "Settings", "Restore"].includes(key)}
+      onClick={() => act(key)}
+    >
+      <Icon />
+      {key}
+    </button>
+  ));
+  const trigger = (
+    <button aria-expanded={more} onClick={() => show(!more)}>
+      More{more ? <ChevronUp /> : <ChevronDown />}
+    </button>
+  );
+  return (
+    <div
+      ref={host}
+      className="commands"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") show(false);
+      }}
+    >
+      <div ref={probe} aria-hidden="true" inert className="measureNav">
+        {list}
+        {trigger}
+      </div>
+      {list.slice(0, n)}
+      {n < list.length && trigger}
+      {more && <div className="menu">{list.slice(n)}</div>}
+    </div>
+  );
 }
-export function Header({b}:{b:Bench}){
- return <header>
- <div className="brand" title={b.info.version?`HappyMeasure ${b.info.version}`:"HappyMeasure"}><div className="mark"><Activity/></div><span>HappyMeasure</span></div>
- <button className="hardware" title="Hardware" aria-label="Hardware" onClick={()=>b.open('Hardware')} disabled={!!b.active||b.busy}>
- {b.device?<PlugZap/>:<Unplug/>}{!b.device?'Connect':b.device.debug?'Simulator':b.config.port}<ChevronDown/></button>
- <button className={'output '+(b.output===true?'on':b.output===null?'unknown':'')} title="Output command status. Verify at the instrument." onClick={()=>b.open('Front panel')}>
- <Power/>Output {b.output===null?(b.active?'pending':'unknown'):b.output?'on':'off'}</button>
- <Commands b={b}/>
- </header>
+export function Header({ b }: { b: Bench }) {
+  return (
+    <header>
+      <div
+        className="brand"
+        title={
+          b.info.version ? `HappyMeasure ${b.info.version}` : "HappyMeasure"
+        }
+      >
+        <div className="mark">
+          <Activity />
+        </div>
+        <span>HappyMeasure</span>
+      </div>
+      <button
+        className="hardware"
+        title="Hardware"
+        aria-label="Hardware"
+        onClick={() => b.open("Hardware")}
+        disabled={!!b.active || b.busy}
+      >
+        {b.device ? <PlugZap /> : <Unplug />}
+        {!b.device ? "Connect" : b.device.debug ? "Simulator" : b.config.port}
+        <ChevronDown />
+      </button>
+      <button
+        className={
+          "output " +
+          (b.output === true ? "on" : b.output === null ? "unknown" : "")
+        }
+        title="Output command status. Verify at the instrument."
+        onClick={() => b.open("Front panel")}
+      >
+        <Power />
+        Output{" "}
+        {b.output === null
+          ? b.active
+            ? "pending"
+            : "unknown"
+          : b.output
+            ? "on"
+            : "off"}
+      </button>
+      <Commands b={b} />
+    </header>
+  );
 }
-function Digits({n,u}:{n?:number;u:string}){
- const [digits,unit]=parts(n??NaN,u,true)
- return <div className="digits"><span>{digits}</span><small>{unit}</small></div>
+function Digits({ n, u }: { n?: number; u: string }) {
+  const [digits, unit] = parts(n ?? NaN, u, true);
+  return (
+    <div className="digits">
+      <span>{digits}</span>
+      <small>{unit}</small>
+    </div>
+  );
 }
-export function Meter({b,enlarge,toggle}:{b:Bench;enlarge:boolean;toggle:()=>void}){
- const t=b.current,c=t?.config??b.config,pt=t?.points.at(-1),state=t?.state??'idle'
- const live=!!b.active,what=measure(c)==='A'?'current':'voltage'
- const prefix=live?'':pt?'Last ':''
- const range=t?.range?.actual_range_A
- return <section className={'meter '+(enlarge?'large':'')}>
- <div className="identity">
- <div className="row tagLine"><span>{t?'Trace '+t.no:'Next run'}</span><em className={state}>{state==='completed'?<CheckCircle2/>:<i/>}{statusLabel[state]}</em></div>
- <h1 title={c.device_name}>{c.device_name}</h1>
- <div className="subMeter">{titleFor(c)}<i/>{source(c)} → {measure(c)}<i/>{wire(c)}</div>
- </div>
- <div className="readout"><label>{prefix}source</label>
- <Digits n={pt?.[0]} u={source(c)}/>
- <div className="subMeter">Compliance <b>{fmt(c.compliance,measure(c))}</b></div></div>
- <div className="readout measured"><label>{prefix}{what}</label>
- <Digits n={pt?.[1]} u={measure(c)}/>
- <div className="subMeter">{range?'Range':'Initial range'} <b>{range?fmt(range,'A'):c.auto_measure_range?'Auto':fmt(c.measure_range,measure(c))}</b></div></div>
- {!enlarge&&<div className="mini">{t&&t.points.length>2?<Spark fill values={t.points.slice(-160).map(p=>p[1])}/>:<span/>}</div>}
- <div className="meterActions"><button title={enlarge?'Reduce':'Enlarge'} onClick={toggle}>{enlarge?<Minimize2/>:<Maximize2/>}</button><button title="Details" onClick={()=>b.open('Details')}><BookOpen/></button></div>
- </section>
+export function Meter({
+  b,
+  enlarge,
+  toggle,
+}: {
+  b: Bench;
+  enlarge: boolean;
+  toggle: () => void;
+}) {
+  const t = b.current,
+    c = t?.config ?? b.config,
+    pt = t?.points.at(-1),
+    state = t?.state ?? "idle";
+  const live = !!b.active,
+    what = measure(c) === "A" ? "current" : "voltage";
+  const prefix = live ? "" : pt ? "Last " : "";
+  const range = t?.range?.actual_range_A;
+  return (
+    <section className={"meter " + (enlarge ? "large" : "")}>
+      <div className="identity">
+        <div className="row tagLine">
+          <span>{t ? "Trace " + t.no : "Next run"}</span>
+          <em className={state}>
+            {state === "completed" ? <CheckCircle2 /> : <i />}
+            {statusLabel[state]}
+          </em>
+        </div>
+        <h1 title={c.device_name}>{c.device_name}</h1>
+        <div className="subMeter">
+          <span>{titleFor(c)}</span>
+          <i />
+          <span className="direction">
+            {source(c)} → {measure(c)}
+          </span>
+          <i />
+          {wire(c)}
+        </div>
+      </div>
+      <div className="readout">
+        <label>{prefix}source</label>
+        <Digits n={pt?.[0]} u={source(c)} />
+        <div className="subMeter">
+          Compliance <b>{fmt(c.compliance, measure(c))}</b>
+        </div>
+      </div>
+      <div className="readout measured">
+        <label>
+          {prefix}
+          {what}
+        </label>
+        <Digits n={pt?.[1]} u={measure(c)} />
+        <div className="subMeter">
+          {range ? "Range" : "Initial range"}{" "}
+          <b>
+            {range
+              ? fmt(range, "A")
+              : c.auto_measure_range
+                ? "Auto"
+                : fmt(c.measure_range, measure(c))}
+          </b>
+        </div>
+      </div>
+      {!enlarge && (
+        <div className="mini">
+          {t && t.points.length > 2 ? (
+            <Spark fill values={t.points.slice(-160).map((p) => p[1])} />
+          ) : (
+            <span />
+          )}
+        </div>
+      )}
+      <div className="meterActions">
+        <button title={enlarge ? "Reduce" : "Enlarge"} onClick={toggle}>
+          {enlarge ? <Minimize2 /> : <Maximize2 />}
+        </button>
+        <button title="Details" onClick={() => b.open("Details")}>
+          <BookOpen />
+        </button>
+      </div>
+    </section>
+  );
 }
-export function Footer({b}:{b:Bench}){
- const t=b.current, live=!!b.active,c=live?t.config:b.config,paused=live&&t.state==='paused'
- const total=live?t.total:b.preview?.total,n=live?t.points.length:0
- const pct=live?(total?n/total:c.sweep_kind==='TIME'&&!c.continuous_time?(t.points.at(-1)?.[2]??0)/c.duration_s:0):0
- return <footer>
- {live&&<div className="progress"><div style={{width:Math.min(100,pct*100)+'%'}}/></div>}
- <div className="next"><label>{live?paused?'Paused · bias held':'Acquiring':'Next run'}</label><b>{c.device_name}</b></div>
- <div className="summary"><b>{titleFor(c)}<i/>{span(c)}</b>
- <span>Limit {fmt(c.compliance,measure(c))}<i/>{live?num(n)+(total?' / '+num(total):'')+' pts':total?num(total)+' pts':c.fast_acquisition?'Fast':c.continuous_time?'Continuous':'—'}<i/>{live?(t.points.at(-1)?.[2]??0).toFixed(2)+' s':estimate(c,total??null)}</span></div>
- <div className="runActions">
- <button className="start" onClick={()=>b.device?void b.start():b.open('Hardware')} disabled={live||b.busy||!!(b.device&&(!b.preview||b.invalid))}><Play fill="currentColor"/>{b.device?'Start':'Connect'}</button>
- <button className="pause" disabled={!live||t?.state==='stopping'} onClick={()=>b.control(paused?'resume':'pause')}>{paused?<Play/>:<Pause fill="currentColor"/>}{paused?'Resume':'Pause'}</button>
- <button className="stop" disabled={!live} onClick={()=>b.control('stop')}><Square fill="currentColor"/>Stop</button>
- </div>
- </footer>
+export function Footer({ b }: { b: Bench }) {
+  const t = b.current,
+    live = !!b.active,
+    c = live ? t.config : b.config,
+    paused = live && t.state === "paused";
+  const total = live ? t.total : b.preview?.total,
+    n = live ? t.points.length : 0;
+  const pct = live
+    ? total
+      ? n / total
+      : c.sweep_kind === "TIME" && !c.continuous_time
+        ? (t.points.at(-1)?.[2] ?? 0) / c.duration_s
+        : 0
+    : 0;
+  return (
+    <footer>
+      {live && (
+        <div className="progress">
+          <div style={{ width: Math.min(100, pct * 100) + "%" }} />
+        </div>
+      )}
+      <div className="next">
+        <label>
+          {live ? (paused ? "Paused · bias held" : "Acquiring") : "Next run"}
+        </label>
+        <b>{c.device_name}</b>
+      </div>
+      <div className="summary">
+        <b>
+          {titleFor(c)}
+          <i />
+          {span(c)}
+        </b>
+        <span>
+          Limit {fmt(c.compliance, measure(c))}
+          <i />
+          {live
+            ? num(n) + (total ? " / " + num(total) : "") + " pts"
+            : total
+              ? num(total) + " pts"
+              : c.fast_acquisition
+                ? "Fast"
+                : c.continuous_time
+                  ? "Continuous"
+                  : "—"}
+          <i />
+          {live
+            ? (t.points.at(-1)?.[2] ?? 0).toFixed(2) + " s"
+            : estimate(c, total ?? null)}
+        </span>
+      </div>
+      <div className="runActions">
+        <button
+          className="start"
+          onClick={() => (b.device ? void b.start() : b.open("Hardware"))}
+          disabled={live || b.busy || !!(b.device && (!b.preview || b.invalid))}
+        >
+          <Play fill="currentColor" />
+          {b.device ? "Start" : "Connect"}
+        </button>
+        <button
+          className="pause"
+          disabled={!live || t?.state === "stopping"}
+          onClick={() => b.control(paused ? "resume" : "pause")}
+        >
+          {paused ? <Play /> : <Pause fill="currentColor" />}
+          {paused ? "Resume" : "Pause"}
+        </button>
+        <button
+          className="stop"
+          disabled={!live}
+          onClick={() => b.control("stop")}
+        >
+          <Square fill="currentColor" />
+          Stop
+        </button>
+      </div>
+    </footer>
+  );
 }
