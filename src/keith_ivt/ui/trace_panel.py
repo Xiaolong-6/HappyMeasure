@@ -9,6 +9,7 @@ from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.models import SweepKind, SweepMode, SweepResult
 from keith_ivt.ui.export_naming import suggested_all_csv_name, suggested_single_csv_name
 from keith_ivt.ui.menu_utils import make_touch_menu, popup_menu
+from keith_ivt.ui.workbench.presentation import direction, quantity
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -28,20 +29,34 @@ class TracePanelMixin(UiMixinTyping):
     def _apply_trace_column_visibility(self) -> None:
         if not hasattr(self, "trace_tree") or not hasattr(self, "_trace_columns"):
             return
+        compact = getattr(self, "_compact_traces", False)
+        widths = {
+            "color": 46,
+            "show": 57,
+            "mode": 75,
+            "sweep": 80,
+            "span": 154,
+            "points": 70,
+            "limit": 86,
+        }
         for col_name, (_title, width) in self._trace_columns.items():
+            if compact:
+                width = widths.get(col_name, width)
             shown = (
                 self.trace_column_vars.get(col_name).get()
                 if col_name in self.trace_column_vars
                 else True
             )
             self.trace_tree.column(
-                col_name,
+                "#0" if col_name == "color" else col_name,
                 width=width if shown else 0,
                 minwidth=min(width, 90) if shown else 0,
                 stretch=(shown and col_name in {"name", "start"}),
             )
 
     def _toggle_trace_column(self, col_name: str) -> None:
+        if col_name == "operator":
+            self._operator_chosen = True
         if col_name in {"show", "name"}:
             self.trace_column_vars[col_name].set(True)
         self._apply_trace_column_visibility()
@@ -61,7 +76,8 @@ class TracePanelMixin(UiMixinTyping):
         self._selected_trace_id = None
         if hasattr(self, "trace_tree"):
             try:
-                self.trace_tree.selection_set(())
+                if self.trace_tree.selection():
+                    self.trace_tree.selection_set(())
             except Exception:
                 pass
 
@@ -81,11 +97,18 @@ class TracePanelMixin(UiMixinTyping):
         self._selected_trace_id = self._tree_item_to_trace.get(valid_selection[0])
 
     def _on_trace_selection_changed(self, _event=None) -> None:
+        before = getattr(self, "_reviewed_ids", ())
         self._ensure_trace_selection()
-        try:
+        self._notify_trace_change()
+        # A table rebuild queues a selection event even when the owner has
+        # already redrawn the chart. Don't re-render a long trace twice.
+        if self._reviewed_ids != before:
             self._redraw_all_plots()
-        except Exception:
-            pass
+
+    def _notify_trace_change(self) -> None:
+        self._reviewed_ids = tuple(self._selected_trace_ids())
+        if hasattr(self, "_refresh_live_monitor"):
+            self._refresh_live_monitor()
 
     def _refresh_and_redraw(self) -> None:
         """Refresh the trace list and redraw all plots."""
@@ -100,6 +123,7 @@ class TracePanelMixin(UiMixinTyping):
         previous_count = len(previous_selection)
         self.trace_tree.delete(*self.trace_tree.get_children())
         self._tree_item_to_trace.clear()
+        self._trace_swatches: dict[int, tk.PhotoImage] = {}
         trace_to_item: dict[int, str] = {}
         traces_all = self._datasets.all()
         valid_trace_ids = {trace.trace_id for trace in traces_all}
@@ -114,24 +138,34 @@ class TracePanelMixin(UiMixinTyping):
         for trace in traces_all:
             cfg = trace.result.config
             tag = f"trace_color_{trace.trace_id}"
-            try:
-                self.trace_tree.tag_configure(tag, foreground=trace.color)
-            except Exception:
-                pass
+            if "color" in self._trace_columns:
+                swatch = tk.PhotoImage(master=self.trace_tree, width=26, height=10)
+                swatch.put(trace.color, to=(0, 3, 26, 6))
+                self._trace_swatches[trace.trace_id] = swatch
+                self.trace_tree.tag_configure(tag, image=swatch)
+            source, measure = ("V", "A") if cfg.mode is SweepMode.VOLTAGE_SOURCE else ("A", "V")
+            if cfg.sweep_kind is SweepKind.CONSTANT_TIME:
+                span = quantity(cfg.constant_value, source)
+            elif cfg.sweep_kind is SweepKind.STEP:
+                arrow = "↔" if cfg.hysteresis else "→"
+                span = f"{cfg.start:.5g} {arrow} {cfg.stop:.5g} {source}"
+            else:
+                span = "Program"
             item = self.trace_tree.insert(
                 "",
                 END,
                 values=(
                     "☑" if trace.visible else "☐",
-                    "■",
-                    trace.name,
+                    f"#{trace.trace_id:02}   {trace.name}",
                     cfg.operator or "--",
-                    "V-src" if cfg.mode is SweepMode.VOLTAGE_SOURCE else "I-src",
+                    direction(cfg.mode),
                     (
                         "Step"
                         if cfg.sweep_kind is SweepKind.STEP
                         else ("Time" if cfg.sweep_kind is SweepKind.CONSTANT_TIME else "Adaptive")
                     ),
+                    span,
+                    quantity(cfg.compliance, measure),
                     trace.point_count,
                     self._trace_start_label(trace),
                 ),
@@ -144,8 +178,7 @@ class TracePanelMixin(UiMixinTyping):
         items = list(self.trace_tree.get_children())
         if items:
             selected_trace_id = getattr(self, "_selected_trace_id", None)
-            if selected_trace_id is not None and selected_trace_id in trace_to_item:
-                self.trace_tree.selection_set(trace_to_item[selected_trace_id])
+            if selected_trace_id in trace_to_item and selected_trace_id not in previous_selection:
                 previous_selection = {selected_trace_id}
             restored_items = [
                 trace_to_item[tid] for tid in previous_selection if tid in trace_to_item
@@ -156,6 +189,7 @@ class TracePanelMixin(UiMixinTyping):
                 # New live data should surface the latest trace when there was no surviving selection.
                 self.trace_tree.selection_set(items[0])
         self._ensure_trace_selection()
+        self._notify_trace_change()
 
     def _selected_trace(self) -> DeviceTrace | None:
         ids = self._selected_trace_ids()
@@ -180,8 +214,8 @@ class TracePanelMixin(UiMixinTyping):
             self._redraw_all_plots()
             return
 
-        # Column 2 (color square): choose color
-        if trace_id and col == "#2":
+        # The tree image column displays each curve’s color.
+        if trace_id and col == "#0":
             # Only select this item if it's not already in the selection
             if trace_id not in self._selected_trace_ids():
                 self.trace_tree.selection_set(item)

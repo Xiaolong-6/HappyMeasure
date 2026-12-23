@@ -6,18 +6,17 @@ from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.plot_views import PlotView
 from keith_ivt.ui.time_plot_settings import TIME_HISTORY_MODES, normalize_history_points
 from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.charts import layout_tools
 
 
 class TimePlotLiveControlsMixin(UiMixinTyping):
     """Keep Time-history display controls editable while a measurement is running."""
 
-    def _build_plot_panel(self) -> None:
-        super()._build_plot_panel()
-        toolbar = self.views_frame.master
-        self.time_history_live_frame = ttk.Frame(toolbar, style="ToolbarInner.TFrame")
+    def _build_history_controls(self, toolbar) -> None:
+        self.time_history_live_frame = ttk.Frame(toolbar, style="TFrame")
         self.time_history_live_frame.grid(row=0, column=2, sticky="e", padx=(12, 0))
 
-        ttk.Label(self.time_history_live_frame, text="Live history", style="Card.TLabel").grid(
+        ttk.Label(self.time_history_live_frame, text="Live history", style="Muted.TLabel").grid(
             row=0, column=0, sticky="e", padx=(0, 5)
         )
         self.time_history_live_combo = ttk.Combobox(
@@ -59,23 +58,6 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
         self.time_history_live_points.bind(
             "<FocusOut>", self._on_live_time_history_points_changed, add="+"
         )
-        toolbar.bind("<Configure>", self._size_history_controls, add="+")
-        self._refresh_time_history_live_controls()
-
-    def _size_history_controls(self, _event=None) -> None:
-        frame = self.time_history_live_frame
-        if not frame.winfo_manager():
-            return
-        toolbar = frame.master
-        cell = max(btn.winfo_reqwidth() for btn in self.plot_view_buttons.values()) + 5
-        wrap = toolbar.winfo_width() < frame.winfo_reqwidth() + 5 * cell + 100
-        frame.grid_configure(
-            row=1 if wrap else 0,
-            column=0 if wrap else 2,
-            columnspan=3 if wrap else 1,
-            padx=(0 if wrap else 12, 0),
-            pady=(5 if wrap else 0, 0),
-        )
 
     def _refresh_time_history_live_controls(self) -> None:
         frame = getattr(self, "time_history_live_frame", None)
@@ -89,7 +71,7 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
             )
             if time_visible:
                 frame.grid()
-                self._size_history_controls()
+                layout_tools(self)
             else:
                 frame.grid_remove()
             points = getattr(self, "time_history_live_points", None)
@@ -102,7 +84,7 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
                     )
                 )
             text_var = getattr(self, "time_history_live_points_text", None)
-            if text_var is not None:
+            if text_var is not None and (not time_visible or frame.focus_get() is not points):
                 text_var.set(str(normalize_history_points(self.time_plot_history_points.get())))
         except Exception:
             pass

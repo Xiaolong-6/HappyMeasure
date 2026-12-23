@@ -1,5 +1,11 @@
 # Next release — Draft
 
+## Desktop measurement workspace
+
+- Rebuilt the main window around the measurement plot. Review recorded traces while keeping the next program and its compliance visible. Open a full-width editor to change or discard draft settings.
+- Preview Step, Time and Adaptive source programs. Check the selected terminal and sense wiring in Hardware. Inspect two monotonic sweeps at common measured source values in Linear and Log.
+- Kept the measurement engine, driver protocol, saved data format and output cleanup paths unchanged. The desktop validation scope is described in [validation status](VALIDATION_STATUS.md).
+
 ## Live measurement display
 
 - Fixed alternating blank and visible Time plots when Auto hides markers or Markers is Off.

@@ -61,6 +61,8 @@ def test_monitor_run_pause_review_and_restart(monkeypatch, tmp_path):
         monkeypatch.setattr(app, "_run_sweep_thread", lambda config: None)
         app.root.geometry("1360x820")
         app.root.update_idletasks()
+        app._show_nav("Plot")
+        app.root.update_idletasks()
         assert app.empty_plot.winfo_ismapped()
         assert not app._pane_contains(app.trace_panel)
         assert app._selected_views() == [PlotView.SIGNAL_TIME]
@@ -71,12 +73,15 @@ def test_monitor_run_pause_review_and_restart(monkeypatch, tmp_path):
         app.time_plot_history_points.set(2)
         app.root.update_idletasks()
         canvas = app.canvas_widget
-        form = app.dynamic_box
         app.start_sweep()
         app.root.update_idletasks()
-        assert app._monitor_view and not app._drawer_open
+        assert app._active_nav == "Plot" and not app._drawer_open
         assert app._front_panel_window is None and not app.empty_plot.winfo_ismapped()
+        assert app.monitor.winfo_ismapped()
+        app.details_button.invoke()
+        app.root.update_idletasks()
         assert app.monitor_setup.winfo_ismapped()
+        app.details_button.invoke()
         assert app.stop_btn.instate(["!disabled"])
         points = [SweepPoint(0.5, (i + 1) * 1e-6, i * 0.1) for i in range(5)]
         for index, point in enumerate(points):
@@ -86,22 +91,25 @@ def test_monitor_run_pause_review_and_restart(monkeypatch, tmp_path):
         assert len(app._live_result_for_view(PlotView.SIGNAL_TIME).points) == 2
         app.monitor_toggle.invoke()
         app.toggle_pause()
-        assert not app._monitor_view
+        assert app._active_nav == "Sweep" and app.device_entry.instate(["disabled"])
         assert app.pause_btn.cget("text") == "Resume"
         assert app._monitor_labels[0].cget("text") == "Last current"
         app.monitor_toggle.invoke()
         app.toggle_pause()
         app.abort_sweep()
-        assert app._monitor_view
+        assert app._active_nav == "Plot"
         assert app._monitor_values[0].cget("text") == "+5.0000 μA"
         app._handle_complete(SweepResult(app._live_config, points))
         app.root.update_idletasks()
         assert app._run_state == "stopped"
-        assert app._drawer_open and not app._monitor_view
-        assert app.dynamic_box is form and app.canvas_widget is canvas
+        assert not app._drawer_open and app._active_nav == "Plot"
+        assert app.canvas_widget is canvas
+        assert not app.content_frame.winfo_ismapped()
         assert app.trace_panel.winfo_ismapped()
         assert app._datasets.all()[0].result.points == points
         assert app.monitor_stats_text.get().startswith("5 pts")
+        assert app._monitor_values[1].cget("text") == "+500.00 mV"
+        assert "Simulator" in app.status_label.cget("text")
         assert app._monitor_values[0].cget("text") == "+5.0000 μA"
         app.root.geometry("760x500")
         app.root.update_idletasks()
@@ -115,10 +123,15 @@ def test_monitor_run_pause_review_and_restart(monkeypatch, tmp_path):
         assert app.time_history_live_frame.winfo_ismapped()
         assert app._monitor_values[0].cget("text") == "-- A"
         app._handle_complete(SweepResult(app._live_config, points))
-        assert app._run_state == "completed" and not app._monitor_view
+        assert app._run_state == "completed" and app._active_nav == "Plot"
         app.disconnect_hardware()
-        assert app._monitor_values[0].cget("text") == "-- A"
-        assert app.monitor_stats_text.get() == ""
+        # Historical values remain attached to the explicitly selected trace.
+        assert app._live_readout().measured == "-- A"
+        assert app.output_label.cget("text") == "Disconnected"
+        assert app._monitor_values[0].cget("text") == "+5.0000 μA"
+        assert app.monitor_stats_text.get().startswith("5 pts")
+        assert app._monitor_values[1].cget("text") == "+500.00 mV"
+        assert "Simulator" in app.status_label.cget("text")
         assert not errors
     finally:
         app.root.destroy()

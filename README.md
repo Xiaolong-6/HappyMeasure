@@ -4,7 +4,7 @@ HappyMeasure is a Windows-friendly Tkinter + Matplotlib measurement application 
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b4**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b5**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -35,8 +35,9 @@ Legacy `python -m keith_ivt` remains available for compatibility.
 
 ## Current development highlights
 
-- **Live Monitor** opens in the main window on Start. **Show setup** returns to the editor without interrupting the run. The separate **Front panel** remains available on demand or via the saved startup preference.
-- The readout separates simulator activity and requested output actions from measured samples. Pause and STOP retain the last reading. The results view restores the complete traces and offers **Export all CSV**.
+- **Measurement plot** keeps the live run and its completed traces on the same canvas. Select a row to inspect that trace and its **Run settings**. Compare two monotonic sweeps in Linear and Log at matching source values.
+- **Next run** stays visible while you inspect results. **Edit setup** shows Step, Time or Adaptive and a preview of the programmed source. **Done** keeps edits. **Discard edits** restores the draft from when the editor opened.
+- **Start** opens the live plot. **View setup** shows locked parameters during acquisition. Pause holds the source setting. STOP requests output off. The separate **Front panel** remains available on demand or through its startup preference.
 - A lightweight static project hub links the HappyMeasure desktop releases to the independently deployed Map Reconstruction and IV Fitter browser applications.
 - Long-running Time plots support live display-only switching between **All data** and **Last N points** while a measurement is running; authoritative acquired/exported data remain complete.
 - Constant-Time acquisition supports Standard/Fast/Custom profiles while preserving output-off safety and deterministic next-run configuration.
@@ -76,11 +77,11 @@ The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communicat
 
 ## Screenshots
 
-The current screenshots document the published HappyMeasure desktop UI. Whenever visible UI changes for a future release, refresh the corresponding files from the exact final source candidate before publication. Screenshots are illustrative UI evidence only; they are not hardware-validation evidence.
+These images show the development build running with the built-in simulator on a Linux Tk desktop. Windows fonts and scaling may differ. Refresh these images from the final source candidate before publication. Hardware checks are tracked separately in [validation status](docs/VALIDATION_STATUS.md).
 
 ![HappyMeasure Hardware page](docs/screenshots/happymeasure-hardware.png)
 
-![HappyMeasure completed simulator sweep](docs/screenshots/happymeasure-sweep-result.png)
+![Two completed simulator sweeps with a linked sample cursor](docs/screenshots/happymeasure-sweep-result.png)
 
 ![HappyMeasure Keithley-style front-panel popup](docs/screenshots/happymeasure-front-panel-popup.png)
 

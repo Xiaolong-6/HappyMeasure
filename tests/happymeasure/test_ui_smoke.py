@@ -201,9 +201,11 @@ def test_tk_app_instantiates_expected_workspace_structure() -> None:
         expected_status = "Sim off" if bool(app.debug.get()) else "No instr"
         assert app.status_connection_text.get() == expected_status
         assert app.action_bar.master is app.root
-        assert app.status_bar.master is app.root
+        assert app.status_bar.master is app.review_frame
         assert int(app.action_bar.grid_info()["row"]) == 2
-        assert int(app.status_bar.grid_info()["row"]) == 3
+        assert int(app.status_bar.grid_info()["row"]) == 2
+        assert app.content_frame.winfo_ismapped()
+        assert not app.review_frame.winfo_ismapped()
         assert hasattr(app, "drawer_frame")
     finally:
         app.root.destroy()
@@ -220,14 +222,19 @@ def test_tk_narrow_sweep_fields_and_fast_profile_locks() -> None:
         app.sweep_kind.set("TIME")
         app._show_nav("Sweep")
         app.root.update_idletasks()
-        app.main_pane.sashpos(0, 285)
+        app.root.geometry("760x500")
         app.root.update_idletasks()
         assert not app.hysteresis_check.winfo_manager()
-        for row in (app.compliance_row, app.constant_row, app.nplc_row, app.delay_row):
+        for row in (app.compliance_row, app.constant_row):
+            assert row[1].winfo_width() >= 80
+        app._program_editor.select("Ranges")
+        app.root.update_idletasks()
+        for row in (app.nplc_row, app.delay_row):
             assert row[1].winfo_width() >= 80
 
         for mode, units in (("CURR", ("A", "V")), ("VOLT", ("V", "A"))):
             app.mode.set(mode)
+            app._program_editor.select("Ranges")
             for row, auto, unit in zip(
                 (app.source_range_row, app.measure_range_row),
                 (app.auto_source_range, app.auto_measure_range),
@@ -242,6 +249,7 @@ def test_tk_narrow_sweep_fields_and_fast_profile_locks() -> None:
                 assert row[1].winfo_width() >= 80
                 assert row[3].cget("text") == unit
 
+        app._program_editor.select("Sweep")
         app.interval_s.set(0.75)
         app.acquisition_profile.set("Fast")
         app._on_acquisition_profile_changed()

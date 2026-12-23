@@ -19,6 +19,7 @@ from keith_ivt.instrument.simulator import debug_model_names
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
+from keith_ivt.ui.workbench.tools import preset_row
 
 
 class SettingsPresetMixin(UiMixinTyping):
@@ -456,8 +457,9 @@ class SettingsPresetMixin(UiMixinTyping):
         if not hasattr(self, "preset_list"):
             return
         self.preset_list.delete(*self.preset_list.get_children())
-        for name in sorted(load_presets().keys(), key=lambda n: (n != "Default", n.lower())):
-            self.preset_list.insert("", END, values=(name,))
+        presets = load_presets()
+        for name in sorted(presets, key=lambda n: (n != "Default", n.lower())):
+            self.preset_list.insert("", END, values=preset_row(name, presets[name]))
 
     @staticmethod
     def _preset_review_message(name: str, data: dict) -> str:

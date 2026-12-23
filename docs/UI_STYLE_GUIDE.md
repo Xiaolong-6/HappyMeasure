@@ -1,65 +1,30 @@
-# HappyMeasure UI Style Guide — Core Flat Lab
+# HappyMeasure desktop design
 
-HappyMeasure uses a **Core Flat + Nordic Lab** style. The UI should feel like a clean instrument workspace: quiet navigation, clear controls, low-saturation status colors, and no decorative clutter.
+The operator should be able to answer three questions at a glance. Which instrument is connected? Which measurement am I looking at? What will Start execute?
 
-## Navigation
+## Three stable regions
 
-- Use a push-side rail, not a hidden drawer or permanent tab bar.
-- The rail reserves column 0 and the workspace uses column 1.
-- Clicking a rail button switches the page; the rail does not auto-hide on outside clicks.
-- Active rail button uses a flat selected background that visually belongs to the page content.
-- Rebuilt/scrollable pages must refresh their scroll region so controls remain reachable on short Windows viewports and larger UI scales.
+- Keep the hardware button, current output command status and Menu in the top bar. Show Simulator explicitly when connected to the simulated instrument. A historical trace cannot change connection status. The selected wiring diagram illustrates the chosen terminal and sense settings. It cannot verify the physical leads.
+- Give the center to one task at a time. Use the full width for the measurement plot and traces, setup editor or a tool page. Start returns to the plot. A finished run keeps the graph in place and makes the trace list available below it. The operator can drag the divider to adjust the space for traces.
+- Keep the bottom bar outside the scrolling region. Next run shows the draft device, source direction, sweep or hold, compliance and timing. During acquisition the bar shows the active program. Keep Edit setup, Start, Pause/Resume and STOP in a predictable order. Put controls on a second row before they run out of space.
 
-## Color and surfaces
+## Readings and setup
 
-- Main background: very light cool gray in light mode; charcoal gray in dark mode.
-- Content cards: flat white / dark card, thin border, no heavy shadow.
-- Accent: low-saturation blue-green.
-- Dangerous action: muted red fill, not bright Windows red.
-- Disabled state: low-contrast gray, but text must remain readable.
+- Title the plot with the active device or selected trace. Put the measured quantity beside its source, with units on both values. Identify recorded data, a paused hold and incomplete results in text. Keep a last reading visible while paused. Run settings describes the displayed result.
+- Edit setup opens the draft. Done keeps edits. Discard edits rolls back this visit to the editor. Switching source direction or sweep type can independently require a decision about existing traces. A confirmed deletion cannot be undone by Discard edits.
+- Pair every numeric input with a quantity and unit. Keep compliance visible across Step, Time and Adaptive. Group ranges and timing separately. In Time, expose Custom controls only where supported by the selected acquisition profile. Keep related checkboxes and labels together and visibly disable dependent fields.
+- Draw the source program in acquisition order. Use point index for sweeps and elapsed time for a hold. Distinguish the forward count from the full round trip. Never draw a predicted DUT response in the editor.
 
-## Controls
+## Plot and trace controls
 
-- Buttons must look clickable: flat surface + thin border or filled status color.
-- Avoid floating text-only buttons unless they are inside a context menu.
-- Remove native ugly focus rings where possible; use consistent flat focus/hover state.
-- Boolean settings should visually pair the checkbox with its own label; avoid a detached label in one column and an unlabeled checkbox far away.
-- Dependent controls must look disabled when their parent feature is off.
-- Plot-specific controls belong in the plot right-click menu, not the global toolbar or the Traces-column gear.
+- Linear, Log, V/I, dV/dI and Time select views. Keep per-axis limits, units, marker policy, refresh cadence and image export in plot controls. During Time acquisition expose All data and Last N points beside the plot. Always show the full acquired count.
+- Use matching trace colors in the list and plots. Selection determines which recorded run is described. Visibility determines which lines are drawn. Inspect comparable monotonic sweeps at actual sampled source coordinates. Keep the signed difference on Linear.
+- Keep CSV import/export and Columns with the trace list. Columns changes the table only. Exporting a plot image must omit the transient hover label and restore details suppressed for a short display.
 
-## Plot controls
+## Layout and accessibility
 
-The top toolbar keeps only global/view-selection actions. View-specific settings stay in the plot context menu.
+Use the shared palette and named ttk styles in both themes. Use a dark action bar, a high-contrast Start control and a red active STOP. Indicate state with words as well as color. Use tabular readouts and keep axis labels readable before adding repeated legends.
 
-Typical plot-context actions include:
+Size groups by their measured text. At small widths move shortcuts into Menu, reflow fields and stack the Adaptive preview. Preserve focus and text in partially edited fields during resize. Keep tool pages scrollable and Log independently scrollable. Verify 760 × 500 and a wide desktop, including large fonts, with the [visual checklist](UI_VISUAL_CHECKLIST.md).
 
-```text
-Autoscale this view
-Set X range
-Set Y range
-Number format
-X unit
-Y unit
-Plot style
-Time plot settings...   (Time view)
-```
-
-Time plot settings own display-only policy such as marker `Auto/On/Off`, live `All data/Last N`, and refresh cadence. They must not be placed in the Traces-table column gear and must never imply truncation of stored measurement data.
-
-The Traces gear is reserved for trace-table column visibility/organization. Trace management/export actions belong to the trace list/context, not plot view settings.
-
-## Naming
-
-- **Save Plot** means image export.
-- **Export Data** means measurement CSV export.
-- **Import Data** means CSV trace import.
-- **Clear Traces** means removing traces from the current workspace.
-
-## Layout contract
-
-- Push-side rail for navigation, not a hidden drawer.
-- Left content pane configures the current workflow; it should not duplicate global execution buttons.
-- The bottom operator bar is the only Start/Pause/STOP surface.
-- Wide windows use Config | Plot | Traces. Narrow windows stack/reflow without making required actions unreachable.
-- Buttons remain visually identifiable: filled green for Start, filled red for STOP, bordered/soft cards for secondary actions.
-- Advanced Acquisition groups should stay compact and responsive rather than using fixed widths that clip under Windows scaling.
+See [runtime boundaries](ARCHITECTURE_CURRENT.md) for data ownership and [manual smoke tests](MANUAL_SMOKE_TESTS.md) for functional checks.

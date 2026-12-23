@@ -24,42 +24,26 @@ class StatusBarMixin(UiMixinTyping):
     _last_measured_value: float | None
 
     def _build_status_bar(self) -> None:
-        self.status_bar = ttk.Frame(self.root, style="Status.TFrame", padding=(8, 5))
-        self.status_bar.grid(row=3, column=getattr(self, "_workspace_column", 0), sticky="ew")
-        for i, (weight, minsize) in enumerate([(2, 110), (2, 100), (5, 260)]):
-            self.status_bar.columnconfigure(i, weight=weight, minsize=minsize)
-
-        conn = ttk.Frame(self.status_bar, style="Status.TFrame")
-        conn.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        conn.columnconfigure(1, weight=1)
-        icon_size = self._status_icon_size()
+        # Connection belongs to hardware. Counts and elapsed time belong to the plot.
         self.connection_light_canvas = tk.Canvas(
-            conn,
-            width=icon_size,
-            height=icon_size,
-            borderwidth=0,
-            highlightthickness=0,
-            relief="flat",
-            background=getattr(self, "_palette", {}).get("bg", "#F7F9FB"),
+            self.top_bar, width=17, height=17, borderwidth=0, highlightthickness=0
         )
-        self.connection_light_canvas.grid(row=0, column=0, sticky="w", padx=(0, 6))
+        self.connection_light_canvas.grid(row=0, column=3)
         self.connection_light_label = self.connection_light_canvas
         self._draw_connection_status_icon("disconnected")
-        ttk.Label(conn, textvariable=self.status_connection_text, style="StatusCell.TLabel").grid(
-            row=0, column=1, sticky="ew"
+        self.status_bar = ttk.Frame(self.review_frame, padding=(20, 4, 20, 7))
+        self.status_bar.grid(row=2, column=0, sticky="ew")
+        self.status_bar.columnconfigure(1, weight=1)
+        self.status_label = ttk.Label(
+            self.status_bar, textvariable=self.status, style="Muted.TLabel"
         )
-
-        ttk.Label(self.status_bar, textvariable=self.status, style="StatusCell.TLabel").grid(
-            row=0, column=1, sticky="ew", padx=(0, 8)
-        )
+        self.status_label.grid(row=0, column=0, sticky="w", padx=(0, 16))
         live = ttk.Label(
-            self.status_bar, textvariable=self.monitor_stats_text, style="StatusCell.TLabel"
+            self.status_bar, textvariable=self.monitor_stats_text, style="Muted.TLabel"
         )
-        live.grid(row=0, column=2, sticky="ew")
-        live.bind("<Double-1>", lambda _e: self._open_front_panel_popup(auto_open=False))
-        self.connection_light_canvas.bind(
-            "<Double-1>", lambda _e: self._open_front_panel_popup(auto_open=False)
-        )
+        live.grid(row=0, column=2, sticky="e")
+        for widget in (self.connection_light_canvas, live):
+            widget.bind("<Double-1>", lambda _: self._open_front_panel_popup(auto_open=False))
 
     def _status_icon_size(self) -> int:
         try:

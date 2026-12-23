@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import math
-import tkinter as tk
 from tkinter import messagebox
-from tkinter import ttk
 
 from keith_ivt.ui.fast_acquisition import PROFILE_FAST
-from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.editor_preview import SourcePreview
 
 from keith_ivt.core.adaptive_logic import MAX_ADAPTIVE_POINTS
 from keith_ivt.models import (
@@ -213,7 +211,7 @@ class SweepConfigMixin(UiMixinTyping):
 
     def _update_hysteresis_state(self) -> None:
         enabled_kind = self.sweep_kind.get() in {SweepKind.STEP.value, SweepKind.ADAPTIVE.value}
-        if not enabled_kind:
+        if not enabled_kind and self.hysteresis.get():
             self.hysteresis.set(False)
         btn = getattr(self, "hysteresis_check", None)
         try:
@@ -232,83 +230,9 @@ class SweepConfigMixin(UiMixinTyping):
             self.hysteresis_check = None
 
     def _update_dynamic_sweep_fields(self) -> None:
-        if not hasattr(self, "dynamic_box") or not self.dynamic_box.winfo_exists():
-            return
-        for child in self.dynamic_box.winfo_children():
-            child.destroy()
-        self.dynamic_box.columnconfigure(0, weight=0)
-        self.dynamic_box.columnconfigure(1, weight=1)
-        kind = self.sweep_kind.get()
-        for widget in self.constant_row:
-            if kind == SweepKind.CONSTANT_TIME.value:
-                widget.grid()
-            else:
-                widget.grid_remove()
-        adaptive = kind == SweepKind.ADAPTIVE.value
-        position = "before" if kind == SweepKind.STEP.value else "after"
-        self.dynamic_box.pack_configure(
-            fill="both" if adaptive else "x", expand=adaptive, **{position: self.common_box}
-        )
-        if kind == SweepKind.STEP.value:
-            self._entry(
-                self.dynamic_box,
-                self.start_label,
-                self.start,
-                0,
-                "Sweep start value. Units follow Mode.",
-            )
-            self._entry(
-                self.dynamic_box,
-                self.stop_label,
-                self.stop,
-                1,
-                "Sweep stop value. Units follow Mode.",
-            )
-            self._entry(
-                self.dynamic_box,
-                self.step_label,
-                self.step,
-                2,
-                "Step size. Sweep direction is determined by Start and Stop.",
-            )
-        elif kind == SweepKind.CONSTANT_TIME.value:
-            self.constant_until_stop_check = self._check(
-                self.dynamic_box,
-                "Run until Stop",
-                self.constant_until_stop,
-                1,
-                "Hold the source at the set value and measure until Stop is pressed.",
-                command=self._refresh_time_config,
-            )
-            self.duration_row = self._entry(
-                self.dynamic_box,
-                "Duration (s)",
-                self.duration_s,
-                2,
-                "Total duration for finite time sweep. Disabled for Run until Stop.",
-            )
-            self.interval_row = self._entry(
-                self.dynamic_box,
-                "Interval (s)",
-                self.interval_s,
-                3,
-                "Sampling interval. Limited by NPLC integration time.",
-            )
-            self.fast_pacing_label = ttk.Label(
-                self.dynamic_box,
-                text="Fast · No fixed interval",
-                style="Card.TLabel",
-                wraplength=210,
-            )
-            self._update_time_duration_state()
-        elif kind == SweepKind.ADAPTIVE.value:
-            self._build_adaptive_segment_table(self.dynamic_box)
-        self._update_hysteresis_state()
-        self._update_point_count()
-        try:
-            self._refresh_content_scrollregion_later()
-        except Exception:
-            pass
+        editor = getattr(self, "_program_editor", None)
+        if editor is not None:
+            editor.reload()
 
     def _update_time_duration_state(self) -> None:
         pair = getattr(self, "duration_row", None)
@@ -326,83 +250,6 @@ class SweepConfigMixin(UiMixinTyping):
         except Exception:
             self.duration_row = None
 
-    def _build_adaptive_segment_table(self, parent) -> None:
-        """Build the multiline start/stop/step Adaptive editor."""
-        parent.columnconfigure(0, weight=1)
-
-        holder = ttk.Frame(parent, style="Card.TFrame")
-        holder.grid(row=0, column=0, sticky="nsew", padx=0, pady=(0, 4))
-        holder.columnconfigure(0, weight=1)
-
-        ttk.Label(
-            holder,
-            text="Segments · start, stop, step",
-            wraplength=210,
-            style="Card.TLabel",
-        ).grid(row=0, column=0, sticky="w", padx=6, pady=(5, 3))
-
-        editor = tk.Text(
-            holder,
-            height=1,
-            wrap="none",
-            undo=True,
-            font=("Consolas", 10),
-            padx=8,
-            pady=6,
-        )
-        editor.grid(row=1, column=0, sticky="nsew", padx=5, pady=(0, 5))
-        palette = getattr(self, "_palette", {})
-        editor.configure(
-            background=palette.get("card", "#FFFFFF"),
-            foreground=palette.get("fg", "#0F172A"),
-            insertbackground=palette.get("fg", "#0F172A"),
-            selectbackground=palette.get("accent", "#165FA7"),
-        )
-        editor.insert("1.0", self.adaptive_segments.get())
-        editor.bind("<KeyRelease>", self._adaptive_input_changed, add="+")
-        editor.bind("<<Paste>>", self._adaptive_input_changed, add="+")
-        editor.bind("<<Cut>>", self._adaptive_input_changed, add="+")
-        self.adaptive_text = editor
-        add_tip(
-            editor,
-            "Enter one comma-separated start, stop, step segment per line. "
-            "Step is a magnitude; Start and Stop determine direction.",
-        )
-
-        ttk.Checkbutton(
-            holder,
-            text="Skip duplicates",
-            variable=self.adaptive_remove_duplicates,
-        ).grid(row=2, column=0, sticky="w", padx=6, pady=(1, 3))
-
-        note = self._wrap_label(
-            parent,
-            text=(
-                "Syntax: start, stop, step\n"
-                "Ascending: 1, 20, 1    Descending: 20, 1, 1\n"
-                "Direction follows Start and Stop; either step sign is accepted.\n"
-                "Blank lines and # comments are ignored. Step cannot be 0. "
-                "Segments run from top to bottom."
-            ),
-            style="Muted.TLabel",
-        )
-        note.grid(row=1, column=0, sticky="ew", padx=3, pady=(6, 2))
-
-        self._wrap_label(
-            parent,
-            "",
-            textvariable=self.adaptive_validation_text,
-            style="Muted.TLabel",
-        ).grid(row=2, column=0, sticky="ew", padx=3, pady=(2, 2))
-
-        self._adaptive_input_changed()
-        try:
-            holder.update_idletasks()
-            parent.update_idletasks()
-            self._refresh_content_scrollregion_later()
-        except Exception:
-            pass
-
     def _adaptive_segment_text(self) -> str:
         editor = getattr(self, "adaptive_text", None)
         if editor is not None and editor.winfo_exists():
@@ -413,7 +260,7 @@ class SweepConfigMixin(UiMixinTyping):
         editor = getattr(self, "adaptive_text", None)
         if editor is None or not editor.winfo_exists():
             return
-        line_count = max(1, text.count("\n") + 1)
+        line_count = max(6, text.count("\n") + 1)
         if int(editor.cget("height")) != line_count:
             editor.configure(height=line_count)
             self._refresh_content_scrollregion_later()
@@ -448,7 +295,7 @@ class SweepConfigMixin(UiMixinTyping):
                 self.adaptive_validation_text.set(f"Invalid: {exc}")
             else:
                 self.adaptive_validation_text.set(
-                    f"Valid: {len(values)} points · First {values[0]:.6g} · Last {values[-1]:.6g}"
+                    f"Forward: {len(values)} points · First {values[0]:.6g} · Last {values[-1]:.6g}"
                 )
                 self.adaptive_logic.set("values = " + repr([float(v) for v in values]))
             self._update_point_count()
@@ -521,9 +368,17 @@ class SweepConfigMixin(UiMixinTyping):
                 setattr(self, attr, None)
 
     def _update_point_count(self) -> None:
+        editor = getattr(self, "_program_editor", None)
+        preview = None
         try:
             kind = self.sweep_kind.get()
             if kind == SweepKind.CONSTANT_TIME.value:
+                if editor is not None:
+                    preview = SourcePreview.hold(
+                        self.constant_value.get(),
+                        None if self.constant_until_stop.get() else self.duration_s.get(),
+                        "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A",
+                    )
                 profile = getattr(self, "acquisition_profile", None)
                 if profile is not None and profile.get() == PROFILE_FAST:
                     # Fast reads are host-paced. The saved Standard interval cannot
@@ -536,7 +391,6 @@ class SweepConfigMixin(UiMixinTyping):
                         duration = f"{seconds:g} s"
                     self.points_text.set(f"Fast · {duration} · No fixed interval")
                     self.controls_title_text.set(f"Fast · {duration}")
-                    self._set_sweep_fields_state()
                     return
                 if self.constant_until_stop.get():
                     values = [float(self.constant_value.get())]
@@ -549,7 +403,6 @@ class SweepConfigMixin(UiMixinTyping):
                     )
                     self.points_text.set(f"Points: continuous · Interval: {per_point:.2f}s")
                     self.controls_title_text.set(f"Controls (continuous, {per_point:.2f} s/pt)")
-                    self._set_sweep_fields_state()
                     return
                 values = make_constant_time_values(
                     self.constant_value.get(), self.duration_s.get(), self.interval_s.get()
@@ -578,10 +431,18 @@ class SweepConfigMixin(UiMixinTyping):
                 per_point = estimate_point_seconds(
                     self.nplc.get(), delay_s=self.delay_s.get(), baud_rate=int(self.baud_rate.get())
                 )
+            if editor is not None and kind != SweepKind.CONSTANT_TIME.value:
+                preview = SourcePreview.sweep(
+                    values, "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
+                )
             total_s = len(values) * per_point
             self.points_text.set(f"Points: {len(values)} · Est: {total_s:.1f}s")
             self.controls_title_text.set(f"Controls ({len(values)} pts, {total_s:.1f} sec)")
         except Exception:
             self.points_text.set("Points: invalid · Est: --")
             self.controls_title_text.set("Controls (--)")
-        self._set_sweep_fields_state()
+            preview = None
+        finally:
+            if editor is not None:
+                editor.preview_canvas.set_program(preview)
+            self._set_sweep_fields_state()

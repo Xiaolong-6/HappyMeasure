@@ -31,10 +31,13 @@ def test_tk_drawer_refits_after_font_change_and_preserves_manual_collapse() -> N
         app.ui_theme.set("Light")
         app.apply_ui_appearance()
         app.root.update_idletasks()
-        assert not app.drawer_frame.grid_info()
+        assert not app.drawer_frame.winfo_ismapped()
         app.menu_button.invoke()
         app.root.update_idletasks()
-        assert int(app.drawer_frame.grid_info()["rowspan"]) == 4
+        assert app.drawer_frame.winfo_ismapped()
+        assert (
+            app.drawer_frame.winfo_y() + app.drawer_frame.winfo_height() <= app.action_bar.winfo_y()
+        )
         assert app.drawer_frame.winfo_width() == app._nav_drawer_width()
     finally:
         app.root.destroy()

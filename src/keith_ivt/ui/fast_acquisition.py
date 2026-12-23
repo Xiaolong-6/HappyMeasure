@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any
 
 from keith_ivt.acquisition import (
@@ -11,7 +10,6 @@ from keith_ivt.acquisition import (
 )
 from keith_ivt.models import SweepKind
 from keith_ivt.ui.mixin_typing import UiMixinTyping
-from keith_ivt.ui.widgets import ToolTip, add_tip
 
 PROFILE_STANDARD = "Standard"
 PROFILE_FAST = "Fast"
@@ -78,30 +76,12 @@ class FastAcquisitionMixin(UiMixinTyping):
             "trigger_delay_s": float(self.trigger_delay_s.get()),
         }
 
-    def _update_dynamic_sweep_fields(self) -> None:
-        if not hasattr(self, "dynamic_box") or not self.dynamic_box.winfo_exists():
-            # Same liveness contract as the base implementation: never build
-            # Fast controls into a Sweep page that no longer exists (for
-            # example after navigating away or while applying a preset).
-            return
-        # Sibling SweepConfigMixin provides this at runtime via the MRO.
-        super()._update_dynamic_sweep_fields()  # type: ignore[misc]
-        if self.sweep_kind.get() != SweepKind.CONSTANT_TIME.value:
-            self._restore_pre_fast_common_values()
-            return
-        self._ensure_acquisition_vars()
-        self._build_fast_acquisition_controls()
-        self._apply_acquisition_profile_state()
-
     def _refresh_acquisition_availability(self) -> None:
         """Restrict Fast/Custom to validated hardware without touching science state."""
         combo = getattr(self, "acquisition_profile_combo", None)
-        try:
-            if combo is None or not combo.winfo_exists():
-                return
-            self._ensure_acquisition_vars()
-        except Exception:
-            return
+        # Changing instruments can invalidate Fast even with the editor closed.
+        # The runner has its own independent guard before it applies overrides.
+        self._ensure_acquisition_vars()
         capabilities = getattr(self, "_active_capabilities", None)
         allow_fast = fast_profiles_available(
             connected=bool(getattr(self, "_connected", False)),
@@ -117,178 +97,11 @@ class FastAcquisitionMixin(UiMixinTyping):
         values = (
             [PROFILE_STANDARD, PROFILE_FAST, PROFILE_CUSTOM] if allow_fast else [PROFILE_STANDARD]
         )
-        combo.configure(values=values)
+        if combo is not None and combo.winfo_exists():
+            combo.configure(values=values)
         if self.acquisition_profile.get() not in values:
             self.acquisition_profile.set(PROFILE_STANDARD)
-            self._apply_acquisition_profile_state()
-
-    def _build_fast_acquisition_controls(self) -> None:
-        parent = self.dynamic_box
-        frame = ttk.Frame(parent, style="Card.TFrame")
-        frame.grid(row=0, column=0, columnspan=2, sticky="ew")
-        frame.columnconfigure(1, weight=1)
-        self.fast_acquisition_frame = frame
-
-        ttk.Label(frame, text="Profile", style="Card.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, 8), pady=3
-        )
-        self.acquisition_profile_combo = ttk.Combobox(
-            frame,
-            textvariable=self.acquisition_profile,
-            values=[PROFILE_STANDARD, PROFILE_FAST, PROFILE_CUSTOM],
-            state="readonly",
-        )
-        self.acquisition_profile_combo.grid(row=0, column=1, sticky="ew", pady=3)
-        self.acquisition_profile_combo.bind(
-            "<<ComboboxSelected>>",
-            lambda _e: self._on_acquisition_profile_changed(),
-            add="+",
-        )
-        add_tip(
-            self.acquisition_profile_combo,
-            "Standard preserves the historical path. Fast applies the benchmark-backed "
-            "host-query preset. Custom exposes individual acquisition controls.",
-        )
-        # The per-profile explanation lives on this affordance hover so the
-        # panel stays compact instead of spreading a paragraph inline.
-        self.acquisition_profile_help = ttk.Label(
-            frame, text="?", style="Muted.TLabel", cursor="question_arrow"
-        )
-        self.acquisition_profile_help.grid(row=0, column=2, sticky="w", padx=(6, 0))
-        self.acquisition_profile_tip = ToolTip(self.acquisition_profile_help, "")
-
-        self.advanced_acquisition_button = ttk.Button(
-            parent,
-            text="Hide advanced" if self.acquisition_advanced_visible.get() else "Show advanced",
-            style="Soft.TButton",
-            command=self._toggle_advanced_acquisition,
-        )
-        self.advanced_acquisition_button.grid(
-            row=4, column=0, columnspan=2, sticky="ew", pady=(3, 4)
-        )
-
-        advanced = ttk.Frame(parent, style="Card.TFrame", padding=(2, 6))
-        advanced.columnconfigure(1, weight=1)
-        self.advanced_acquisition_frame = advanced
-        self._build_advanced_rows(advanced)
-        if self.acquisition_advanced_visible.get():
-            advanced.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(4, 0))
-        self._refresh_acquisition_availability()
-
-    def _build_advanced_rows(self, parent) -> None:
-        parent.columnconfigure(0, weight=1)
-        self._advanced_widgets: list[ttk.Widget] = []
-
-        def group_heading(row: int, label: str) -> int:
-            ttk.Label(parent, text=label, style="Muted.TLabel").grid(
-                row=row, column=0, columnspan=3, sticky="w", pady=(5, 2)
-            )
-            return row + 1
-
-        def bool_row(
-            row: int,
-            label: str,
-            var,
-            recommended: str,
-            tip: str,
-            command=None,
-        ) -> int:
-            hover_text = f"{tip}\nRecommended setting: {recommended.removeprefix('Recommended: ')}."
-            widget = ttk.Checkbutton(parent, text=label, variable=var, command=command)
-            widget.grid(row=row, column=0, columnspan=3, sticky="w", pady=1)
-            add_tip(widget, hover_text)
-            self._advanced_widgets.append(widget)
-            return row + 1
-
-        def entry_row(row: int, label: str, variable, tip: str, attribute: str) -> int:
-            label_widget = ttk.Label(parent, text=label, style="Card.TLabel", wraplength=110)
-            label_widget.grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
-            widget = ttk.Entry(parent, textvariable=variable, width=8)
-            widget.grid(row=row, column=1, sticky="ew", pady=2)
-            add_tip(label_widget, tip)
-            add_tip(widget, tip)
-            setattr(self, attribute, widget)
-            self._advanced_widgets.append(widget)
-            return row + 1
-
-        row = group_heading(0, "Instrument")
-        row = bool_row(
-            row,
-            "Zero refresh before run",
-            self.zero_refresh_before_run,
-            "Recommended: On",
-            "Perform one zero refresh before high-rate acquisition.",
-        )
-        row = bool_row(
-            row,
-            "Auto zero during run",
-            self.autozero_during_run,
-            "Recommended: Off",
-            "Auto zero costs throughput. Fast performs one refresh then disables it during the run.",
-        )
-        row = bool_row(
-            row,
-            "Digital filter",
-            self.digital_filter,
-            "Recommended: Off",
-            "Keithley digital averaging increases point time. Leave off for maximum host-query rate.",
-            command=self._update_filter_count_state,
-        )
-        row = entry_row(
-            row,
-            "Filter count",
-            self.digital_filter_count,
-            "Number of readings used by the instrument digital filter. Only applies when Digital filter is enabled. Recommended setting: 2.",
-            "digital_filter_count_entry",
-        )
-
-        row = group_heading(row, "Data transfer")
-        row = bool_row(
-            row,
-            "Concurrent measurement",
-            self.concurrent_measurement,
-            "Recommended: Off",
-            "Disable concurrent measurement for the leanest 2400/2401 measurement path.",
-        )
-        row = bool_row(
-            row,
-            "Instrument display",
-            self.display_during_run,
-            "Recommended: On",
-            "The RS-232 host-loop benchmark showed no useful speed gain from disabling the display.",
-        )
-        row = bool_row(
-            row,
-            "Measurement-only read",
-            self.measurement_only_read,
-            "Recommended: On",
-            "Return only the measured field during Constant Time. The fixed source is already known locally.",
-        )
-        row = bool_row(
-            row,
-            "Live range telemetry",
-            self.range_telemetry,
-            "Recommended: Off",
-            "Per-sample AUTO? + RANGE? polling added about 28 ms in the tested 2401 / 57600 baud path.",
-        )
-        row = bool_row(
-            row,
-            "Source write each sample",
-            self.source_write_each_sample,
-            "Recommended: Off",
-            "Constant Time normally sets the source once before sampling.",
-        )
-
-        row = group_heading(row, "Timing")
-        entry_row(
-            row,
-            "Trigger delay (s)",
-            self.trigger_delay_s,
-            "Extra delay inserted after a trigger before the measurement. It increases point time. Recommended setting: 0 s.",
-            "trigger_delay_entry",
-        )
-
-        self._update_filter_count_state()
+            self._on_acquisition_profile_changed()
 
     def _update_filter_count_state(self) -> None:
         entry = getattr(self, "digital_filter_count_entry", None)
@@ -310,19 +123,9 @@ class FastAcquisitionMixin(UiMixinTyping):
     def _toggle_advanced_acquisition(self) -> None:
         visible = not bool(self.acquisition_advanced_visible.get())
         self.acquisition_advanced_visible.set(visible)
-        frame = getattr(self, "advanced_acquisition_frame", None)
-        if frame is not None and frame.winfo_exists():
-            if visible:
-                frame.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(4, 0))
-            else:
-                frame.grid_remove()
-        button = getattr(self, "advanced_acquisition_button", None)
-        if button is not None and button.winfo_exists():
-            button.configure(text="Hide advanced" if visible else "Show advanced")
-        try:
-            self._refresh_content_scrollregion_later()
-        except Exception:
-            pass
+        editor = getattr(self, "_program_editor", None)
+        if editor is not None:
+            editor.select("Custom" if visible else "Sweep")
 
     def _on_acquisition_profile_changed(self) -> None:
         self._apply_acquisition_profile_state()
@@ -362,36 +165,10 @@ class FastAcquisitionMixin(UiMixinTyping):
     def _acquisition_idle(self) -> bool:
         return bool(self._run_state in {"idle", "stopped", "completed", "aborted"})
 
-    def _set_sweep_fields_state(self) -> None:
-        # The hardware controller updates all children generically on each edit.
-        # Reinstate profile-specific locks without reapplying any preset values.
-        super()._set_sweep_fields_state()  # type: ignore[misc]
-        self._sync_acquisition_widgets()
-
     def _sync_acquisition_widgets(self) -> None:
-        frame = getattr(self, "fast_acquisition_frame", None)
-        if frame is None or not frame.winfo_exists():
-            return
-        profile = self.acquisition_profile.get()
-        fast = profile == PROFILE_FAST
-        editable = self._connected and self._acquisition_idle()
-        self.acquisition_profile_combo.configure(state="readonly" if editable else "disabled")
-        self.advanced_acquisition_button.configure(state="normal" if editable else "disabled")
-        for widget in self.interval_row:
-            if fast:
-                widget.grid_remove()
-            else:
-                widget.grid()
-        if fast:
-            self.fast_pacing_label.grid(row=3, column=0, columnspan=2, sticky="w", pady=3)
-        else:
-            self.fast_pacing_label.grid_remove()
-        for row in (self.nplc_row, self.delay_row, self.interval_row):
-            row[1].state(["!disabled"] if editable and not fast else ["disabled"])
-        custom = self._acquisition_idle() and profile == PROFILE_CUSTOM
-        for widget in self._advanced_widgets:
-            widget.state(["!disabled"] if custom else ["disabled"])
-        self._update_filter_count_state()
+        editor = getattr(self, "_program_editor", None)
+        if editor is not None:
+            editor.sync_profile()
 
     def _apply_acquisition_profile_state(self) -> None:
         self._ensure_acquisition_vars()

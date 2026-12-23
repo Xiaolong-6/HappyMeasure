@@ -16,7 +16,7 @@ from tkinter import (
     Toplevel,
     END,
 )
-from tkinter import font as tkfont, ttk
+from tkinter import font as tkfont
 
 
 from keith_ivt.diagnostics import install_tk_exception_logging, log_runtime_error
@@ -28,14 +28,13 @@ from keith_ivt.data.settings import load_settings
 from keith_ivt.models import SenseMode, SweepConfig, SweepKind, SweepPoint, SweepResult, Terminal
 from keith_ivt.ui.plot_views import PlotView
 from keith_ivt.ui.app_mixins import AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin
-from keith_ivt.ui.menu_utils import make_touch_menu, popup_menu
 from keith_ivt.ui.app_state import AppState
 from keith_ivt.utils.thread_safe import ThreadSafeXYBuffer
 from keith_ivt.version import APP_NAME, __version__
 
 
 class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
-    """Three-panel desktop UI for HappyMeasure.
+    """Desktop composition root for HappyMeasure.
 
     The historical internal package remains ``keith_ivt`` for import stability,
     but the user-facing product name is HappyMeasure.
@@ -221,7 +220,7 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self._refresh_instrument_indicator()
         self._update_run_button_states()
         self._redraw_all_plots()
-        self.log_event("UI ready. Three-panel simulator-first beta path active.")
+        self.log_event("UI ready. Measurement workspace ready.")
         self.root.after(100, self._process_queue)
         if bool(getattr(self.settings, "check_updates_on_startup", True)):
             self.root.after(500, lambda: self._check_for_updates_async(prompt_install=True))
@@ -243,27 +242,9 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
             )
 
     def _build_layout(self) -> None:
-        self.root.rowconfigure(0, weight=0)
-        self.root.rowconfigure(1, weight=1)
-        self.root.rowconfigure(3, weight=0)
-        self.root.rowconfigure(2, weight=0)
-        self.root.columnconfigure(0, weight=0)
-        self.root.columnconfigure(1, weight=1)
-        self._workspace_column = 1
-        self._build_navigation_drawer()
-        self.main_pane = ttk.PanedWindow(
-            self.root, orient="horizontal", style="Nordic.TPanedwindow"
-        )
-        self.main_pane.grid(row=1, column=self._workspace_column, sticky="nsew")
-        self.content_frame = ttk.Frame(self.main_pane, style="Card.TFrame", width=450)
-        self.plot_frame = ttk.Frame(self.main_pane, style="Card.TFrame", width=820)
-        self.main_pane.add(self.content_frame, weight=1)
-        self.main_pane.add(self.plot_frame, weight=3)
-        self._build_content_scaffold()
-        self._build_plot_panel()
-        self._build_operator_bar()
-        self._build_live_monitor()
-        self._build_status_bar()
+        from keith_ivt.ui.workbench.shell import mount
+
+        mount(self)
 
     def _make_config(self) -> SweepConfig:
         self._restore_all_numeric_entry_defaults()
@@ -313,22 +294,6 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
             debug_model=self.debug_model.get(),
             **acquisition_kwargs,
         )
-
-    def _show_plot_more_menu(self) -> None:
-        menu = make_touch_menu(self.root, self.ui_font_family.get(), int(self.ui_font_size.get()))
-        layout_menu = make_touch_menu(
-            self.root, self.ui_font_family.get(), int(self.ui_font_size.get())
-        )
-        for label in ["Auto", "Horizontal", "Vertical"]:
-            layout_menu.add_radiobutton(
-                label=label, variable=self.arrangement, value=label, command=self._redraw_all_plots
-            )
-        menu.add_cascade(label="Layout", menu=layout_menu)
-        menu.add_separator()
-        menu.add_command(label="Clear Traces", command=self.clear_all_traces)
-        x = self.root.winfo_pointerx()
-        y = self.root.winfo_pointery()
-        popup_menu(menu, x, y)
 
     def log_event(self, message: str) -> None:
         logger = logging.getLogger("keith_ivt.ui.events")

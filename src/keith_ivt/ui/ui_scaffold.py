@@ -1,142 +1,146 @@
+"""One scroll viewport for all tools, independent of the persistent plot canvas."""
+
 from __future__ import annotations
 
+import tkinter as tk
 from tkinter import ttk
-from keith_ivt.ui.widgets import add_tip
-
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
+from keith_ivt.ui.widgets import add_tip
 
 
 class UiScaffoldMixin(UiMixinTyping):
     def _build_content_scaffold(self) -> None:
-        self.content_frame.rowconfigure(0, weight=0)
-        self.content_frame.rowconfigure(1, weight=1)
-        self.content_frame.columnconfigure(0, weight=1)
-
-        self.page_header = ttk.Frame(
-            self.content_frame, style="Topbar.TFrame", padding=(10, 8, 10, 8)
+        frame = self.content_frame
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(1, weight=1)
+        header = self.page_header = ttk.Frame(frame, padding=(22, 14, 22, 10))
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
+        header.columnconfigure(1, weight=1)
+        self.page_title = ttk.Label(header, style="Workspace.TLabel")
+        self.page_title.grid(row=0, column=0, sticky="w")
+        self.discard_button = ttk.Button(
+            header,
+            text="Discard edits",
+            style="Quiet.TButton",
+            width=0,
+            command=self._discard_edits,
         )
-        self.page_header.grid(row=0, column=0, columnspan=2, sticky="ew")
-        self.page_header.columnconfigure(1, weight=1)
-        self.menu_button = ttk.Button(
-            self.page_header,
-            text="Menu",
-            width=5,
-            style="MenuIcon.TButton",
-            command=self._toggle_drawer,
+        add_tip(
+            self.discard_button,
+            "Revert setup fields only. Traces you explicitly cleared stay cleared.",
         )
-        self.menu_button.grid(row=0, column=0, sticky="w", padx=(0, 8))
-        add_tip(self.menu_button, "Show or hide navigation · Esc to hide")
-        self.page_title = ttk.Label(
-            self.page_header,
-            text=self._active_nav,
-            style="Topbar.TLabel",
+        self.back_button = ttk.Button(
+            header,
+            text="Back to plot",
+            style="Meter.TButton",
+            width=0,
+            command=lambda: self._show_nav("Plot"),
         )
-        self.page_title.grid(row=0, column=1, sticky="w")
-        try:
-            add_tip(
-                self.page_title,
-                getattr(self, "NAV_TIPS", {}).get(self._active_nav, "Current workspace panel"),
-            )
-        except Exception:
-            pass
-
-        import tkinter as tk
-
-        self.content_canvas = tk.Canvas(
-            self.content_frame, highlightthickness=0, borderwidth=0, background=self._palette["bg"]
+        self.back_button.grid(row=0, column=3, padx=(8, 0))
+        canvas = self.content_canvas = tk.Canvas(
+            frame,
+            background=self._palette["panel"],
+            highlightthickness=0,
+            borderwidth=0,
+            width=1,
+            height=1,
         )
+        canvas.grid(row=1, column=0, sticky="nsew")
         self.content_scrollbar = ttk.Scrollbar(
-            self.content_frame,
-            orient="vertical",
-            command=self.content_canvas.yview,
-            style="Vertical.TScrollbar",
+            frame, orient="vertical", command=canvas.yview, style="Vertical.TScrollbar"
         )
-        self.content_canvas.configure(yscrollcommand=self.content_scrollbar.set)
-        self.content_canvas.grid(row=1, column=0, sticky="nsew")
-        self.content_scrollbar.grid(row=1, column=1, sticky="ns")
-        self.current_content = ttk.Frame(self.content_canvas, style="App.TFrame")
-        self._content_window_id = self.content_canvas.create_window(
-            (0, 0), window=self.current_content, anchor="nw"
+        canvas.configure(yscrollcommand=self._scrollbar_changed)
+        canvas.bind("<Configure>", self._resize_viewport)
+        self._content_window_id: int | None = None
+        self.root.bind("<MouseWheel>", self._route_wheel, add="+")
+        for seq in ("<Button-4>", "<Button-5>"):
+            self.root.bind(seq, self._route_wheel, add="+")
+
+    def _scrollbar_changed(self, top, bottom):
+        bar = self.content_scrollbar
+        if float(top) <= 0 and float(bottom) >= 1:
+            bar.grid_remove()
+        elif not bar.winfo_manager():
+            bar.grid(row=1, column=1, sticky="ns")
+        bar.set(top, bottom)
+
+    def _unmount_page(self) -> None:
+        if self._content_window_id is not None:
+            self.content_canvas.delete(self._content_window_id)
+            self._content_window_id = None
+            self.current_content.destroy()
+
+    def _mount_page(self, name: str) -> None:
+        from keith_ivt.ui.workbench.editor import build_editor
+
+        title = ("Run setup" if self._monitor_active else "Next run") if name == "Sweep" else name
+        self.page_title.configure(text=title)
+        if name == "Sweep":
+            self.back_button.grid_remove()
+        else:
+            self.back_button.grid()
+        if name == "Sweep" and not self._monitor_active:
+            self.discard_button.grid(row=0, column=2)
+        else:
+            self.discard_button.grid_remove()
+        canvas = self.content_canvas
+        body = self.current_content = ttk.Frame(canvas, padding=(14, 0, 14, 10))
+        self._content_window_id = canvas.create_window(
+            (0, 0), window=body, anchor="nw", width=max(1, canvas.winfo_width())
         )
-        self.current_content.bind("<Configure>", lambda _e: self._refresh_content_scrollregion())
-        self.content_canvas.bind(
-            "<Configure>",
-            lambda e: (
-                self.content_canvas.itemconfigure(self._content_window_id, width=e.width),
-                self._update_content_window_height(getattr(self, "_active_nav", None)),
-            ),
-        )
-        self.content_canvas.bind("<MouseWheel>", self._on_content_mousewheel, add="+")
-        self.current_content.bind("<MouseWheel>", self._on_content_mousewheel, add="+")
-        self.current_content.bind("<Button-4>", self._on_content_mousewheel, add="+")
-        self.current_content.bind("<Button-5>", self._on_content_mousewheel, add="+")
+        body.bind("<Configure>", lambda _: self._refresh_content_scrollregion())
+        if name == "Sweep":
+            build_editor(self, body)
+            self._set_sweep_fields_state()
+            self._set_operator_identity_state()
+        else:
+            builders = {
+                "Hardware": self._build_hardware_panel,
+                "Preset": self._build_preset_panel,
+                "Restore": self._build_restore_panel,
+                "Settings": self._build_settings_panel,
+                "Log": self._build_log_panel,
+                "About": self._build_about_panel,
+            }
+            builders[name](body)
+        self._update_content_window_height(name)
+        self._refresh_content_scrollregion_later()
+        canvas.yview_moveto(0)
+
+    def _resize_viewport(self, event) -> None:
+        if self._content_window_id is not None:
+            self.content_canvas.itemconfigure(self._content_window_id, width=event.width)
+            self._update_content_window_height(self._active_nav)
+            editor = getattr(self, "_program_editor", None)
+            if self._active_nav == "Sweep" and editor is not None:
+                from keith_ivt.ui.workbench.editor_layout import fit_program
+
+                fit_program(editor, editor.winfo_width())
+
+    def _update_content_window_height(self, name: str | None = None) -> None:
+        if self._content_window_id is not None:
+            height = self.content_canvas.winfo_height() if name == "Log" else 0
+            self.content_canvas.itemconfigure(self._content_window_id, height=height)
 
     def _refresh_content_scrollregion(self) -> None:
-        """Refresh the page scrollregion after dynamic panel rebuilds.
-
-        The Sweep panel can rebuild its adaptive table in response to combobox
-        changes.  On Windows/Tk, the canvas sometimes keeps the old scrollregion
-        until the next idle pass, which leaves a visible scrollbar that cannot
-        actually move.  Refresh now and again after idle so the page-level
-        scrollbar always tracks the real requested content height.
-        """
-        try:
-            self.current_content.update_idletasks()
-            bbox = self.content_canvas.bbox("all")
-            if bbox is None:
-                self.content_canvas.configure(scrollregion=(0, 0, 0, 0))
-            else:
-                # A rebuilt child frame can still report its requested height
-                # before the canvas window's actual height catches up.  Keep
-                # the scrollregion conservative enough to include that final
-                # requested extent without forcing the outer PanedWindow to
-                # grow to the full page height.
-                requested_width = self.current_content.winfo_reqwidth()
-                requested_height = self.current_content.winfo_reqheight()
-                self.content_canvas.configure(
-                    scrollregion=(
-                        bbox[0],
-                        bbox[1],
-                        max(bbox[2], bbox[0] + requested_width),
-                        max(bbox[3], bbox[1] + requested_height),
-                    )
-                )
-        except Exception:
-            pass
+        if self._content_window_id is not None:
+            bbox = self.content_canvas.bbox(self._content_window_id)
+            if bbox:
+                self.content_canvas.configure(scrollregion=bbox)
 
     def _refresh_content_scrollregion_later(self) -> None:
-        try:
-            self.root.after_idle(self._refresh_content_scrollregion)
-            self.root.after(60, self._refresh_content_scrollregion)
-        except Exception:
-            pass
+        self.root.after_idle(self._refresh_content_scrollregion)
 
-    def _on_content_mousewheel(self, event) -> str | None:
-        try:
-            delta = (
-                -1 * int(event.delta / 120)
-                if getattr(event, "delta", 0)
-                else (1 if getattr(event, "num", None) == 5 else -1)
-            )
-            self.content_canvas.yview_scroll(delta, "units")
-            return "break"
-        except Exception:
-            return None
+    def _on_content_mousewheel(self, event) -> str:
+        steps = (
+            -int(event.delta / 120) if getattr(event, "delta", 0) else (1 if event.num == 5 else -1)
+        )
+        self.content_canvas.yview_scroll(steps, "units")
+        return "break"
 
-    def _bind_content_mousewheel_recursive(self, widget) -> None:
-        """Bind content-page scrolling to all page descendants.
-
-        Large UI scales can make the Sweep page taller than the viewport.
-        Entries/comboboxes consume focus, so binding only the canvas is not
-        enough on Windows.  Limit this to the left content page so plot-wheel
-        zoom remains local to plots.
-        """
-        try:
-            widget.bind("<MouseWheel>", self._on_content_mousewheel, add="+")
-            widget.bind("<Button-4>", self._on_content_mousewheel, add="+")
-            widget.bind("<Button-5>", self._on_content_mousewheel, add="+")
-            for child in widget.winfo_children():
-                self._bind_content_mousewheel_recursive(child)
-        except Exception:
-            pass
+    def _route_wheel(self, event) -> None:
+        if str(event.widget).startswith(str(self.content_canvas)) and not isinstance(
+            event.widget, (tk.Text, ttk.Treeview, ttk.Combobox)
+        ):
+            self._on_content_mousewheel(event)

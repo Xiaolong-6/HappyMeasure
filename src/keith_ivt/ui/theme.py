@@ -557,7 +557,7 @@ class ThemeMixin(UiMixinTyping):
             self._apply_monitor_theme()
         try:
             if hasattr(self, "content_canvas"):
-                self.content_canvas.configure(background=self._palette["bg"])
+                self.content_canvas.configure(background=self._palette["panel"])
             if hasattr(self, "canvas_widget"):
                 self.canvas_widget.configure(background=self._palette["plot_bg"])
             if hasattr(self, "log_text") and self.log_text.winfo_exists():

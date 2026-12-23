@@ -1,275 +1,246 @@
-"""Embedded readout and plot-focused workspace for HappyMeasure."""
+"""Bind the active job or a selected historical result to the same review surface."""
 
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import font as tkfont, ttk
+from tkinter import ttk
 
 from keith_ivt.models import SweepKind
-from keith_ivt.ui.app_state import ConnectionState
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.plot_views import PlotView
-from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.presentation import Program, settings_lines, statistics
 
 
 class LiveMonitorMixin(UiMixinTyping):
-    """Keep the editor mounted while switching between setup and live data."""
+    """The historical selection never replaces the live readout or writes to the editor."""
+
+    _monitor_active = False
+    _monitor_connection = None
 
     def _build_live_monitor(self) -> None:
-        self.monitor_stats_text = tk.StringVar(value="")
-        self._monitor_view = False
-        self._monitor_active = False
-        self._monitor_connection: ConnectionState | None = None
-        self._setup_width = 420
-        self._restore_drawer = False
-        self._compact_window = False
-        self.monitor = tk.Frame(self.root, bg="#112936", padx=12, pady=9)
-        self.monitor.grid(row=0, column=self._workspace_column, sticky="ew", pady=(0, 6))
-
-        self._monitor_labels: list[tk.Label] = []
-        self._monitor_values: list[tk.Label] = []
-        for col, weight in enumerate((36, 21, 21, 22)):
-            self.monitor.columnconfigure(col, weight=weight, uniform="readout")
-            for row, labels in enumerate((self._monitor_labels, self._monitor_values)):
-                label = tk.Label(
-                    self.monitor,
-                    width=1,
-                    anchor="w",
-                    borderwidth=0,
-                    padx=0,
-                    bg="#112936",
-                    fg="#b1c8d6" if row == 0 else "#f0f7fa",
-                )
-                label.grid(row=row, column=col, sticky="sew" if row == 0 else "ew", padx=(4, 2))
-                labels.append(label)
-        self._monitor_values[0].configure(fg="#80ead8")
-        add_tip(
-            self._monitor_values[3],
-            "Command status only. Verify physical output on the instrument.",
+        self.monitor_stats_text = tk.StringVar(master=self.root)
+        header = self.monitor = ttk.Frame(self.review_frame, padding=(22, 16, 22, 9))
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        title = ttk.Frame(header)
+        title.grid(row=0, column=0, sticky="ew")
+        self.trace_name = ttk.Label(title, style="Workspace.TLabel", anchor="w")
+        self.trace_name.grid(row=0, column=0, sticky="w")
+        self.trace_id_label = ttk.Label(title, style="Muted.TLabel")
+        self.trace_id_label.grid(row=0, column=1, padx=10)
+        self.trace_state = ttk.Label(title, style="State.TLabel")
+        self.trace_state.grid(row=0, column=2)
+        title.columnconfigure(3, weight=1)
+        title.columnconfigure(0, weight=0)
+        self.trace_summary = ttk.Label(header, style="Muted.TLabel", width=1)
+        self.trace_summary.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        self._monitor_values: list[ttk.Label] = []
+        self._monitor_labels: list[ttk.Label] = []
+        for column in (3, 1):
+            label = ttk.Label(header, style="Muted.TLabel")
+            value = ttk.Label(header, style="Detail.TLabel", width=13, anchor="w")
+            label.grid(row=0, column=column, sticky="sw", padx=(14, 0))
+            value.grid(row=1, column=column, sticky="w", padx=(14, 0))
+            self._monitor_labels.append(label)
+            self._monitor_values.append(value)
+        ttk.Separator(header, orient="vertical").grid(
+            row=0, column=2, rowspan=2, sticky="ns", padx=(4, 0)
         )
-        self.monitor_toggle = ttk.Button(
-            self.monitor,
-            text="Live Monitor",
-            width=13,
-            command=lambda: self._set_monitor_view(not self._monitor_view),
+        self.details_button = ttk.Button(
+            header,
+            text="Run settings",
+            style="Quiet.TButton",
+            width=0,
+            command=self._show_run_settings,
         )
-        self.monitor_toggle.grid(row=0, column=4, sticky="ew", pady=(0, 4))
-        self.panel_button = ttk.Button(
-            self.monitor,
-            text="Front panel",
-            width=13,
-            command=lambda: self._open_front_panel_popup(auto_open=False),
-        )
-        self.panel_button.grid(row=1, column=4, sticky="ew")
-        add_tip(self.panel_button, "Open independent readings and range controls.")
-        self.monitor_setup = ttk.Frame(self.main_pane, style="Card.TFrame", padding=(16, 12))
-        self._apply_monitor_theme()
-        self.monitor.bind("<Configure>", lambda event: self._size_monitor(event.width))
-        self.main_pane.bind("<Configure>", self._size_workspace, add="+")
-        self.main_pane.bind("<ButtonRelease-1>", self._size_workspace, add="+")
-        for var in (self.mode, self.sweep_kind, self.start, self.constant_value, self.compliance):
-            var.trace_add("write", self._refresh_live_monitor)
+        self.details_button.grid(row=0, column=4, rowspan=2, padx=(8, 0))
+        self.monitor_setup = ttk.Frame(header, padding=(0, 12, 0, 0))
+        self._details_config = None
+        header.bind("<Configure>", self._size_monitor)
 
     def _apply_monitor_theme(self) -> None:
-        if not hasattr(self, "monitor"):
-            return
-        self._monitor_mono = tkfont.nametofont("TkFixedFont").actual("family")
-        self._monitor_size = 0
-        self._size_monitor(max(self.monitor.winfo_width(), 600))
+        from keith_ivt.ui.workbench.charts import style_charts
+        from keith_ivt.ui.workbench.styles import install
 
-    def _size_monitor(self, width: int) -> None:
-        # Keep the readout stable between samples, including changes in SI prefix.
-        space = width - self.monitor_toggle.winfo_reqwidth() - 24
-        size = min(40, max(16, space // 22))
-        if self._monitor_size == size:
+        install(self)
+        self._size_monitor()
+        self._size_strip()
+        style_charts(self)
+
+    def _size_monitor(self, _event=None) -> None:
+        width = self.monitor.winfo_width()
+        if width <= 1:
             return
-        self._monitor_size = size
-        family = self.settings.ui_font_family
-        for label in self._monitor_labels:
-            label.configure(font=(family, -min(14, max(11, size // 2))))
-        for idx, label in enumerate(self._monitor_values):
-            if idx == 3:
-                label.configure(font=(family, -max(10, min(16, size // 2)), "bold"))
-            else:
-                label.configure(
-                    font=(self._monitor_mono, -(size if idx == 0 else max(11, size // 2)))
-                )
+        size = min(28, max(16, (width - 285) // 38))
+        for value in self._monitor_values:
+            value.configure(font=(self._readout_mono, -size))
+        wide = width >= 980
+        self.monitor.configure(padding=(22, 16, 22, 9) if wide else (12, 6, 12, 5))
+        self.details_button.configure(
+            text="Close" if self._details_config else ("Run settings" if wide else "Details")
+        )
+        self.trace_name.configure(
+            font=(self.settings.ui_font_family, -(23 if wide else 17), "bold")
+        )
+        self.trace_summary.configure(
+            wraplength=max(200, width - (size * 17 + (202 if wide else 150)))
+        )
+
+    def _review_trace(self):
+        if self._monitor_active:
+            return None
+        return (
+            self._datasets.get(self._selected_trace_id)
+            if self._selected_trace_id is not None
+            else None
+        )
+
+    def _review_config(self):
+        trace = self._review_trace()
+        return trace.result.config if trace is not None else self._live_config
+
+    def _show_run_settings(self) -> None:
+        if self.monitor_setup.winfo_manager():
+            self._close_run_settings()
+            return
+        config = self._review_config()
+        if config is None:
+            return
+        self._details_config = config
+        frame = self.monitor_setup
+        for widget in frame.winfo_children():
+            widget.destroy()
+        frame.grid(row=2, column=0, columnspan=5, sticky="ew")
+        self.details_button.configure(text="Close")
+        for i, (name, value) in enumerate(settings_lines(config)):
+            row, col = divmod(i, 2)
+            cell = ttk.Frame(frame)
+            cell.grid(row=row, column=col, sticky="ew", pady=2)
+            frame.columnconfigure(col, weight=1, uniform="data")
+            cell.columnconfigure(1, weight=1)
+            ttk.Label(cell, text=name, style="Muted.TLabel", width=14).grid(
+                row=0, column=0, sticky="w"
+            )
+            ttk.Label(cell, text=value, style="Detail.TLabel", anchor="w", width=1).grid(
+                row=0, column=1, sticky="ew"
+            )
+
+    def _close_run_settings(self) -> None:
+        self._details_config = None
+        self.monitor_setup.grid_remove()
+        self.details_button.configure(
+            text="Run settings" if self.monitor.winfo_width() >= 980 else "Details"
+        )
 
     def _refresh_live_monitor(self, *_args) -> None:
         if not hasattr(self, "monitor"):
             return
-        reading = self._live_readout()
-        state = self._run_state
-        source_label, source, limit = reading.source_label, reading.source, reading.limit
-        if self._live_config is None and self._readout_config is None:
-            current = self._is_current_measurement()
-            kind = self.sweep_kind.get()
-            time = kind == SweepKind.CONSTANT_TIME.value
-            source_label = (
-                "Setpoint" if time else "Start" if kind == SweepKind.STEP.value else "Source"
-            )
-            if time or kind == SweepKind.STEP.value:
-                source = self._preview_value(
-                    self.constant_value if time else self.start, "V" if current else "A"
-                )
-            limit = self._preview_value(self.compliance, "A" if current else "V")
-        if reading.last and self._live_config is None:
-            source_label = "Last set" if source_label.startswith("Set ") else "Last source"
-        titles = (
-            reading.measured_label,
-            source_label,
-            "Last limit" if reading.last and self._live_config is None else "Compliance",
-            f"Output · {state.capitalize()}" if self._connected else "Output",
+        trace, reading = self._review_trace(), self._live_readout()
+        config = trace.result.config if trace else self._live_config
+        if self._details_config is not None and config is not self._details_config:
+            self._close_run_settings()
+        self.output_label.configure(
+            text=(
+                ("Output · " + reading.output.removeprefix("SIM · "))
+                if self._connected
+                else "Disconnected"
+            ),
+            style="Caution.TLabel" if reading.warning else "Output.TLabel",
         )
-        output = reading.output if self._connected else "Disconnected"
-        values = (reading.measured, source, limit, output)
-        for label, title, value_label, value in zip(
-            self._monitor_labels, titles, self._monitor_values, values, strict=True
-        ):
-            label.configure(text=title)
-            value_label.configure(text=value)
-        self._monitor_values[3].configure(fg="#ffcb82" if reading.warning else "#f0f7fa")
+        measured_label, measured = reading.measured_label, reading.measured
+        source_label, source = reading.source_label, reading.source
+        badge = ""
+        if config is None:
+            name = "Measurement plot"
+            summary = "Run a measurement or restore a saved trace."
+            measured = source = "—"
+            source_label, measured_label = "Source", "Reading"
+        else:
+            p = Program.from_config(config)
+            name = trace.name if trace else p.name
+            summary = f"{p.description}   ·   {p.limit}"
+            if trace:
+                src, unit = p.units
+                timed = p.kind is SweepKind.CONSTANT_TIME
+                point = trace.result.points[-1] if trace.result.points else None
+                level = config.constant_value if timed else (point.source_value if point else None)
+                source = self._format_eng_value(level if point else None, src)
+                measured = self._format_eng_value(point.measured_value if point else None, unit)
+                source_label = "Last setpoint" if timed else "Last source"
+                measured_label = "Last current" if unit == "A" else "Last voltage"
+                badge = "Recorded"
+                if trace.result is self._last_result and self._readout_config is config:
+                    badge = (
+                        self._run_state.capitalize()
+                        if self._run_state in {"stopped", "completed"}
+                        else "Recorded"
+                    )
+                if any(w.startswith("Partial data recovered") for w in trace.result.warnings):
+                    badge = "Partial"
+                if not trace.visible:
+                    badge += " · hidden"
+            else:
+                badge = self._run_state.capitalize()
+        self.trace_name.configure(text=name[:32] + "…" if len(name) > 33 else name)
+        if hasattr(self, "status_label"):
+            if trace:
+                # A prior job may be selected just after another job completed.
+                # Never place that other job's status under this dataset.
+                origin = "Simulator" if config.debug else "Trace"
+                label = f"{origin}   ·   {self._display_terminal(config.terminal.value).title()}   ·   {self._display_sense(config.sense_mode.value)}"
+                self.status_label.configure(textvariable="", text=label)
+            else:
+                self.status_label.configure(textvariable=self.status)
+        self.trace_id_label.configure(text=f"Trace {trace.trace_id:02d}" if trace else "")
+        self.trace_state.configure(text=badge, style="Review.TLabel" if trace else "State.TLabel")
+        if badge:
+            self.trace_state.grid()
+        else:
+            self.trace_state.grid_remove()
+        self.trace_summary.configure(text=summary)
+        self.details_button.configure(state="normal" if config is not None else "disabled")
+        for idx, (title, value) in enumerate(((measured_label, measured), (source_label, source))):
+            self._monitor_labels[idx].configure(text=title)
+            self._monitor_values[idx].configure(text=value)
         self._refresh_monitor_stats()
-
-    def _preview_value(self, variable, unit: str) -> str:
-        # A DoubleVar may temporarily contain a partial number while editing.
-        try:
-            return self._format_eng_value(variable.get(), unit)
-        except (tk.TclError, ValueError):
-            return self._format_eng_value(None, unit)
+        self._update_operator_bar()
 
     def _refresh_monitor_stats(self) -> None:
-        live = self._live_config is not None
-        points = self._live_points
-        if not live:
-            if self._last_result is None or self._readout_config is not self._last_result.config:
-                self.monitor_stats_text.set("")
-                return
-            points = self._last_result.points
-        count = len(points)
-        window = (
-            self._time_history_count()
-            if live and self.plot_view_vars[PlotView.SIGNAL_TIME].get()
-            else None
-        )
-        text = f"{count:,} pts"
-        if window is not None and count > window:
-            text = f"Time {window:,} / {text}"
-        if points:
-            text += f"  ·  {points[-1].elapsed_s:.2f} s"
-            span = points[-1].elapsed_s - points[0].elapsed_s
-            if count > 1 and span > 0:
-                text += f"  ·  Avg {(count - 1) / span:.1f} Sa/s"
-        self.monitor_stats_text.set(text)
+        if self._live_config is not None:
+            window = (
+                self._time_history_count()
+                if self.plot_view_vars[PlotView.SIGNAL_TIME].get()
+                else None
+            )
+            self.monitor_stats_text.set(statistics(self._live_points, window))
+        else:
+            trace = self._review_trace()
+            self.monitor_stats_text.set(statistics(trace.result.points) if trace else "")
 
     def _sync_monitor_workspace(self) -> None:
-        """React once per run boundary. A manual view choice survives pause and resume."""
-        if not hasattr(self, "monitor"):
+        """Observe AppState boundaries. Never poll the instrument for presentation."""
+        if not hasattr(self, "action_bar"):
             return
+        from keith_ivt.ui.workbench.charts import sync_charts
+
         connection = self.app_state.connection_state
         if self._monitor_connection != connection:
             self._monitor_connection = connection
             self._clear_live_readout()
+        self.hardware_button.configure(
+            text=(
+                ("Simulator · 2400" if self.debug.get() else self.status_connection_text.get())
+                if self._connected
+                else "Hardware"
+            )
+        )
         active = self._run_state in {"running", "paused", "stopping"}
         if active != self._monitor_active:
             self._monitor_active = active
-            if active:
-                self._populate_monitor_setup()
-                self._refresh_time_history_live_controls()
-            self._set_monitor_view(active)
-            self._update_plot_body_layout()
-        elif self._run_state == "idle":
-            self._refresh_live_monitor()
-
-    def _populate_monitor_setup(self) -> None:
-        config = self._live_config
-        if config is None:
-            return
-        current = config.measure_scpi == "CURR"
-        acquisition = config.sweep_kind.value.title()
-        if config.sweep_kind is SweepKind.CONSTANT_TIME:
-            profile = (
-                "Fast"
-                if config.fast_acquisition
-                else "Custom" if config.custom_acquisition else "Standard"
-            )
-            acquisition += f" · {profile}"
-        measure_range = (
-            "Auto"
-            if config.auto_measure_range
-            else self._format_eng_value(config.measure_range, "A" if current else "V").lstrip("+")
-        )
-        lines = [
-            ("Mode", "Source V → Measure I" if current else "Source I → Measure V"),
-            ("Acquisition", acquisition),
-            ("Initial range", measure_range),
-            ("Integration", f"{config.nplc:g} NPLC"),
-            (
-                "Connection",
-                f"{self._display_terminal(config.terminal.value)} · {self._display_sense(config.sense_mode.value)}",
-            ),
-        ]
-        if config.sweep_kind is SweepKind.CONSTANT_TIME:
-            lines.append(
-                ("Duration", "Until STOP" if config.continuous_time else f"{config.duration_s:g} s")
-            )
-        for child in self.monitor_setup.winfo_children():
-            child.destroy()
-        ttk.Label(self.monitor_setup, text="Run settings", style="TraceTitle.TLabel").pack(
-            anchor="w", pady=(0, 4)
-        )
-        for title, value in lines:
-            ttk.Label(self.monitor_setup, text=title, style="Muted.TLabel").pack(
-                anchor="w", pady=(12, 1)
-            )
-            ttk.Label(self.monitor_setup, text=value, style="Card.TLabel").pack(anchor="w")
-
-    def _set_monitor_view(self, enabled: bool) -> None:
-        """Swap only the left pane. The existing canvas and editor stay alive."""
-        if enabled != self._monitor_view:
-            self._monitor_view = enabled
-            if enabled:
-                self._setup_width = self.main_pane.sashpos(0)
-                self._restore_drawer = self._drawer_open
-                self.main_pane.forget(self.content_frame)
-                self._hide_drawer()
-            else:
-                if str(self.monitor_setup) in self.main_pane.panes():
-                    self.main_pane.forget(self.monitor_setup)
-                self.main_pane.insert(0, self.content_frame, weight=1)
-                if self._restore_drawer:
-                    self._show_drawer()
-                self.root.after_idle(self._restore_setup_width)
-            self.monitor_toggle.configure(text="Show setup" if enabled else "Live Monitor")
-        self._size_workspace()
-
-    def _restore_setup_width(self) -> None:
-        if not self._monitor_view:
-            self.main_pane.sashpos(0, self._setup_width)
-            self._size_workspace()
-
-    def _size_workspace(self, _event=None) -> None:
-        width = self.main_pane.winfo_width()
-        if width <= 1:
-            return
-        if self._monitor_view:
-            show = (
-                self._monitor_active
-                and width >= 850
-                and self.main_pane.winfo_height() >= self.monitor_setup.winfo_reqheight()
-            )
-            visible = str(self.monitor_setup) in self.main_pane.panes()
-            if show and not visible:
-                self.main_pane.insert(0, self.monitor_setup, weight=0)
-                self.main_pane.sashpos(0, max(204, self.monitor_setup.winfo_reqwidth()))
-            elif not show and visible:
-                self.main_pane.forget(self.monitor_setup)
-        else:
-            compact = self.root.winfo_width() < 955
-            if compact and self._drawer_open and not self._compact_window:
-                self._hide_drawer()
-            self._compact_window = compact
-            sash = self.main_pane.sashpos(0)
-            bound = max(282, min(width - 330, sash))
-            if sash != bound:
-                self.main_pane.sashpos(0, bound)
+            self._close_run_settings()
+            self._show_nav("Plot")
+            sync_charts(self, active)
+            self._refresh_time_history_live_controls()
+        self._sync_tool_actions()
+        self._refresh_live_monitor()
+        self._refresh_nav_scaling()

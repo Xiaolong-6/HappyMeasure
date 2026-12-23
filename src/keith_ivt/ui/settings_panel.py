@@ -10,8 +10,9 @@ class SettingsPanelMixin(UiMixinTyping):
     """Build the user-facing Settings page and its developer-only section."""
 
     def _settings_group(self, parent, heading: str) -> ttk.Frame:
-        box = ttk.Frame(parent, style="Card.TFrame", padding=(10, 9))
-        box.pack(fill="x", padx=8, pady=4)
+        box = ttk.Frame(parent, padding=(8, 10))
+        self._settings_groups.append(box)
+        box.grid(row=len(self._settings_groups) - 1, column=0, sticky="new")
         box.columnconfigure(1, weight=1)
         ttk.Label(box, text=heading, style="SettingsHeading.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 6)
@@ -77,8 +78,19 @@ class SettingsPanelMixin(UiMixinTyping):
         except Exception:
             pass
 
+    def _fit_settings(self, event) -> None:
+        # Keep the action and diagnostic groups reachable at larger UI scales.
+        columns = 2 if event.width >= max(920, 88 * self.ui_font_size.get()) else 1
+        for col in range(2):
+            event.widget.columnconfigure(
+                col, weight=int(col < columns), uniform="settings" if col < columns else ""
+            )
+        for index, box in enumerate(self._settings_groups):
+            box.grid_configure(row=index // columns, column=index % columns)
+
     def _build_settings_panel(self, parent) -> None:
-        self._section_title(parent, "Settings")
+        self._settings_groups: list[ttk.Frame] = []
+        parent.bind("<Configure>", self._fit_settings, add="+")
         developer_tools = self._ensure_developer_tools_var()
 
         display = self._settings_group(parent, "Front panel")

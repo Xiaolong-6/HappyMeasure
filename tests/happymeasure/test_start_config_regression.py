@@ -37,20 +37,20 @@ def test_make_config_imports_model_enums_after_decomposition() -> None:
 
 
 def test_plot_toolbar_fills_width_for_wrapping_without_residual_empty_column() -> None:
-    plot = source_text("ui/plot_panel.py")
+    plot = source_text("ui/workbench/charts.py")
     assert 'toolbar.grid(row=0, column=0, sticky="ew"' in plot
     assert "toolbar.columnconfigure(1, weight=1)" in plot
-    assert "view toolbar take the available width" in plot
+    assert "app.views_frame" in plot
 
 
 def test_visual_polish_uses_explicit_scrollbar_and_status_styles() -> None:
     scaffold = source_text("ui/ui_scaffold.py")
-    plot = source_text("ui/plot_panel.py")
+    plot = source_text("ui/workbench/charts.py")
     status = source_text("ui/status_bar.py")
     operator = source_text("ui/operator_bar.py")
     assert 'style="Vertical.TScrollbar"' in scaffold
     assert 'style="Vertical.TScrollbar"' in plot
-    assert 'style="StatusCell.TLabel"' in status
+    assert 'style="Muted.TLabel"' in status
     assert "controls.winfo_reqwidth()" in operator
 
 

@@ -124,9 +124,7 @@ def _capture_happymeasure(scratch: Path) -> None:
         app.root.update()
         _capture_tk(app.root, SCREENSHOTS / "happymeasure-sweep-result.png")
 
-        app._last_source_value = 0.150
-        app._last_measured_value = 15e-6
-        app._refresh_live_measurement_status()
+        # Keep the actual last simulator sample consistent with the recorded trace.
         app._open_front_panel_popup(auto_open=False)
         popup = app._front_panel_window
         if popup is None:

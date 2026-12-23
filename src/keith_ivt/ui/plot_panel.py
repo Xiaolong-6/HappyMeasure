@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from functools import partial
 import time
 from typing import Any
 import warnings
 from tkinter import StringVar, Toplevel, filedialog, ttk
 
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import EngFormatter, ScalarFormatter
 
@@ -23,7 +21,8 @@ from keith_ivt.ui.time_plot_settings import (
     normalize_refresh_interval_ms,
     time_marker_for,
 )
-from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.charts import build_charts, export_chart, fit_annotations, sync_charts
+from keith_ivt.ui.workbench.cursor import Samples
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -38,180 +37,7 @@ class PlotPanelMixin(UiMixinTyping):
     _live_plot_failed = False
 
     def _build_plot_panel(self) -> None:
-        self.plot_frame.rowconfigure(1, weight=1)
-        self.plot_frame.columnconfigure(0, weight=1)
-
-        toolbar = ttk.Frame(self.plot_frame, style="Toolbar.TFrame", padding=(8, 5))
-        # Let the view toolbar take the available width so buttons wrap with the
-        # window instead of floating in a fixed-size island.
-        toolbar.grid(row=0, column=0, sticky="ew", padx=(4, 8), pady=(0, 6))
-        toolbar.columnconfigure(1, weight=1)
-
-        self.views_label = ttk.Label(toolbar, text="Views", style="Card.TLabel")
-        self.views_label.grid(row=0, column=0, padx=(0, 8), sticky="w")
-        self.views_frame = ttk.Frame(toolbar, style="ToolbarInner.TFrame")
-        self.views_frame.grid(row=0, column=1, sticky="ew")
-        self.views_frame.bind("<Configure>", lambda _e: self._update_plot_view_layout(), add="+")
-        toolbar.bind("<Configure>", lambda _e: self._update_plot_view_layout(), add="+")
-        self.plot_view_buttons = {}
-        short_names = {
-            PlotView.LINEAR: "Linear",
-            PlotView.LOG_ABS: "Log",
-            PlotView.V_OVER_I: "V/I",
-            PlotView.DV_DI: "dV/dI",
-            PlotView.SIGNAL_TIME: "Time",
-        }
-        for col, view in enumerate(
-            [
-                PlotView.LINEAR,
-                PlotView.LOG_ABS,
-                PlotView.V_OVER_I,
-                PlotView.DV_DI,
-                PlotView.SIGNAL_TIME,
-            ]
-        ):
-            btn = ttk.Button(
-                self.views_frame,
-                text=short_names[view],
-                width=max(3, len(short_names[view])),
-                style=(
-                    "ToggleOn.TButton" if self.plot_view_vars[view].get() else "ToggleOff.TButton"
-                ),
-                command=partial(self._toggle_plot_view, view),
-                takefocus=False,
-            )
-            btn.grid(row=0, column=col, padx=(0 if col == 0 else 5, 0), pady=(0, 0), sticky="w")
-            self.plot_view_buttons[view] = btn
-            add_tip(btn, f"Toggle the {view.value} plot view.")
-
-        # Keep this toolbar view-only; plot image actions live in the plot context menu,
-        # while data import/export actions live in the trace-list context menu.
-
-        self.plot_trace_pane = ttk.PanedWindow(
-            self.plot_frame, orient="vertical", style="Nordic.TPanedwindow"
-        )
-        self.plot_trace_pane.grid(row=1, column=0, sticky="nsew", padx=(4, 8), pady=(0, 8))
-        self.plot_trace_pane.bind("<Configure>", self._fit_trace_splitter, add="+")
-
-        self.plot_body = ttk.Frame(self.plot_trace_pane, style="App.TFrame")
-        self.plot_body.rowconfigure(0, weight=1)
-        self.plot_body.columnconfigure(0, weight=1)
-        self.plot_body.columnconfigure(1, weight=0)
-        self.plot_body.bind("<Configure>", lambda _e: self._update_plot_body_layout(), add="+")
-
-        self.figure = Figure(figsize=(7, 5), dpi=100, facecolor=self._palette["plot_bg"])
-        self.canvas = FigureCanvasTkAgg(self.figure, master=self.plot_body)
-        self.canvas_widget = self.canvas.get_tk_widget()
-        self.canvas_widget.configure(background=self._palette["plot_bg"], highlightthickness=0)
-        self.canvas_widget.grid(row=0, column=0, sticky="nsew", padx=(0, 8), pady=0)
-        self.canvas_widget.bind("<MouseWheel>", self._on_plot_mousewheel, add="+")
-        self.canvas_widget.bind("<Button-4>", self._on_plot_mousewheel, add="+")
-        self.canvas_widget.bind("<Button-5>", self._on_plot_mousewheel, add="+")
-        self.canvas_widget.bind("<Button-3>", self._show_plot_context_menu_tk, add="+")
-        self.canvas_widget.bind("<Control-Button-1>", self._show_plot_context_menu_tk, add="+")
-        self._mpl_double_click_cid = self.canvas.mpl_connect(
-            "button_press_event", self._on_mpl_plot_click
-        )
-        self._mpl_release_cid = self.canvas.mpl_connect(
-            "button_release_event", self._on_mpl_plot_release
-        )
-        self._mpl_motion_cid = self.canvas.mpl_connect(
-            "motion_notify_event", self._on_mpl_plot_motion
-        )
-
-        # Initialize plot performance optimizer
-        from keith_ivt.ui.plot_optimizer import FastPlotRenderer
-
-        self._plot_renderer = FastPlotRenderer(self.figure, max_points=2000)
-
-        self.trace_panel = ttk.Frame(self.plot_trace_pane, style="Card.TFrame", padding=(8, 3))
-        self.trace_panel.rowconfigure(1, weight=1)
-        self.trace_panel.columnconfigure(0, weight=1)
-        header = ttk.Frame(self.trace_panel, style="Card.TFrame")
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 3))
-        header.columnconfigure(0, weight=1)
-        self.trace_title_text = StringVar(value="Traces (0)")
-        ttk.Label(header, textvariable=self.trace_title_text, style="TraceTitle.TLabel").grid(
-            row=0, column=0, sticky="w"
-        )
-        ttk.Button(
-            header,
-            text="Export all CSV",
-            width=13,
-            command=self.save_all_traces,
-        ).grid(row=0, column=1, sticky="e", padx=(4, 6))
-        ttk.Button(
-            header,
-            text="Columns",
-            width=8,
-            command=self._show_trace_column_menu_from_button,
-        ).grid(row=0, column=2, sticky="e")
-
-        legend_box = ttk.Frame(self.trace_panel, style="Card.TFrame")
-        legend_box.grid(row=1, column=0, sticky="nsew")
-        legend_box.rowconfigure(0, weight=1)
-        legend_box.columnconfigure(0, weight=1)
-        self.trace_tree = ttk.Treeview(
-            legend_box,
-            columns=("show", "color", "name", "operator", "mode", "sweep", "points", "start"),
-            show="headings",
-            selectmode="extended",
-            height=7,
-        )
-        self._trace_columns = {
-            "show": ("Vis", 44),
-            "color": ("Color", 78),
-            "name": ("Name", 150),
-            "operator": ("Operator", 90),
-            "mode": ("Mode", 70),
-            "sweep": ("Type", 78),
-            "points": ("Pts", 58),
-            "start": ("Start", 145),
-        }
-        for col_name, (title, width) in self._trace_columns.items():
-            self.trace_tree.heading(col_name, text=title)
-            self.trace_tree.column(
-                col_name, width=width, minwidth=0, stretch=col_name in {"name", "start"}
-            )
-        self._apply_trace_column_visibility()
-        self.trace_tree.grid(row=0, column=0, sticky="nsew")
-        yscroll = ttk.Scrollbar(
-            legend_box,
-            orient="vertical",
-            command=self.trace_tree.yview,
-            style="Vertical.TScrollbar",
-        )
-        yscroll.grid(row=0, column=1, sticky="ns")
-        xscroll = ttk.Scrollbar(legend_box, orient="horizontal", command=self.trace_tree.xview)
-        xscroll.grid(row=1, column=0, sticky="ew")
-
-        def scroll_range(first, last):
-            xscroll.set(first, last)
-            if float(first) <= 0 and float(last) >= 1:
-                xscroll.grid_remove()
-            else:
-                xscroll.grid()
-
-        self.trace_tree.configure(yscrollcommand=yscroll.set, xscrollcommand=scroll_range)
-        self.trace_tree.bind("<ButtonRelease-1>", self._on_tree_click, add="+")
-        self.trace_tree.bind("<<TreeviewSelect>>", self._on_trace_selection_changed, add="+")
-        self.trace_tree.bind("<Double-1>", self.rename_selected_trace, add="+")
-        self.trace_tree.bind("<Button-3>", self._show_trace_context_menu, add="+")
-        self.trace_tree.bind("<Delete>", self.delete_selected_trace, add="+")
-        self.trace_tree.bind("<BackSpace>", self.delete_selected_trace, add="+")
-        add_tip(
-            self.trace_tree,
-            "Click Vis (☑/☐) to show/hide. Ctrl/Cmd+click or Shift+click to multi-select. Delete removes selected traces. Double-click to rename. Right-click for menu.",
-        )
-        self.trace_menu = None
-        self.empty_plot = ttk.Frame(self.plot_body, style="Card.TFrame", padding=(14, 8))
-        ttk.Label(self.empty_plot, text="No traces yet", style="TraceTitle.TLabel").pack()
-        ttk.Label(
-            self.empty_plot, text="Start a sweep or open saved data.", style="Muted.TLabel"
-        ).pack(pady=(4, 10))
-        ttk.Button(self.empty_plot, text="Import CSV", command=self.import_csv).pack()
-        self._plot_trace_sash_initialized = False
-        self._ensure_plot_trace_panes(show_plot=True, show_trace=False)
+        build_charts(self)
 
     def _pane_contains(self, widget) -> bool:
         if not hasattr(self, "plot_trace_pane"):
@@ -234,31 +60,22 @@ class PlotPanelMixin(UiMixinTyping):
         else:
             self.plot_trace_pane.add(widget)
 
-    def _fit_trace_splitter(self, event) -> None:
-        """Shrinking the window must leave a reachable trace row and a visible plot."""
-        if not self._pane_contains(self.trace_panel) or event.height < 160:
-            return
-        sash = self.plot_trace_pane.sashpos(0)
-        limit = max(80, event.height - 125)
-        if sash > limit or sash < min(limit, int(event.height * 0.4)):
-            self.plot_trace_pane.sashpos(0, min(limit, int(event.height * 0.70)))
+    def _remember_trace_height(self, _event) -> None:
+        pane = self.plot_trace_pane
+        if self._pane_contains(self.trace_panel):
+            self._trace_height = pane.winfo_height() - pane.sashpos(0)
 
-    def _initialize_plot_trace_sash(self) -> None:
-        """Give the plot pane most of the height while keeping the trace pane visible."""
-        if getattr(self, "_plot_trace_sash_initialized", False):
+    def _fit_trace_splitter(self, _event=None) -> None:
+        """Give growth to the canvas, retaining the user’s preferred tray height."""
+        if not self._pane_contains(self.trace_panel):
             return
-        if not self._pane_contains(self.plot_body) or not self._pane_contains(self.trace_panel):
+        pane = self.plot_trace_pane
+        height = pane.winfo_height()
+        if height < 110:
             return
-        try:
-            height = max(1, self.plot_trace_pane.winfo_height())
-            if height > 80:
-                self.plot_trace_pane.sashpos(0, max(80, height - max(125, int(height * 0.30))))
-                self._plot_trace_sash_initialized = True
-            else:
-                self.root.after(80, self._initialize_plot_trace_sash)
-        except Exception as exc:
-            self.log_event(f"Plot/trace splitter init skipped: {exc}")
-            self._plot_trace_sash_initialized = True
+        preferred = getattr(self, "_trace_height", self.trace_panel.winfo_reqheight() + 8)
+        tray = min(max(112, preferred), height - max(min(148, height - 108), int(height * 0.25)))
+        pane.sashpos(0, height - tray)
 
     def _ensure_plot_trace_panes(self, show_plot: bool = True, show_trace: bool = True) -> None:
         """Show plot and trace panels in a vertical, draggable splitter."""
@@ -269,98 +86,27 @@ class PlotPanelMixin(UiMixinTyping):
             # removing it caused a blue empty background on some Windows/Tk builds.
             self._safe_add_plot_trace_pane(self.plot_body, before_trace=True)
             if show_trace:
-                self._safe_add_plot_trace_pane(self.trace_panel)
-                self.root.after_idle(self._initialize_plot_trace_sash)
+                if not self._pane_contains(self.trace_panel):
+                    self._safe_add_plot_trace_pane(self.trace_panel)
+                    self.root.after_idle(self._fit_trace_splitter)
             elif self._pane_contains(self.trace_panel):
                 self.plot_trace_pane.forget(self.trace_panel)
-                self._plot_trace_sash_initialized = False
         except Exception as exc:
             self.log_event(f"Plot/trace pane update failed: {exc}")
 
-    def _update_plot_view_layout(self) -> None:
-        """Wrap plot-view buttons so narrow windows do not clip the toolbar."""
-        if not hasattr(self, "views_frame") or not hasattr(self, "plot_view_buttons"):
-            return
-        try:
-            width = max(1, self.views_frame.winfo_width() or (self.plot_frame.winfo_width() - 120))
-            if self.views_frame.master.winfo_width() < 470:
-                self.views_label.grid_remove()
-            else:
-                self.views_label.grid()
-            required = [button.winfo_reqwidth() + 5 for button in self.plot_view_buttons.values()]
-            per_row = 5 if width >= sum(required) else (3 if width >= 3 * max(required) else 2)
-            ordered = [
-                PlotView.LINEAR,
-                PlotView.LOG_ABS,
-                PlotView.V_OVER_I,
-                PlotView.DV_DI,
-                PlotView.SIGNAL_TIME,
-            ]
-            for idx, view in enumerate(ordered):
-                btn = self.plot_view_buttons.get(view)
-                if btn is None:
-                    continue
-                row, col = divmod(idx, per_row)
-                label = str(btn.cget("text"))
-                btn.configure(width=max(3, len(label)))
-                btn.grid_configure(
-                    row=row,
-                    column=col,
-                    padx=(0 if col == 0 else 5, 0),
-                    pady=(0 if row == 0 else 5, 0),
-                    sticky="ew",
-                )
-            for col in range(5):
-                self.views_frame.columnconfigure(
-                    col,
-                    weight=1 if col < per_row else 0,
-                    minsize=0,
-                    uniform=(
-                        "plot_view_buttons" if col < per_row and width >= 5 * max(required) else ""
-                    ),
-                )
-        except Exception:
-            pass
-
     def _update_plot_body_layout(self) -> None:
-        """Keep plot and traces split by a draggable sash; never overlay traces on plots."""
-        if not hasattr(self, "plot_body") or not hasattr(self, "trace_panel"):
-            return
-        live_only = bool(
-            getattr(self, "_plot_live_only", False)
-            or getattr(self, "_run_state", "idle") in {"running", "paused", "stopping"}
-        )
-        try:
-            self.canvas_widget.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
-            show_results = not live_only and bool(self._datasets.all())
-            self._ensure_plot_trace_panes(show_plot=True, show_trace=show_results)
-            if live_only or show_results or not self._selected_views():
-                self.empty_plot.grid_remove()
-            else:
-                self.empty_plot.grid(row=0, column=0)
-        except Exception:
-            pass
+        if hasattr(self, "trace_panel"):
+            sync_charts(self, self._run_state in {"running", "preparing", "paused", "stopping"})
 
     def _toggle_plot_view(self, view: PlotView) -> None:
         self.plot_view_vars[view].set(not self.plot_view_vars[view].get())
         self._on_plot_view_changed()
 
     def _refresh_plot_view_buttons(self) -> None:
-        for view, btn in getattr(self, "plot_view_buttons", {}).items():
-            try:
-                btn.configure(
-                    style=(
-                        "ToggleOn.TButton"
-                        if self.plot_view_vars[view].get()
-                        else "ToggleOff.TButton"
-                    )
-                )
-            except Exception as e:
-                # Silently ignore widget state errors (widget may be destroyed)
-                import logging
-
-                logger = logging.getLogger("keith_ivt.ui.plot_panel")
-                logger.debug(f"Failed to update plot view button style: {e}")
+        for view, button in getattr(self, "plot_view_buttons", {}).items():
+            style = "CurrentView" if self.plot_view_vars[view].get() else "View"
+            button.configure(style=f"{style}.TButton")
+            self.view_underlines[view].configure(style=f"{style}.TFrame")
 
     def _on_plot_view_changed(self) -> None:
         self._refresh_plot_view_buttons()
@@ -648,6 +394,8 @@ class PlotPanelMixin(UiMixinTyping):
             pass
         if hasattr(self, "_refresh_monitor_stats"):
             self._refresh_monitor_stats()
+        if hasattr(self, "_refresh_time_history_live_controls"):
+            self._refresh_time_history_live_controls()
         live = bool(getattr(self, "_run_state", "idle") in {"running", "paused", "stopping"})
         if live:
             self._redraw_all_plots(live_only=True, force=True)
@@ -703,6 +451,17 @@ class PlotPanelMixin(UiMixinTyping):
             selected_trace_ids = {traces[0].trace_id}
         live_full_result = None
         live_config = self._live_config if self._live_points else None
+        if not traces and live_config is None:
+            if self._datasets.all() and not getattr(self, "_plot_live_only", False):
+                figure.text(
+                    0.5,
+                    0.5,
+                    "Select a trace to display",
+                    ha="center",
+                    va="center",
+                    color=self._palette["muted"],
+                )
+            return []
         for idx, view in enumerate(views, start=1):
             ax = figure.add_subplot(rows, cols, idx)
             setattr(ax, "_happy_view", view)
@@ -735,6 +494,14 @@ class PlotPanelMixin(UiMixinTyping):
                         ax.set_xscale("log")
                     else:
                         ax.set_yscale("log")
+            compare = (
+                not live_config
+                and 1 <= len(traces) <= 4
+                and view in (PlotView.LINEAR, PlotView.LOG_ABS)
+                and not self._is_view_swapped(view)
+                and len({trace.result.config.mode for trace in traces}) == 1
+            )
+            series = []
             for trace in traces:
                 x, y, xlabel, ylabel, title, y_is_log, swapped = self._prepare_view_data(
                     trace.result, view
@@ -745,18 +512,25 @@ class PlotPanelMixin(UiMixinTyping):
                 marker = self._marker_for_view(view, point_count)
                 linestyle = self._linestyle_for_view(view, marker)
                 is_selected = trace.trace_id in selected_trace_ids
-                ax.plot(
+                (line,) = ax.plot(
                     x,
                     y,
                     marker=marker,
-                    linestyle=linestyle,
-                    linewidth=2.4 if is_selected else 0.9,
-                    alpha=1.0 if is_selected else 0.35,
+                    markersize=4 if is_selected else 3,
+                    linestyle="--" if not is_selected and linestyle == "-" else linestyle,
+                    linewidth=1.65 if is_selected else 1.25,
+                    alpha=1.0 if is_selected else 0.86,
                     zorder=4 if is_selected else 2,
                     label=trace.name,
                     color=getattr(trace, "color", None),
                 )
-                ax.set_title(title, color=self._palette["fg"])
+                if compare:
+                    samples = Samples.from_line(line, f"#{trace.trace_id:02}", is_selected)
+                    if samples is not None:
+                        series.append(samples)
+                ax.set_title(
+                    title if len(views) > 1 else "", color=self._palette["fg"], fontsize=10
+                )
                 ax.set_xlabel(xlabel, color=self._palette["fg"])
                 ax.set_ylabel(ylabel, color=self._palette["fg"])
                 if y_is_log:
@@ -764,14 +538,17 @@ class PlotPanelMixin(UiMixinTyping):
                         ax.set_xscale("log")
                     else:
                         ax.set_yscale("log")
+            if series and len(series) == len(traces):
+                setattr(ax, "_inspectable", sorted(series, key=lambda s: not s.selected))
             if traces or live_result is not None:
-                leg = ax.legend(fontsize=8, frameon=False)
+                leg = ax.legend(fontsize=9, frameon=False)
                 for text in leg.get_texts():
                     text.set_color(self._palette["fg"])
             self._format_axis_numbers(ax)
-            ax.grid(True, alpha=0.35, color=self._palette["grid"])
+            ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
             axes.append(ax)
         self._apply_figure_layout(figure)
+        fit_annotations(figure)
         return axes
 
     def _configure_live_axis(
@@ -803,15 +580,20 @@ class PlotPanelMixin(UiMixinTyping):
         ax._happy_view = view
         if previous_signature is not None and hasattr(self, "_plot_renderer"):
             self._plot_renderer.reset_axis_policy_for(ax)
-        ax.set_title(title, color=self._palette["fg"])
+        ax.set_facecolor(self._palette["plot_bg"])
+        ax.set_title(
+            title if len(self._selected_views()) > 1 else "", color=self._palette["fg"], fontsize=10
+        )
         ax.set_xlabel(xlabel, color=self._palette["fg"])
         ax.set_ylabel(ylabel, color=self._palette["fg"])
         ax.set_xscale("log" if y_is_log and swapped else "linear")
         ax.set_yscale("log" if y_is_log and not swapped else "linear")
+        if hasattr(self, "plot_number_format"):
+            self._format_axis_numbers(ax)
         ax.tick_params(colors=self._palette["muted"])
         for spine in ax.spines.values():
             spine.set_color(self._palette["grid"])
-        ax.grid(True, alpha=0.35, color=self._palette["grid"])
+        ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
         ax._happy_live_axis_signature = signature
 
     def _update_live_plot_incremental(self, *, force: bool = False) -> None:
@@ -849,7 +631,7 @@ class PlotPanelMixin(UiMixinTyping):
                         color=self._palette["muted"],
                         fontsize=12,
                     )
-                    ax.grid(True, alpha=0.35, color=self._palette["grid"])
+                    ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
             self._axes = []
             try:
                 self.canvas.draw_idle()
@@ -926,6 +708,8 @@ class PlotPanelMixin(UiMixinTyping):
                 ax = axes[idx]
                 self._configure_live_axis(ax, view, title, xlabel, ylabel, y_is_log, swapped)
 
+            if getattr(self, "_axes", None) != axes:
+                fit_annotations(self.figure)
             # Draw incrementally
             self._plot_renderer.draw_incremental(axes, data_series, force=force)
             self._axes = axes
@@ -956,12 +740,24 @@ class PlotPanelMixin(UiMixinTyping):
                 logger.exception("Could not display the live plot error")
 
     def _redraw_all_plots(self, live_only: bool = False, *, force: bool = False) -> None:
+        annotation = getattr(self, "_plot_hover_annotation", None)
+        if annotation is not None:
+            annotation.remove()
+        # Context-menu changes during acquisition must keep the same isolated
+        # live canvas as view changes and avoid mixing in historical traces.
+        if not live_only and getattr(self, "_run_state", None) in {"running", "paused", "stopping"}:
+            live_only = force = True
+            if hasattr(self, "_plot_renderer"):
+                self._plot_renderer.reset()
+                self.figure.set_facecolor(self._palette["plot_bg"])
         # A new run or an explicit display change can retry a failed plot.
         if force or not live_only:
             self._live_plot_failed = False
         elif self._live_plot_failed:
             return
         self._plot_live_only = bool(live_only)
+        if hasattr(self, "_linked_cursor"):
+            self._linked_cursor.invalidate()
         self._plot_hover_annotation = None
         self._plot_pan_state = None
 
@@ -971,8 +767,6 @@ class PlotPanelMixin(UiMixinTyping):
             return
 
         # Full redraw for non-live plots
-        if hasattr(self, "_refresh_time_history_live_controls"):
-            self._refresh_time_history_live_controls()
         self._update_plot_body_layout()
         self._axes = self._plot_data_on_figure(self.figure)
         try:
@@ -1025,6 +819,13 @@ class PlotPanelMixin(UiMixinTyping):
         if state is not None:
             self._drag_pan_plot(event)
             return
+        cursor = getattr(self, "_linked_cursor", None)
+        if cursor is not None and cursor.move(event, self._palette):
+            annotation = getattr(self, "_plot_hover_annotation", None)
+            if annotation is not None and annotation.get_visible():
+                annotation.set_visible(False)
+                self.canvas.draw_idle()
+            return
         self._update_plot_hover_annotation(event)
 
     def _drag_pan_plot(self, event) -> None:
@@ -1068,8 +869,10 @@ class PlotPanelMixin(UiMixinTyping):
         return f"{value:.6g}"
 
     def _hide_plot_hover_annotation(self) -> None:
+        if hasattr(self, "_linked_cursor"):
+            self._linked_cursor.clear()
         annotation = getattr(self, "_plot_hover_annotation", None)
-        if annotation is not None:
+        if annotation is not None and annotation.get_visible():
             try:
                 annotation.set_visible(False)
                 self.canvas.draw_idle()
@@ -1117,6 +920,8 @@ class PlotPanelMixin(UiMixinTyping):
         ax, line, x, y = nearest
         annotation = getattr(self, "_plot_hover_annotation", None)
         if annotation is None or getattr(annotation, "axes", None) is not ax:
+            if annotation is not None:
+                annotation.remove()
             annotation = ax.annotate(
                 "",
                 xy=(x, y),
@@ -1137,6 +942,7 @@ class PlotPanelMixin(UiMixinTyping):
                 },
                 zorder=10,
             )
+            annotation.set_in_layout(False)
             self._plot_hover_annotation = annotation
         label = line.get_label()
         if label.startswith("_"):
@@ -1160,6 +966,7 @@ class PlotPanelMixin(UiMixinTyping):
         )
         if not path:
             return False
-        self.figure.savefig(path, facecolor=self.figure.get_facecolor(), bbox_inches="tight")
+        self._hide_plot_hover_annotation()
+        export_chart(self.figure, path)
         self.log_event(f"Saved figure: {path}")
         return True

@@ -256,50 +256,9 @@ class HardwareControllerMixin(UiMixinTyping):
                 pass
 
     def _set_sweep_fields_state(self) -> None:
-        editable = bool(
-            self._connected
-            and getattr(self, "_run_state", "idle") in {"idle", "stopped", "completed", "aborted"}
-        )
-        state = "normal" if editable else "disabled"
-        for attr in ("mode_combo", "sweep_kind_combo", "debug_model_row"):
-            widget = getattr(self, attr, None)
-            try:
-                if widget and widget.winfo_exists():
-                    widget.configure(state="readonly" if state == "normal" else "disabled")
-            except Exception:
-                pass
-        for box_attr in ("dynamic_box", "common_box"):
-            box = getattr(self, box_attr, None)
-            try:
-                if box and box.winfo_exists():
-                    for child in box.winfo_children():
-                        try:
-                            child.configure(state=state)
-                        except Exception as e:
-                            # Log widget configuration errors at debug level
-                            import logging
-
-                            logger = logging.getLogger("keith_ivt.ui.hardware_controller")
-                            logger.debug(f"Failed to configure child widget state: {e}")
-                            for sub in getattr(child, "winfo_children", lambda: [])():
-                                try:
-                                    sub.configure(state=state)
-                                except Exception as e2:
-                                    logger.debug(f"Failed to configure sub-widget state: {e2}")
-            except Exception as e:
-                import logging
-
-                logger = logging.getLogger("keith_ivt.ui.hardware_controller")
-                logger.debug(f"Failed to update dynamic controls state: {e}")
-        try:
-            self._update_time_duration_state()
-        except Exception:
-            pass
-        try:
-            self._update_hysteresis_state()
-        except Exception:
-            pass
-        self._update_range_state()
+        editor = getattr(self, "_program_editor", None)
+        if editor is not None:
+            editor.sync_controls()
 
     def _set_operator_identity_state(self) -> None:
         state = (

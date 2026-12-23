@@ -61,7 +61,10 @@ def test_settings_diagnostics_rebuild_keeps_bottom_buttons_scrollable() -> None:
         assert report.overall == PASS
         assert scrollregion[3] >= bottom
         assert scrollregion[3] > app.content_canvas.winfo_height()
-        assert hardware_button.bind("<MouseWheel>")
+        app.content_canvas.yview_moveto(0)
+        hardware_button.event_generate("<MouseWheel>", delta=-120)
+        app.root.update_idletasks()
+        assert app.content_canvas.yview()[0] > 0
         assert ui_button.winfo_exists()
     finally:
         app.root.destroy()

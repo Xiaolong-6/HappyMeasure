@@ -21,10 +21,20 @@ Expected:
 - stop/pause flags do not leak into the next run;
 - partial/aborted data are not presented as a normal completed run.
 
+## Setup and review with the simulator
+
+1. Choose Simulator in Hardware. Change sense between two and four wires, confirm the diagram follows, then Connect.
+2. Open Edit setup. Run Step, then repeat with a second device name and the same source coordinates. Confirm the last source and measured value match the last CSV row for each selected trace.
+3. Edit the next device name and choose Done. Select the earlier result. Run settings must describe the recorded run and Next run must keep the new name. Disconnect and verify the live indicator changes while recorded data remains identifiable.
+4. Reconnect. Enable Linear and Log and hover on Linear. Check the source coordinate on both, the signed difference against the two saved samples and the absence of a difference for unmatched coordinates. Check that the hover label is absent from exported images.
+5. Attempt a change of kind and cancel the existing-trace prompt. Verify the traces remain. Save or clear explicitly before changing to Adaptive. Enter two segments, enable Forward + reverse and check the total against the forward count with a single turning point.
+6. Open Time, change the acquisition profile, then Discard edits. Reopen and verify the earlier kind, timing and draft fields. An explicitly cleared trace stays cleared.
+7. Run Time and open View setup. Check fields are locked, STOP stays accessible and Back to plot preserves the live run. Confirm a fresh start clears stale live readings.
+
 ## Constant-Time / Time plot
 
 1. Select Constant Time with Standard acquisition and run a short trace.
-2. Open Advanced Acquisition and verify Standard/Fast/Custom enable/disable behavior.
+2. Switch among Standard, Fast and Custom. Check the Custom tab and dependent fields are available only for supported configurations.
 3. In Time plot settings, exercise marker `Auto`, `On`, and `Off`.
 4. Select `Last N` with a small N and run long enough to exceed it.
 5. Confirm the live view follows the latest points without obvious axis/canvas flashing.
