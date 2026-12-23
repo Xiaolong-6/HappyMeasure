@@ -6,7 +6,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b8** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b9** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 

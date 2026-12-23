@@ -6,7 +6,7 @@ Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the applica
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b8**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b9**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -82,7 +82,9 @@ Before using real hardware, read `docs/HARDWARE_VALIDATION_PROTOCOL.md`. Hardwar
 
 The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communication/control smoke including output-off verification, Standard/Fast acquisition, pause/resume, Stop/restart and SCPI-order checks. That evidence remains applicable while later changes do not alter the hardware I/O or safety boundary. It does **not** claim quantitative analog accuracy, passive-load validation, arbitrary DUT validation, or validation of every 2400-family model.
 
-## Classic workbench screenshots
+## Screenshots
+
+The React preview includes the Step comparison, Adaptive, live Time Fast and narrow More menu captures inside the portable folder under `docs/screenshots`. The images below document the classic workbench.
 
 These images show the development build running with the built-in simulator on a Linux Tk desktop. Windows fonts and scaling may differ. Refresh these images from the final source candidate before publication. Hardware checks are tracked separately in [validation status](docs/VALIDATION_STATUS.md).
 

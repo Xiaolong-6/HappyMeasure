@@ -228,6 +228,14 @@ async function capture(name) {
   await page.evaluate(() => document.fonts.ready.then(() => true))
   await sleep(400)
   await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' })
+  if (process.env.GITHUB_ACTIONS && name !== 'Step-Comparison') {
+    const jpeg = await page.screenshot({ type: 'jpeg', quality: 81 })
+    console.log('::group::' + name + ' preview (JPEG)')
+    for (const part of jpeg.toString('base64').match(/.{1,4096}/g)) {
+      console.log('HM_' + name.toUpperCase().replaceAll('-', '_') + ':' + part)
+    }
+    console.log('::endgroup::')
+  }
 }
 
 function stats(points) {
