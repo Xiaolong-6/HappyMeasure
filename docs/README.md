@@ -1,5 +1,7 @@
 # HappyMeasure Documentation
 
+The [React desktop guide](REACT_DESKTOP.md) covers the Tauri preview, engine protocol, UI workflows, parity limits and TIME Fast test procedure.
+
 This index is the documentation source of truth. Current behavior belongs in an owner document; obsolete migration diaries and stale version-specific instructions should be removed rather than preserved as active documentation.
 
 ## Start here

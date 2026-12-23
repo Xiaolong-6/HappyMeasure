@@ -1,6 +1,6 @@
 # HappyMeasure Windows Portable Build
 
-HappyMeasure is distributed on Windows as a PyInstaller **onedir** portable folder. Python 3.14-specific exceptions/workarounds live in `WINDOWS_PYTHON314_BUILD.md`.
+This branch builds the [React desktop](REACT_DESKTOP.md) with a Tauri 2 shell and a separate PyInstaller **onedir** measurement engine. The classic Tk application remains available as a separate build.
 
 The current deliverable is:
 
@@ -10,15 +10,15 @@ The former desktop Map Reconstruction portable application was retired from this
 
 ## Standard build
 
-From the repository root, run one of:
-
-```bat
-tools\build\Build_Portable_Windows_App.bat
-```
+For the React desktop, install Node.js 22.12 or newer, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, the Windows SDK and a supported Python. The target PC needs the Microsoft Edge WebView2 Runtime. It needs no system Python, Rust or Node installation. Build from the repository root.
 
 ```powershell
 .\tools\build\Build_Portable_Windows_App.ps1
 ```
+
+The PowerShell build installs dependencies, type-checks and bundles the UI, runs simulator tests in Playwright Chromium, compiles Rust and freezes the Python sidecar. Missing npm and Cargo locks are generated during the build. The ZIP records both locks in `docs/dependencies/` and simulator evidence in `docs/screenshots/`. Before archiving it runs `HappyMeasure.exe --engine-self-test` to check child launch, a UTF-8 handshake, simulator model discovery and clean shutdown. This probe does not open a serial connection. Exit code zero indicates success.
+
+For the classic Tk package, use `.\tools\build\Build_Portable_Windows_App.ps1 -Classic` or `tools\build\Build_Portable_Windows_App.bat`. Both variants write the same output paths. Copy any ZIP you want to keep elsewhere before switching.
 
 The standard launcher uses a supported Windows Python in this order:
 
@@ -28,7 +28,7 @@ Python 3.11
 Python 3.13
 ```
 
-For a Python 3.14-specific build, use the dedicated `Build_Portable_Windows_App_Python314` launcher and read `WINDOWS_PYTHON314_BUILD.md`.
+For a Python 3.14-specific classic build, use the dedicated `Build_Portable_Windows_App_Python314` launcher and read `WINDOWS_PYTHON314_BUILD.md`.
 
 Source release gates must already be green before packaging. Packaging is not a substitute for CI/source validation. Build scripts use dedicated `.venv-build*` environments and never touch the developer `.venv`.
 
@@ -38,11 +38,12 @@ A successful build creates:
 
 ```text
 dist\HappyMeasure\HappyMeasure.exe
+dist\HappyMeasure\HappyMeasure.Engine.exe
 dist\HappyMeasure\_internal\
 dist\HappyMeasure-<version>-windows-portable.zip
 ```
 
-Distribute the complete `dist\HappyMeasure\` folder or the versioned portable ZIP. Never distribute `HappyMeasure.exe` alone; the `_internal` directory is required by the onedir build.
+Distribute the complete `dist\HappyMeasure\` folder or the versioned portable ZIP. The React desktop requires both executables and the `_internal` directory. Only launch `HappyMeasure.exe`. The classic package omits the separate engine executable.
 
 The portable package includes maintained first-run/support files copied by the build scripts, including:
 
@@ -58,7 +59,7 @@ HARDWARE_DRY_RUN_GUIDE.md
 
 ## Why onedir
 
-HappyMeasure uses Tkinter, Matplotlib and serial hardware access. A folder build is preferred because it is easier to inspect/debug, avoids onefile extraction overhead, and keeps packaged resources explicit.
+The portable folder avoids onefile extraction overhead, makes dependencies inspectable and keeps the shell and engine together. The React desktop excludes Tk, Matplotlib and Pillow from the Python sidecar.
 
 ## Automated package audit
 
@@ -78,13 +79,13 @@ The audit checks:
 
 ## CI package gate
 
-On every push to `main`, the `Windows portable package smoke (Python 3.12)` job runs after the source gates pass. It builds HappyMeasure, runs the artifact audit, smoke-launches the frozen executable, and uploads the ZIP plus `release-artifacts.json` as a short-lived workflow artifact.
+On pushes to `main` or `test/windows/**`, the `Windows portable package smoke (Python 3.12)` job runs after the source gates pass. It builds HappyMeasure, runs the artifact audit, smoke-launches the desktop executable, and uploads the ZIP plus `release-artifacts.json` as a short-lived workflow artifact.
 
 For release evidence, use the package job from the **exact final commit**. A green package job from an older commit does not validate a newer source tree.
 
 ## Package smoke boundary
 
-The automated frozen-EXE smoke proves that the packaged HappyMeasure application can start and remain alive on the Windows runner. Source-level UI regression suites separately cover state flow, settings/diagnostics behavior, Time-history switching and trace/export behavior.
+The automated EXE smoke checks process survival on the Windows runner. The separate handshake checks the packaged engine. Inspect the rendered WebView and run the simulator acceptance checks in `REACT_DESKTOP.md` before release.
 
 Before public release, visually inspect the final packaged UI once and refresh stale README screenshots. This visual/documentation check does not require another hardware bench session.
 
@@ -96,6 +97,6 @@ If a later commit materially changes those hardware paths, rerun only the releva
 
 ## Windows notes
 
-If PowerShell execution policy blocks a `.ps1` launcher, use the matching `.bat` launcher.
+If PowerShell execution policy blocks a `.ps1` launcher, use an approved PowerShell environment for the React build. The `.bat` launcher builds the classic UI.
 
 For Python 3.14 temp-directory/`ensurepip` problems or the repository-local dependency-target fallback, use `WINDOWS_PYTHON314_BUILD.md` rather than duplicating a second packaging recipe here.

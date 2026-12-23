@@ -1,10 +1,12 @@
 # HappyMeasure
 
-HappyMeasure is a Windows-friendly Tkinter + Matplotlib measurement application for Keithley-style source-measure workflows.
+HappyMeasure is a Windows measurement application for general I–V and time workflows. This branch builds a new TypeScript / React / Tauri desktop with a Python measurement engine. The classic Tk application remains available from source and via the classic build switch.
+
+Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview.
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b7**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b8**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -16,7 +18,7 @@ The static HappyMeasure project hub is published through GitHub Pages:
 
 The browser analysis applications are independently developed and deployed in their own repositories. The former desktop Map Reconstruction application is no longer part of the HappyMeasure source tree or Windows package.
 
-## Start HappyMeasure
+## Start the classic application from source
 
 From the repository root on Windows:
 
@@ -33,7 +35,7 @@ python -m happymeasure
 
 Legacy `python -m keith_ivt` remains available for compatibility.
 
-## Current development highlights
+## Classic workbench features
 
 - **Hardware** stays on the left with connection and output status. The right side shows **Plot**, **Setup**, **Presets**, **Front panel**, **Restore**, **Log**, **Settings** and **About** in order. **More** appears only for commands that do not fit. Widen the window to bring them back.
 - **Enlarge** increases the source and measurement digits in place. **Reduce** restores the standard display. Step and Time now start with a compact **Preview**. Adaptive opens with the full waveform.
@@ -80,7 +82,7 @@ Before using real hardware, read `docs/HARDWARE_VALIDATION_PROTOCOL.md`. Hardwar
 
 The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communication/control smoke including output-off verification, Standard/Fast acquisition, pause/resume, Stop/restart and SCPI-order checks. That evidence remains applicable while later changes do not alter the hardware I/O or safety boundary. It does **not** claim quantitative analog accuracy, passive-load validation, arbitrary DUT validation, or validation of every 2400-family model.
 
-## Screenshots
+## Classic workbench screenshots
 
 These images show the development build running with the built-in simulator on a Linux Tk desktop. Windows fonts and scaling may differ. Refresh these images from the final source candidate before publication. Hardware checks are tracked separately in [validation status](docs/VALIDATION_STATUS.md).
 

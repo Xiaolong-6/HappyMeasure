@@ -1,0 +1,263 @@
+"""Headless desktop contracts. No test opens a physical port."""
+
+from __future__ import annotations
+
+import csv
+from io import BytesIO, StringIO
+import json
+import time
+
+import pytest
+
+from happymeasure.engine import serve
+from happymeasure.engine import run as worker, storage
+from happymeasure.engine import session as engine
+from happymeasure.engine.session import Session
+from keith_ivt.data.dataset_store import DeviceTrace
+from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+from keith_ivt.instrument.simulator import SimulatorFaultProfile, TIMING_MODEL
+from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, SweepResult
+
+BASE = dict(
+    debug=True,
+    mode="VOLT",
+    start=0,
+    stop=0.1,
+    step=0.01,
+    compliance=0.001,
+    nplc=0.1,
+    auto_measure_range=False,
+    measure_range=0.001,
+)
+FAST = dict(
+    BASE,
+    sweep_kind="TIME",
+    constant_value=0.2,
+    fast_acquisition=True,
+    duration_s=0.25,
+    debug_model=TIMING_MODEL,
+)
+
+
+def send(session, op, **fields):
+    return session.dispatch({"op": op, **fields})
+
+
+def wait_run(session, run_id):
+    run = session.runs[run_id]
+    run.worker.join(timeout=5)
+    assert not run.worker.is_alive()
+    return send(session, "poll", runId=run_id, offset=0)
+
+
+def wait_points(session, run_id, count):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        reply = send(session, "poll", runId=run_id, offset=0)
+        if reply["count"] >= count:
+            return reply
+        time.sleep(0.005)
+    pytest.fail("No measurement progress")
+
+
+@pytest.fixture
+def session(tmp_path):
+    instance = Session(tmp_path)
+    try:
+        yield instance
+    finally:
+        instance.shutdown()
+
+
+def test_stalled_stdout_never_holds_up_runner_and_eof_stops_bias(session):
+    messages = [
+        {"op": "connect", "config": FAST},
+        {"op": "start", "config": {**FAST, "continuous_time": True}},
+    ]
+    for i, message in enumerate(messages):
+        message["id"] = str(i)
+    source = BytesIO(b"".join(json.dumps(msg).encode() + b"\n" for msg in messages))
+
+    class StalledReader(BytesIO):
+        def write(self, data):
+            reply = json.loads(data)
+            assert reply["ok"]
+            if reply["id"] == "1":
+                # No polling, second write still blocked, worker must progress.
+                deadline = time.monotonic() + 4
+                while len(session.latest.result.points) < 10 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                assert len(session.latest.result.points) >= 10
+            return super().write(data)
+
+    serve(session, source, StalledReader())
+    assert session.latest.state == "stopped"
+    assert session.latest.output is False
+    assert session.meter is None
+    recovered = storage.restore(session.folder, storage.list_backups(session.folder)[0])[0]
+    assert len(recovered.points) == len(session.latest.result.points)
+    assert "stopped" in recovered.warnings[0]
+
+
+def test_fast_timestamps_poll_csv_restore_and_restart(session):
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config={**FAST, "nplc": 1})["runId"]
+    full = wait_run(session, rid)
+    assert full["state"] == "completed" and full["output"] is False
+    assert full["total"] is None and full["count"] > 0
+    assert full["points"][-1][2] >= FAST["duration_s"]
+    assert full["range"]["telemetry"] is False
+    assert send(session, "poll", runId=rid, offset=0) == full
+    assert send(session, "poll", runId=rid, offset=full["count"])["points"] == []
+    text = send(session, "export", runIds=[rid])["csv"]
+    rows = list(csv.reader(StringIO(text)))
+    assert json.loads(rows[2][1])["effective_nplc"] == 0.1
+    assert len(rows[5:]) == full["count"]
+    previous = -1
+    for (x, y, t), row in zip(full["points"], rows[5:], strict=True):
+        assert t > previous
+        assert row == [f"{t:.17g}", f"{x:.12g}", f"{y:.12g}"]
+        previous = t
+    saved = send(session, "backups")["names"][0]
+    copy = send(session, "restore", name=saved)["runs"][0]
+    assert copy["count"] == full["count"]
+    assert copy["runId"] != rid
+    rid2 = send(session, "start", config=FAST)["runId"]
+    assert wait_run(session, rid2)["state"] == "completed"
+    combined = send(session, "export", runIds=[rid, rid2])["csv"]
+    restored = send(session, "import", csv=combined)["runs"]
+    assert len(restored) == 2 and restored[0]["count"] == full["count"]
+
+
+def test_paused_worker_times_out_without_more_polls(session, monkeypatch):
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config={**FAST, "continuous_time": True})["runId"]
+    wait_points(session, rid, 2)
+    send(session, "pause", runId=rid)
+    monkeypatch.setattr(worker, "HEARTBEAT_S", 0.05)
+    end = wait_run(session, rid)
+    assert end["state"] == "error" and "heartbeat" in end["error"]
+    assert end["output"] is False
+    assert len(storage.list_backups(session.folder)) == 1
+
+
+def test_controls_and_no_concurrent_meter_use(session):
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config={**FAST, "continuous_time": True})["runId"]
+    initial = wait_points(session, rid, 3)
+    assert initial["output"] is True
+    send(session, "pause", runId=rid)
+    assert send(session, "poll", runId=rid)["state"] == "paused"
+    for op in ("connect", "disconnect", "start", "export"):
+        with pytest.raises(ValueError, match="active"):
+            send(session, op, config=FAST)
+    with pytest.raises(ValueError, match="telemetry"):
+        send(session, "range", runId=rid, action="lock")
+    send(session, "resume", runId=rid)
+    wait_points(session, rid, initial["count"] + 3)
+    send(session, "stop", runId=rid)
+    assert wait_run(session, rid)["state"] == "stopped"
+    new = send(session, "start", config=FAST)["runId"]
+    assert wait_run(session, new)["state"] == "completed"
+
+
+def test_repeated_offset_retrieves_complete_terminal_prefix_without_consuming():
+    n = 2 * worker.CHUNK + 1
+    points = [SweepPoint(i, -i, float(i)) for i in range(n)]
+    result = SweepResult(SweepConfig(SweepMode.VOLTAGE_SOURCE, 0, 1, 1, 0.001), points)
+    trace = worker.Run(DeviceTrace(result, "test"), None)
+    all_points = []
+    while len(all_points) < n:
+        part = trace.poll(len(all_points))
+        assert part["state"] == "completed" and part["count"] == n
+        assert part == trace.poll(len(all_points))
+        assert 0 < len(part["points"]) <= worker.CHUNK
+        all_points.extend(part["points"])
+    assert all_points == [(i, -i, float(i)) for i in range(n)]
+    for offset in (-1, n + 1, 1.5, True):
+        with pytest.raises(ValueError):
+            trace.poll(offset)
+
+
+def test_partial_result_survives_read_and_output_errors(session):
+    send(session, "connect", config=BASE)
+    fault = SimulatorFaultProfile(read_error_at=4, output_off_error="off failed")
+    session.meter.fault_profile = fault
+    rid = send(session, "start", config=BASE)["runId"]
+    result = wait_run(session, rid)
+    assert result["count"] == 3 and result["state"] == "error"
+    assert result["output"] is None
+    assert "read failure" in result["error"] and "off failed" in result["error"]
+    assert "Output OFF unconfirmed" in result["error"]
+    partial = storage.restore(session.folder, storage.list_backups(session.folder)[0])[0]
+    assert len(partial.points) == 3 and "Partial measurement" in partial.warnings[0]
+    session.meter.fault_profile = SimulatorFaultProfile()
+    new = send(session, "start", config=BASE)["runId"]
+    assert wait_run(session, new)["state"] == "completed"
+
+
+def test_preview_validation_and_adaptive_execution(session):
+    with pytest.raises(ValueError, match="Connect"):
+        send(session, "start", config=BASE)
+    send(session, "connect", config=BASE)
+    for bad in (
+        dict(compliance=0),
+        dict(stop=float("inf")),
+        dict(debug="false"),
+        dict(step=1e-14),
+        dict(output_off_after_run=False),
+        dict(debug_model=TIMING_MODEL),
+        dict(sweep_kind="ADAPTIVE", adaptive_logic="values = exec('1')"),
+        dict(sweep_kind="MANUAL_OUTPUT"),
+    ):
+        with pytest.raises(ValueError):
+            send(session, "start", config={**BASE, **bad})
+    assert "output_on" not in session.meter.events
+    segments = "0, .1, .05\n.1, .2, .1"
+    cfg = dict(BASE, sweep_kind="ADAPTIVE", adaptive_segments=segments, hysteresis=True)
+    plan = send(session, "preview", config=cfg)
+    assert plan["total"] == 7
+    rid = send(session, "start", config=cfg)["runId"]
+    assert [p[0] for p in wait_run(session, rid)["points"]] == plan["values"]
+    send(session, "remove", runId=rid)
+    with pytest.raises(ValueError):
+        send(session, "poll", runId=rid)
+
+
+def test_physical_connection_is_explicit_and_profile_gated(session, monkeypatch):
+    events = []
+    monkeypatch.setattr(engine, "available_serial_ports", lambda: ["COM9"])
+    monkeypatch.setattr(Keithley2400Serial, "connect", lambda self: events.append("connect"))
+    monkeypatch.setattr(
+        Keithley2400Serial,
+        "query",
+        lambda self, cmd: "KEITHLEY,MODEL 2400" if cmd == "*IDN?" else "0",
+    )
+    monkeypatch.setattr(Keithley2400Serial, "write", lambda self, cmd: events.append(cmd))
+    cfg = dict(FAST, debug=False, port="COM9", baud_rate=57600)
+    assert send(session, "ports")["ports"] == ["COM9"]
+    with pytest.raises(ValueError):
+        send(session, "connect", config={**cfg, "port": "invalid"})
+    assert not events
+    assert not send(session, "connect", config=cfg)["fast"]
+    with pytest.raises(ValueError, match="confirm"):
+        send(session, "start", config=cfg, confirmHardware="true")
+    with pytest.raises(ValueError, match="2401"):
+        send(session, "start", config=cfg, confirmHardware=True)
+    assert events == ["connect"]
+    send(session, "disconnect")
+
+
+def test_malformed_input_and_path_traversal_are_rejected(session):
+    with pytest.raises(ValueError):
+        send(session, "restore", name="../sensitive.csv")
+    for value in ("bad", "NaN", "inf", ""):
+        with pytest.raises(ValueError):
+            send(session, "import", csv=f"Elapsed_s,Voltage_V,Current_A\n1,2,{value}\n")
+    sink = BytesIO()
+    source = BytesIO(b'invalid\n{"op":"hello","id":"hello"}\n{"op":"shutdown","id":"exit"}\n')
+    serve(session, source, sink)
+    error, hello, shutdown = map(json.loads, sink.getvalue().splitlines())
+    assert error["ok"] is False
+    assert hello["id"] == "hello" and TIMING_MODEL in hello["data"]["models"]
+    assert shutdown["ok"] is True

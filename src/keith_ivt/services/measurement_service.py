@@ -39,6 +39,8 @@ class MeasurementService:
         should_stop: StopCallback | None = None,
         should_pause: PauseCallback | None = None,
         current_range_control: "CurrentRangeControl | None" = None,
+        *,
+        result_buffer: SweepResult | None = None,
     ) -> SweepResult:
         """Run a legacy instrument through the canonical service facade."""
         return SweepRunner(meter).run(
@@ -47,6 +49,7 @@ class MeasurementService:
             should_stop=should_stop,
             should_pause=should_pause,
             current_range_control=current_range_control,
+            result_buffer=result_buffer,
         )
 
     def run_plan(

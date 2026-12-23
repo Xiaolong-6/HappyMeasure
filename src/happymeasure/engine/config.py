@@ -1,0 +1,84 @@
+"""Decode the desktop wire format without trusting the editor's unit conversion."""
+
+from __future__ import annotations
+
+from dataclasses import fields, replace
+import math
+from typing import Any
+
+from keith_ivt.acquisition import resolve_time_acquisition
+from keith_ivt.models import (
+    SenseMode,
+    SweepConfig,
+    SweepKind,
+    SweepMode,
+    Terminal,
+    source_values_for_config,
+    validate_config,
+)
+
+_ENUMS = {"mode": SweepMode, "sense_mode": SenseMode, "terminal": Terminal, "sweep_kind": SweepKind}
+_FIELDS = {field.name: field.type for field in fields(SweepConfig)}
+
+
+def decode_config(payload: object, *, connection_only: bool = False) -> SweepConfig:
+    if not isinstance(payload, dict):
+        raise ValueError("A configuration object is required.")
+    data: dict[str, Any] = {"debug": True}
+    if connection_only:
+        # Connecting does not depend on a half-edited sweep.
+        data.update(mode=SweepMode.VOLTAGE_SOURCE, start=0, stop=0, step=1, compliance=0)
+    for key, value in payload.items():
+        if connection_only and key not in {"debug", "debug_model", "port", "baud_rate"}:
+            continue
+        kind = _FIELDS.get(key)
+        if key in _ENUMS:
+            value = _ENUMS[key](value)
+        elif kind == "float":
+            if type(value) not in (float, int) or not math.isfinite(value):
+                raise ValueError(f"{key} must be a finite number.")
+            value = float(value)
+        elif kind == "str" and isinstance(value, str):
+            if len(value) > 100_000 or "\x00" in value:
+                raise ValueError(f"Invalid text in {key}.")
+        elif kind == "int" and type(value) is int:
+            pass
+        elif kind == "bool" and type(value) is bool:
+            pass
+        else:
+            raise ValueError(f"Unknown or invalid setting: {key}.")
+        data[key] = value
+    if not data["debug"] and not ("port" in payload and "baud_rate" in payload):
+        raise ValueError("Select a serial port and baud rate explicitly.")
+    config = SweepConfig(**data)
+    if not config.output_off_after_run:
+        raise ValueError("Desktop measurements must switch output off after acquisition.")
+    if config.fast_acquisition:
+        timing = resolve_time_acquisition(config)
+        config = replace(config, nplc=timing.nplc, delay_s=timing.software_delay_s)
+    return config
+
+
+def preview(config: SweepConfig) -> dict[str, Any]:
+    # Validate scale before the existing sweep planner builds a list. A typo in
+    # a metric prefix can multiply a small draft by many orders of magnitude.
+    estimate = 1.0
+    timed = config.sweep_kind is SweepKind.CONSTANT_TIME
+    scheduled = timed and not (config.fast_acquisition or config.continuous_time)
+    if config.sweep_kind is SweepKind.STEP and config.step:
+        estimate += abs((config.stop - config.start) / config.step)
+        if config.hysteresis:
+            estimate = 2 * estimate - 1
+    elif scheduled and config.interval_s > 0:
+        estimate += config.duration_s / config.interval_s
+    if estimate >= 1_000_001:
+        raise ValueError("More than 1,000,000 planned points. Check units or split this plan.")
+    validate_config(config)
+    if timed and not scheduled:
+        return {"total": None, "values": [config.constant_value] * 2}
+    if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
+        return {"total": 0, "values": [config.constant_value]}
+    values = source_values_for_config(config)
+    n = len(values)
+    sample = values if n <= 101 else [values[round(i * (n - 1) / 100)] for i in range(101)]
+    return {"total": n, "values": sample, "min": min(values), "max": max(values)}

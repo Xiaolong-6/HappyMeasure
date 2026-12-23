@@ -1,0 +1,26 @@
+{
+  "productName": "HappyMeasure",
+  "identifier": "io.github.xiaolong-6.happymeasure",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "title": "HappyMeasure",
+      "label": "main",
+      "width": 1380,
+      "height": 900,
+      "minWidth": 800,
+      "minHeight": 600,
+      "preventOverflow": true,
+      "center": true
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../src/keith_ivt/assets/happymeasure.ico"]
+  }
+}

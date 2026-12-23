@@ -1,5 +1,7 @@
 # Current architecture — HappyMeasure
 
+The [React desktop](REACT_DESKTOP.md) has its own composition root in `desktop/src/main.tsx`. Tauri owns a private stdio child. The session in `src/happymeasure/engine` owns instrument access, the trace registry and the sample stream. Only the classic shell below uses Tk. Both use the existing measurement service, models, runner, simulator, serial driver and CSV formats.
+
 This document owns current runtime boundaries and invariants. Historical UI/refactor detail belongs in Git history and the changelog.
 
 ## Repository applications

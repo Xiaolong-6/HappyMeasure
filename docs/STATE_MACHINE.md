@@ -1,5 +1,7 @@
 # State Machine Contract
 
+The React preview uses an independent session. Connect identifies the destination. Start validates an immutable snapshot. The acquisition states are running, paused and stopping. Completed, stopped and error are terminal. React keeps editing locked until it has drained the terminal count. A transport fault invalidates the displayed output status. A failed physical run requires a fresh connection. See [React desktop](REACT_DESKTOP.md) for the ownership boundary. The remainder describes the classic shell.
+
 HappyMeasure uses `AppState` as the authoritative run/connection state model. Controllers dispatch `AppAction` values; UI labels render from state and worker threads report back through queue/callback boundaries instead of mutating Tk widgets directly.
 
 ## Run states

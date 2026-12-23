@@ -1,5 +1,7 @@
 # Error Recovery Contract
 
+The React preview retains full-resolution points in the measurement process. On normal close the Tauri host requests shutdown and waits for cleanup. EOF and elapsed heartbeat timeout independently trigger cooperative Stop. Check the physical output if the UI reports an error, a link fails or shutdown is uncertain. Use Restore for completed recovery writes under the user's HappyMeasure data directory. A sudden process or power loss can interrupt a write or prevent one entirely. See [React desktop](REACT_DESKTOP.md). The following procedures apply to the classic shell.
+
 This document describes current recovery behavior. Historical implementation milestones belong in Git history and release notes.
 
 ## Core rules

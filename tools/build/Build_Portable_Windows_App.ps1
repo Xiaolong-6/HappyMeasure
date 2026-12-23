@@ -1,3 +1,5 @@
+param([switch]$Classic)
+
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -115,11 +117,16 @@ Assert-LastCommand "Import smoke check"
 Write-Step "Automated validation is a packaging precondition, not part of this script."
 Write-Step "Run the owned gates first: tests/common + tests/happymeasure."
 
-Write-Step "Running PyInstaller..."
 New-Item -ItemType Directory -Force -Path "build" | Out-Null
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-pyinstaller --noconfirm --clean --distpath dist --workpath build packaging\HappyMeasure.spec
-Assert-LastCommand "PyInstaller build"
+if ($Classic) {
+    Write-Step "Building the classic Tk desktop..."
+    pyinstaller --noconfirm --clean --distpath dist --workpath build packaging\HappyMeasure.spec
+    Assert-LastCommand "PyInstaller build"
+} else {
+    Write-Step "Building the React desktop, Tauri shell and measurement engine..."
+    & (Join-Path $ProjectRoot "desktop\build-windows.ps1")
+}
 
 if (-not (Test-Path -LiteralPath "dist\HappyMeasure\HappyMeasure.exe")) {
     throw "dist\HappyMeasure\HappyMeasure.exe was not created."
@@ -129,6 +136,16 @@ New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\logs" | Out-Null
 New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\examples" | Out-Null
 New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\config" | Out-Null
 Copy-Item -Force "packaging\README_FIRST_PORTABLE.txt" "dist\HappyMeasure\README_FIRST.txt" -ErrorAction SilentlyContinue
+if (-not $Classic) {
+    Copy-Item -LiteralPath "docs\REACT_DESKTOP.md" -Destination "dist\HappyMeasure\REACT_DESKTOP.md"
+    Add-Content -LiteralPath "dist\HappyMeasure\README_FIRST.txt" -Value @"
+
+React desktop preview
+---------------------
+Keep HappyMeasure.Engine.exe beside HappyMeasure.exe. Do not start the engine manually.
+This build requires the Microsoft Edge WebView2 Runtime. See REACT_DESKTOP.md.
+"@
+}
 Copy-Item -Force "docs\HARDWARE_VALIDATION_PROTOCOL.md" "dist\HappyMeasure\HARDWARE_VALIDATION_PROTOCOL.md" -ErrorAction SilentlyContinue
 Copy-Item -Force "docs\HARDWARE_DRY_RUN_GUIDE.md" "dist\HappyMeasure\HARDWARE_DRY_RUN_GUIDE.md" -ErrorAction SilentlyContinue
 Copy-Item -Force "config\*.json" "dist\HappyMeasure\config\" -ErrorAction SilentlyContinue
