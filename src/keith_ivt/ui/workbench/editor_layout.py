@@ -78,7 +78,9 @@ def fit_tab_bar(editor, width: int) -> None:
         if occupied and occupied + required + 10 > width:
             row += 1
             occupied, column = 0, 0
-        b.grid_configure(row=row, column=column, sticky="w")
+        b.grid_configure(row=2 * row, column=column, sticky="w")
+        if b is editor.tabs[editor.section]:
+            editor.underline.grid(row=2 * row + 1, column=column, sticky="ew", padx=(0, 5))
         occupied += required
         column += 1
     if row == 0 and occupied + editor.timing.winfo_reqwidth() + 16 <= width:
@@ -98,7 +100,9 @@ def fit_program(editor, width: int) -> None:
         editor.program.columnconfigure(1, weight=1, uniform=group)
     available = editor.app.content_canvas.winfo_height()
     if compact:
-        height = max(94, min(132 if adaptive else 170, available // 4))
+        height = (
+            max(95, min(118, available // 6)) if adaptive else max(94, min(132, available // 5))
+        )
     else:
         height = max(165, min(315, available // 2))
     editor.preview_canvas.configure(height=height)

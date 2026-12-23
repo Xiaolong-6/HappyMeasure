@@ -175,7 +175,7 @@ def _restore_ui_snapshot(app: Any, snapshot: _UiSnapshot, original_page: str) ->
         app._update_range_state()
         app._update_point_count()
         app._redraw_all_plots()
-        target = original_page if original_page in app.nav_buttons else "Hardware"
+        target = original_page if original_page in (*app.NAV_ITEMS, "Plot") else "Hardware"
         app._show_nav(target)
         app.root.update_idletasks()
     except Exception as exc:
@@ -317,8 +317,12 @@ def run_ui_self_test(app: Any) -> UiDiagnosticReport:
         navigation_ok = True
         navigation_detail = "Repeated page navigation completed with live Sweep widgets."
         for page in navigation_sequence:
-            button = app.nav_buttons.get(page)
-            if button is None:
+            button = app.hardware_button if page == "Hardware" else app.nav_buttons.get(page)
+            if button is not None and not button.winfo_ismapped():
+                app.menu_button.invoke()
+                app.root.update_idletasks()
+                button = app.overflow_buttons.get(page)
+            if button is None or not button.winfo_ismapped():
                 navigation_ok = False
                 navigation_detail = f"Navigation button {page!r} is missing."
                 break

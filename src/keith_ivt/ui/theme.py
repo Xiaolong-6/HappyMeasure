@@ -64,14 +64,14 @@ class ThemeMixin(UiMixinTyping):
             status_border = 1
         elif dark:
             self._palette = {
-                "bg": "#131E27",
+                "bg": "#111F2A",
                 "panel": "#1B2833",
                 "card": "#1B2833",
                 "nav": "#16232E",
                 "nav_active": "#1E4144",
                 "fg": "#E9F0F5",
                 "muted": "#B3C5D1",
-                "border": "#405262",
+                "border": "#354B59",
                 "input": "#1B2833",
                 "button": "#223443",
                 "disabled": "#25313A",
@@ -80,7 +80,7 @@ class ThemeMixin(UiMixinTyping):
                 "forest": "#54D8C0",
                 "danger": "#FF999B",
                 "plot_bg": "#192631",
-                "grid": "#405262",
+                "grid": "#354B59",
                 "splitter": "#2C414F",
             }
             frame_border = 0
@@ -88,24 +88,24 @@ class ThemeMixin(UiMixinTyping):
             status_border = 0
         else:
             self._palette = {
-                "bg": "#F2F6F9",
+                "bg": "#F1F5F8",
                 "panel": "#FFFFFF",
                 "card": "#FFFFFF",
                 "nav": "#FFFFFF",
-                "nav_active": "#DFF3F0",
-                "fg": "#192E40",
-                "muted": "#52697D",
-                "border": "#C9D7E1",
+                "nav_active": "#DFF4EF",
+                "fg": "#142E40",
+                "muted": "#536B7D",
+                "border": "#D8E3EA",
                 "input": "#FFFFFF",
                 "button": "#FFFFFF",
                 "disabled": "#EEF3F6",
                 "button_active": "#EAF3F5",
-                "accent": "#046D68",
+                "accent": "#006E68",
                 "forest": "#04735E",
                 "danger": "#B52F30",
                 "plot_bg": "#FFFFFF",
-                "grid": "#E4EBF0",
-                "splitter": "#DCE5EB",
+                "grid": "#DFE9ED",
+                "splitter": "#D6E2E9",
             }
             frame_border = 0
             frame_relief = "flat"

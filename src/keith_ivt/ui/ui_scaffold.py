@@ -31,13 +31,13 @@ class UiScaffoldMixin(UiMixinTyping):
             "Revert setup fields only. Traces you explicitly cleared stay cleared.",
         )
         self.expand_button = ttk.Button(
-            header, text="Expand", style="Meter.TButton", width=0, command=self.bench.expand
+            header, text="Expand", style="Expand.TButton", width=0, command=self.bench.expand
         )
         add_tip(self.expand_button, "Switch between the full editor and the side panel.")
         self.back_button = ttk.Button(
             header,
             text="Back to plot",
-            style="Meter.TButton",
+            style="Expand.TButton",
             width=0,
             command=self._return_to_bench,
         )

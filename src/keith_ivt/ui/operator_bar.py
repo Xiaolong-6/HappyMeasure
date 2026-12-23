@@ -7,6 +7,7 @@ from tkinter import Canvas, ttk
 from keith_ivt.models import SweepKind
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.text_fit import FittedLabel
 from keith_ivt.ui.workbench.draft import read_program
 from keith_ivt.ui.workbench.presentation import Program, direction
 
@@ -18,13 +19,13 @@ class OperatorBarMixin(UiMixinTyping):
         bar.columnconfigure(0, weight=1)
         bar.columnconfigure(2, weight=3)
         self.phase_label = ttk.Label(bar, style="Phase.TLabel", width=1)
-        self.next_name = ttk.Label(bar, style="Identity.TLabel", width=1)
+        self.next_name = FittedLabel(bar, style="Identity.TLabel", width=1)
         self.phase_label.grid(row=0, column=0, sticky="ew")
         self.next_name.grid(row=1, column=0, sticky="ew", pady=(3, 0))
         self.run_divider = ttk.Frame(bar, style="Line.TFrame", width=1)
         self.run_divider.grid(row=0, column=1, rowspan=2, sticky="ns", padx=16)
-        self.program_label = ttk.Label(bar, style="Program.TLabel", width=1)
-        self.limit_label = ttk.Label(bar, style="Limit.TLabel", width=1)
+        self.program_label = FittedLabel(bar, style="Program.TLabel", width=1)
+        self.limit_label = FittedLabel(bar, style="Limit.TLabel", width=1)
         self.program_label.grid(row=0, column=2, sticky="ew")
         self.limit_label.grid(row=1, column=2, sticky="ew", pady=(3, 0))
 
@@ -35,7 +36,7 @@ class OperatorBarMixin(UiMixinTyping):
         controls = self.run_buttons = ttk.Frame(bar, style="Rail.TFrame")
         controls.grid(row=0, column=3, rowspan=2, sticky="e", padx=(12, 0))
         self.monitor_toggle = ttk.Button(
-            controls, text="Edit setup", style="Rail.TButton", width=11, command=self._toggle_editor
+            controls, text="Edit setup", style="Rail.TButton", width=10, command=self._toggle_editor
         )
         self.start_btn = ttk.Button(
             controls, text="Start", style="Start.TButton", width=8, command=self.start_sweep
@@ -88,9 +89,19 @@ class OperatorBarMixin(UiMixinTyping):
         if width <= 1:
             return
         free = width - controls.winfo_reqwidth()
-        stacked = free < 280
+        for widget, normal, narrow in (
+            (self.monitor_toggle, 11, 10),
+            (self.start_btn, 8, 6),
+            (self.pause_btn, 7, 6),
+            (self.stop_btn, 7, 5),
+        ):
+            target = narrow if width < 960 else normal
+            if int(widget.cget("width")) != target:
+                widget.configure(width=target)
+                self.root.after_idle(self._size_strip)
+        stacked = free < 260
         compact = width < 960
-        short = 280 <= free < 440
+        short = 260 <= free < 455
         if getattr(self, "_strip_layout", None) == (stacked, compact, short):
             return
         self._strip_layout = (stacked, compact, short)
@@ -139,7 +150,8 @@ class OperatorBarMixin(UiMixinTyping):
                 else ("View setup" if active else "Edit setup")
             )
         )
-        self.next_name.configure(text=program.name if program else self.device_name.get())
+        name = program.name if program else self.device_name.get()
+        self.next_name.show(name)
         if config is not None and program is not None:
             self._show_acquisition(config, program, state)
             return
@@ -152,15 +164,15 @@ class OperatorBarMixin(UiMixinTyping):
         self.limit_label.grid(column=0 if short else 2, columnspan=3 if short else 1)
         self.phase_label.configure(text="NEXT RUN", style="Phase.TLabel")
         if short:
-            self.next_name.configure(text="Next   ·   " + self.next_name.cget("text"))
+            self.next_name.show("Next   ·   " + name)
         if program is None or "invalid" in self.points_text.get().lower():
-            self.program_label.configure(text="Check setup")
-            self.limit_label.configure(text="Incomplete or invalid program")
+            self.program_label.show_fields("Check setup")
+            self.limit_label.show_fields("Incomplete or invalid program")
             return
-        self.program_label.configure(text=program.description)
+        self.program_label.show_fields(program.description)
         if short:
-            self.limit_label.configure(
-                text=f"{program.kind.value.title()}   ·   {direction(program.mode)}   ·   {program.limit}"
+            self.limit_label.show_fields(
+                f"{program.kind.value.title()} · {direction(program.mode)} · {program.limit}"
             )
             return
         if program.kind is SweepKind.CONSTANT_TIME:
@@ -171,7 +183,7 @@ class OperatorBarMixin(UiMixinTyping):
             note = (
                 self.points_text.get().replace("Points: ", "").replace(" · Est:", " pts   ·   Est.")
             )
-        self.limit_label.configure(text=f"{program.limit}   ·   {note}")
+        self.limit_label.show_fields(f"{program.limit}   ·   {note}")
 
     def _show_acquisition(self, config, program: Program, state: str) -> None:
         """Base progress on acquired samples. Never invent a target for open-ended jobs."""
@@ -193,31 +205,31 @@ class OperatorBarMixin(UiMixinTyping):
         else:
             target = self.app_state.estimated_total
             note = f"{count:,} / {target:,} pts" if target else f"{count:,} pts"
-        text = f"{program.kind.value.title()}   ·   {note}   ·   {program.limit}"
+        text = f"{program.kind.value.title()}   ·   {program.limit}   ·   {note}"
         self._progress_fraction = (
             min(1.0, max(0.0, (elapsed if timed else count) / target)) if target else None
         )
         short = getattr(self, "_short_summary", False)
         if short:
-            self.next_name.configure(text=note)
+            self.next_name.show(f"{program.limit} · {note}", identity=False)
         elif (
             state == "running"
             and self._active_nav in {"Sweep", "Plot"}
             and self.review_frame.winfo_manager()
         ):
             if self._progress_fraction is not None:
-                self.next_name.configure(text=f"{self._progress_fraction:.1%}")
+                self.next_name.show(f"{self._progress_fraction:.1%}")
             else:
-                self.next_name.configure(text=f"{count:,} pts")
+                self.next_name.show(f"{count:,} pts")
         if self._progress_fraction is None:
             self.run_progress.grid_remove()
             self.limit_label.grid(column=0 if short else 2, columnspan=3 if short else 1)
-            self.program_label.configure(text=program.description)
-            self.limit_label.configure(
-                text=f"{program.limit}" if short else f"{note}   ·   {program.limit}"
+            self.program_label.show_fields(program.description)
+            self.limit_label.show_fields(
+                f"{program.limit}" if short else f"{note}   ·   {program.limit}"
             )
         else:
-            self.program_label.configure(text=text)
+            self.program_label.show_fields(text)
             self.limit_label.grid_remove()
             self.run_progress.grid(
                 row=1,
@@ -234,9 +246,13 @@ class OperatorBarMixin(UiMixinTyping):
         if fraction is None:
             return
         canvas = self.run_progress
-        canvas.configure(background="#395161")
+        canvas.configure(background=self._palette["border"])
         canvas.delete("all")
-        color = "#FFD190" if self._run_state in {"paused", "stopping"} else "#8CE6CB"
+        color = (
+            self._palette["danger"]
+            if self._run_state in {"paused", "stopping"}
+            else self._palette["accent"]
+        )
         canvas.create_rectangle(
             0, 0, int(canvas.winfo_width() * fraction), 5, outline="", fill=color
         )

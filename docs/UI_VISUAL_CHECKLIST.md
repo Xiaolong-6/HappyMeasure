@@ -3,7 +3,7 @@
 Run this manually on Windows before handing the release candidate to another user. This checklist is visual/responsive only; functional smoke belongs in `MANUAL_SMOKE_TESTS.md`.
 
 1. Launch `Run_HappyMeasure.bat`; confirm the top connection bar, central workspace and bottom controls render without overlap.
-2. Visit every Menu page and return to the plot. Check that the menu closes on Escape or an outside click and keeps STOP reachable at 760 × 500.
+2. On a wide display verify all eight right-side commands appear with no More button. Shrink to 760 × 500. Check that More includes only missing destinations. Open it, then widen the window. Each command must remain accessible exactly once. Escape and an outside click must dismiss the menu. Check that both units and STOP stay visible with More open.
 3. Test a short/low-height window and common Windows scaling. Settings/Sweep content must remain reachable by scrolling.
 4. Enable developer tools, run UI Diagnostics, return to Settings, and confirm both UI/Hardware Diagnostics actions remain reachable.
 5. Change UI scale through representative small/default/large values and confirm labels, entries, buttons and scrollbars do not overlap.

@@ -57,17 +57,19 @@ class Workspace:
         self.placement = place
         a.workspace.columnconfigure(0, minsize=place.dock)
         if place.dock:
-            self.divider.grid(row=0, column=1, sticky="ns")
+            self.divider.grid(row=1, column=1, sticky="ns")
         else:
             self.divider.grid_remove()
         if place.page == "Plot" or place.dock:
-            a.review_frame.grid(row=0, column=2, sticky="nsew")
+            a.monitor.grid()
+            a.review_frame.grid(row=1, column=2, sticky="nsew")
         else:
+            a.monitor.grid_remove()
             a.review_frame.grid_remove()
         if place.page == "Plot":
             a.content_frame.grid_remove()
         else:
-            a.content_frame.grid(row=0, column=0, columnspan=1 if place.dock else 3, sticky="nsew")
+            a.content_frame.grid(row=1, column=0, columnspan=1 if place.dock else 3, sticky="nsew")
         if place.page == "Sweep" and place.can_split:
             a.expand_button.configure(text="Expand" if place.dock else "Dock")
             a.expand_button.grid(row=0, column=3, padx=(2, 0))
@@ -97,7 +99,7 @@ def mount(app) -> None:
     app.workspace.grid(row=1, column=0, sticky="nsew")
     app.workspace.grid_propagate(False)
     app.workspace.columnconfigure(2, weight=1)
-    app.workspace.rowconfigure(0, weight=1)
+    app.workspace.rowconfigure(1, weight=1)
 
     app.review_frame = ttk.Frame(app.workspace)
     app.review_frame.columnconfigure(0, weight=1)
@@ -113,3 +115,4 @@ def mount(app) -> None:
     app._build_plot_panel()
     app._build_operator_bar()
     app._build_status_bar()
+    styles.decorate(app)

@@ -2,6 +2,10 @@
 
 ## Desktop measurement workspace
 
+- Added a full-width instrument display with an Enlarge action and compact Step and Time previews. Long device names retain their distinguishing suffixes.
+- Placed workspace commands on the right in workflow order. More holds only the commands that do not fit. Hardware and output state remain on the left.
+- Refined form controls, trace actions, chart selection and comparison labels in both themes.
+
 - Edit the next run alongside the selected trace on wider screens. Compare changed device and program fields, expand setup or collapse the trace list.
 - Enter SI quantities, edit Adaptive segments as a table or text, and preview the programmed source. Large finite estimates prompt before allocation. CSV and preset quantities still use base units.
 - Bounded the endpoint tolerance for tiny steps to avoid extra setpoints in Step and Adaptive programs. An increment that cannot advance the source value now fails validation.

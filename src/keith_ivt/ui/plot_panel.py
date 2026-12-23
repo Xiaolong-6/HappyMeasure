@@ -22,6 +22,7 @@ from keith_ivt.ui.time_plot_settings import (
     time_marker_for,
 )
 from keith_ivt.ui.workbench.charts import build_charts, export_chart, fit_annotations, sync_charts
+from keith_ivt.ui.workbench.chart_styles import style_axis
 from keith_ivt.ui.workbench.cursor import Samples
 
 
@@ -110,8 +111,11 @@ class PlotPanelMixin(UiMixinTyping):
 
     def _refresh_plot_view_buttons(self) -> None:
         for view, button in getattr(self, "plot_view_buttons", {}).items():
-            style = "CurrentView" if self.plot_view_vars[view].get() else "View"
-            button.configure(style=f"{style}.TButton")
+            visible = self.plot_view_vars[view].get()
+            button.configure(
+                style="CurrentView.TButton" if visible else "View.TButton",
+                image=self._chart_icons["checked" if visible else "unchecked"],
+            )
 
     def _on_plot_view_changed(self) -> None:
         self._refresh_plot_view_buttons()
@@ -477,11 +481,7 @@ class PlotPanelMixin(UiMixinTyping):
         for idx, view in enumerate(views, start=1):
             ax = figure.add_subplot(rows, cols, idx)
             setattr(ax, "_happy_view", view)
-            ax.set_facecolor(self._palette["plot_bg"])
             ax.set_title(view.value, color=self._palette["fg"])
-            ax.tick_params(colors=self._palette["muted"])
-            for spine in ax.spines.values():
-                spine.set_color(self._palette["grid"])
             live_result = None
             if live_config is not None:
                 if view is PlotView.SIGNAL_TIME and self._time_history_count() is not None:
@@ -553,11 +553,13 @@ class PlotPanelMixin(UiMixinTyping):
             if series and len(series) == len(traces):
                 setattr(ax, "_inspectable", sorted(series, key=lambda s: not s.selected))
             if traces or live_result is not None:
-                leg = ax.legend(fontsize=9, frameon=False)
+                leg = ax.legend(
+                    fontsize=9, frameon=False, handlelength=2.3, labelspacing=0.6, borderpad=0.45
+                )
                 for text in leg.get_texts():
                     text.set_color(self._palette["fg"])
             self._format_axis_numbers(ax)
-            ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
+            style_axis(ax, self._palette)
             axes.append(ax)
         self._apply_figure_layout(figure)
         fit_annotations(figure)
@@ -592,7 +594,6 @@ class PlotPanelMixin(UiMixinTyping):
         ax._happy_view = view
         if previous_signature is not None and hasattr(self, "_plot_renderer"):
             self._plot_renderer.reset_axis_policy_for(ax)
-        ax.set_facecolor(self._palette["plot_bg"])
         ax.set_title(
             title if len(self._selected_views()) > 1 else "", color=self._palette["fg"], fontsize=10
         )
@@ -602,10 +603,7 @@ class PlotPanelMixin(UiMixinTyping):
         ax.set_yscale("log" if y_is_log and not swapped else "linear")
         if hasattr(self, "plot_number_format"):
             self._format_axis_numbers(ax)
-        ax.tick_params(colors=self._palette["muted"])
-        for spine in ax.spines.values():
-            spine.set_color(self._palette["grid"])
-        ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
+        style_axis(ax, self._palette)
         ax._happy_live_axis_signature = signature
 
     def _update_live_plot_incremental(self, *, force: bool = False) -> None:
@@ -629,11 +627,7 @@ class PlotPanelMixin(UiMixinTyping):
                 rows, cols = layout_grid(len(views), self.arrangement.get())
                 for idx, view in enumerate(views, start=1):
                     ax = self.figure.add_subplot(rows, cols, idx)
-                    ax.set_facecolor(self._palette["plot_bg"])
                     ax.set_title(view.value, color=self._palette["fg"])
-                    ax.tick_params(colors=self._palette["muted"])
-                    for spine in ax.spines.values():
-                        spine.set_color(self._palette["grid"])
                     ax.text(
                         0.5,
                         0.5,
@@ -643,7 +637,7 @@ class PlotPanelMixin(UiMixinTyping):
                         color=self._palette["muted"],
                         fontsize=12,
                     )
-                    ax.grid(True, linewidth=0.7, alpha=0.85, color=self._palette["grid"])
+                    style_axis(ax, self._palette)
             self._axes = []
             try:
                 self.canvas.draw_idle()
@@ -940,9 +934,11 @@ class PlotPanelMixin(UiMixinTyping):
                 xytext=(10, 10),
                 textcoords="offset points",
                 fontsize=9,
+                fontfamily="DejaVu Sans Mono",
+                linespacing=1.35,
                 color=self._palette.get("fg", "black"),
                 bbox={
-                    "boxstyle": "round,pad=0.25",
+                    "boxstyle": "round,pad=0.46,rounding_size=0.23",
                     "fc": self._palette.get("card", "white"),
                     "ec": self._palette.get("grid", "0.7"),
                     "alpha": 0.92,
@@ -959,6 +955,13 @@ class PlotPanelMixin(UiMixinTyping):
         label = line.get_label()
         if label.startswith("_"):
             label = "point"
+        # Float toward the interior so points at the edges remain readable.
+        right = event.x > ax.bbox.x0 + ax.bbox.width / 2
+        upper = event.y > ax.bbox.y0 + ax.bbox.height / 2
+        annotation.set_ha("right" if right else "left")
+        annotation.set_va("top" if upper else "bottom")
+        annotation.set_multialignment("left")
+        annotation.set_position((-12 if right else 12, -12 if upper else 12))
         annotation.xy = (x, y)
         annotation.set_text(
             f"{label}\nX: {self._format_hover_value(x)}\nY: {self._format_hover_value(y)}"

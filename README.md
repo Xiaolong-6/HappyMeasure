@@ -4,7 +4,7 @@ HappyMeasure is a Windows-friendly Tkinter + Matplotlib measurement application 
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b6**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b7**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -34,6 +34,9 @@ python -m happymeasure
 Legacy `python -m keith_ivt` remains available for compatibility.
 
 ## Current development highlights
+
+- **Hardware** stays on the left with connection and output status. The right side shows **Plot**, **Setup**, **Presets**, **Front panel**, **Restore**, **Log**, **Settings** and **About** in order. **More** appears only for commands that do not fit. Widen the window to bring them back.
+- **Enlarge** increases the source and measurement digits in place. **Reduce** restores the standard display. Step and Time now start with a compact **Preview**. Adaptive opens with the full waveform.
 
 - Connect in **Hardware** and choose **Set up run**. Keep the editor beside the last result, expand it for longer sequences, or hide it for a wider plot. On compact windows the editor uses the full width.
 - **Key changes** compares common settings against the selected trace. The bottom **Next run** strip identifies what Start will execute. Selecting a trace leaves the draft alone. **Discard** restores the fields from when setup opened.

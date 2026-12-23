@@ -290,7 +290,12 @@ class SegmentTable(ttk.Frame):
                 entry = ttk.Entry(
                     self.table,
                     textvariable=var,
-                    style="Quantity.TEntry",
+                    style="Run.TEntry",
+                    font=(
+                        self.app.settings.ui_font_family,
+                        int(self.app.settings.ui_font_size),
+                        "bold",
+                    ),
                     width=1,
                     validate="key",
                     validatecommand=(self._validator, "%P"),

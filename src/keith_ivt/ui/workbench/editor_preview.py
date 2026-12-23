@@ -51,8 +51,43 @@ class ProgramPreview(tk.Canvas):
         self.palette = palette
         self.program: SourcePreview | None = None
         self._pending: str | None = None
+        self._icon: tk.Canvas | None = None
         self.bind("<Configure>", self._schedule)
         self.bind("<Destroy>", self._cancel)
+
+    def thumbnail(self, parent) -> tk.Canvas:
+        """A compact source shape, updated from the same bounded preview as the full plot."""
+        self._icon = tk.Canvas(
+            parent,
+            width=52,
+            height=26,
+            background=self.palette["bg"],
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        return self._icon
+
+    def _draw_thumbnail(self) -> None:
+        canvas, p = self._icon, self.program
+        if canvas is None:
+            return
+        canvas.delete("all")
+        if p is None:
+            return
+        low, high = min(p.y), max(p.y)
+        span = p.x[-1] - p.x[0]
+        pts = [
+            (
+                5 + 42 * ((x - p.x[0]) / span) if span else 26,
+                21 - 16 * ((y - low) / (high - low)) if low != high else 13,
+            )
+            for x, y in zip(p.x, p.y, strict=True)
+        ]
+        color = self.palette["accent"]
+        if len(pts) > 1:
+            canvas.create_line(pts, fill=color, width=2)
+        for x, y in (pts[0], pts[-1]):
+            canvas.create_oval(x - 2.5, y - 2.5, x + 2.5, y + 2.5, fill=color, outline="")
 
     def set_program(self, program: SourcePreview | None) -> None:
         self.program = program
@@ -69,6 +104,7 @@ class ProgramPreview(tk.Canvas):
 
     def _draw(self) -> None:
         self._pending = None
+        self._draw_thumbnail()
         self.delete("all")
         p = self.program
         width, height = self.winfo_width(), self.winfo_height()

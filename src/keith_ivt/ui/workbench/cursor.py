@@ -67,6 +67,58 @@ def _paint(artist, axis, renderer) -> None:
     artist.draw(renderer)
 
 
+def _inspection_text(ax, x, hits: list[tuple[str, float]]) -> str:
+    """Align identifiers and readings in separate columns, preserving displayed units."""
+    values = hits.copy()
+    if len(hits) == len(ax._inspectable) == 2 and ax._happy_view is PlotView.LINEAR:
+        (a, y1), (b, y2) = hits
+        values.append((f"{a} − {b}", y1 - y2))
+    names = max((len(name) for name, _ in values), default=0)
+    readings = [_format(value, ax.get_ylabel()) for _, value in values]
+    width = max(map(len, readings), default=0)
+    rows = [_format(x, ax.get_xlabel())]
+    for (name, _), reading in zip(values, readings):
+        rows.append(f"{name:<{names}}   {reading:>{width}}")
+    return "\n".join(rows)
+
+
+def _readout(ax, renderer, palette, text: str, on_left: bool) -> Text:
+    """Float opposite the pointer and below the legend if there is room."""
+    compact = ax.bbox.height < 155 or ax.bbox.width < 310
+    inset_x = min(0.10, 15 / max(ax.bbox.width, 1))
+    inset_y = min(0.15, 15 / max(ax.bbox.height, 1))
+    top = 1 - inset_y
+    label = Text(
+        inset_x if on_left else 1 - inset_x,
+        top,
+        text,
+        transform=ax.transAxes,
+        ha="left" if on_left else "right",
+        multialignment="left",
+        va="top",
+        color=palette["fg"],
+        fontfamily="DejaVu Sans Mono",
+        fontsize=8 if compact else 9,
+        linespacing=1.15 if compact else 1.55,
+        bbox=dict(
+            boxstyle="round,pad=0.48,rounding_size=0.23",
+            fc=palette["card"],
+            ec=palette.get("border", palette["grid"]),
+            lw=0.85,
+        ),
+    )
+    legend = ax.get_legend()
+    if legend is not None and legend.get_visible():
+        bounds = legend.get_window_extent(renderer).transformed(ax.transAxes.inverted())
+        same_side = bounds.x0 < 0.5 if on_left else bounds.x1 > 0.5
+        if same_side and bounds.y0 > 0.55:
+            label.set_figure(ax.figure)
+            height = label.get_window_extent(renderer).height
+            if (bounds.y0 - 2 * inset_y) * ax.bbox.height >= height:
+                label.set_y(bounds.y0 - inset_y)
+    return label
+
+
 class LinkedCursor:
     def __init__(self, canvas):
         self.canvas = canvas
@@ -142,34 +194,8 @@ class LinkedCursor:
                         renderer,
                     )
             if ax is origin:
-                rows = [_format(x, ax.get_xlabel())]
-                for name, value in hits:
-                    rows.append(f"{name}   {_format(value, ax.get_ylabel())}")
-                if len(hits) == len(curves) == 2 and ax._happy_view is PlotView.LINEAR:
-                    (a, y1), (b, y2) = hits
-                    rows.append(f"{a} − {b}   {_format(y1-y2, ax.get_ylabel())}")
                 on_left = event.x > ax.bbox.x0 + ax.bbox.width / 2
-                # Prefer the corner away from the pointer. Leave the legend
-                # readable when it occupies the same corner.
-                top = 0.94
-                legend = ax.get_legend()
-                if legend is not None and legend.get_visible():
-                    bounds = legend.get_window_extent(renderer).transformed(ax.transAxes.inverted())
-                    same_side = bounds.x0 < 0.5 if on_left else bounds.x1 > 0.5
-                    if same_side and bounds.y0 > 0.55:
-                        top = bounds.y0 - 0.05
-                label = Text(
-                    0.04 if on_left else 0.96,
-                    top,
-                    "\n".join(rows),
-                    transform=ax.transAxes,
-                    ha="left" if on_left else "right",
-                    va="top",
-                    color=palette["fg"],
-                    fontsize=9,
-                    linespacing=1.5,
-                    bbox=dict(boxstyle="round,pad=0.55", fc=palette["card"], ec=palette["grid"]),
-                )
+                label = _readout(ax, renderer, palette, _inspection_text(ax, x, hits), on_left)
                 _paint(label, ax, renderer)
         self.canvas.blit()
         return True

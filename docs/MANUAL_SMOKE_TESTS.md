@@ -21,6 +21,14 @@ Expected:
 - stop/pause flags do not leak into the next run;
 - partial/aborted data are not presented as a normal completed run.
 
+## Toolbar and meter with the simulator
+
+1. Confirm Hardware stays visible when resizing and shows the connected simulator. Navigate to Plot and Setup from the right. Verify a second click on Setup leaves a partially typed step intact.
+2. On a narrow window, open More and use the arrow keys to visit a hidden command. Press Escape, reopen More and select About. Widen the window and check that all commands return and More closes.
+3. Select a recorded sweep. Toggle Enlarge and Reduce, check both units, the trace identity and the sign on negative readings. Repeat with a current source and during a Time hold. Keep the same curve selection and time history.
+4. During acquisition check that Presets, Restore and Settings stay locked both on the toolbar and in More. Verify that STOP remains reachable and the chart, command status and measured values still update.
+5. Toggle Preview in each mode. Verify the small and full preview agree and the selected mode, setpoints, count and draft survive.
+
 ## Setup and review with the simulator
 
 1. Choose Simulator in Hardware. Change sense between two and four wires, confirm the diagram follows, then Connect.

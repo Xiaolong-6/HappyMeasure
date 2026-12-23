@@ -9,6 +9,7 @@ from keith_ivt.models import SweepKind
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.plot_views import PlotView
 from keith_ivt.ui.workbench import meter
+from keith_ivt.ui.workbench.text_fit import FittedLabel
 from keith_ivt.ui.workbench.presentation import Program, range_caption, settings_lines, statistics
 
 
@@ -27,7 +28,10 @@ class LiveMonitorMixin(UiMixinTyping):
         from keith_ivt.ui.workbench.styles import install
 
         install(self)
+        for label in (self.status_label, self.monitor_statistics):
+            label.configure(font=(self.settings.ui_font_family, -13))
         self.bench.arrange()
+        self._display_layout = None
         self._size_monitor()
         self._size_strip()
         style_charts(self)
@@ -59,20 +63,20 @@ class LiveMonitorMixin(UiMixinTyping):
         frame = self.monitor_setup
         for widget in frame.winfo_children():
             widget.destroy()
-        frame.grid(row=1, column=0, columnspan=6, sticky="ew")
+        frame.grid(row=1, column=0, columnspan=1, sticky="ew")
         self.details_button.configure(text="Close")
         for i, (name, value) in enumerate(settings_lines(config)):
             row, col = divmod(i, 2)
-            cell = ttk.Frame(frame)
+            cell = ttk.Frame(frame, padding=(0, 0, 6, 0))
             cell.grid(row=row, column=col, sticky="ew", pady=2)
             frame.columnconfigure(col, weight=1, uniform="data")
             cell.columnconfigure(1, weight=1)
-            ttk.Label(cell, text=name, style="Muted.TLabel", width=14).grid(
+            ttk.Label(cell, text=name, style="SpecKey.TLabel", width=15).grid(
                 row=0, column=0, sticky="w"
             )
-            ttk.Label(cell, text=value, style="Detail.TLabel", anchor="w", width=1).grid(
-                row=0, column=1, sticky="ew"
-            )
+            detail = FittedLabel(cell, style="SpecValue.TLabel", anchor="w", width=1)
+            detail.grid(row=0, column=1, sticky="ew")
+            detail.show(value, identity=name in {"Operator", "Simulator load"})
 
     def _close_run_settings(self) -> None:
         self._details_config = None
@@ -132,7 +136,7 @@ class LiveMonitorMixin(UiMixinTyping):
                     badge += " · hidden"
             else:
                 badge = self._run_state.capitalize()
-        self.trace_name.configure(text=name[:32] + "…" if len(name) > 33 else name)
+        self.trace_name.show(name)
         if config is not None:
             current_live = not trace and config.measure_scpi == "CURR"
             self.range_caption.configure(
@@ -162,7 +166,7 @@ class LiveMonitorMixin(UiMixinTyping):
             self.trace_state.pack(side="left", padx=(8, 0))
         elif not badge and self.trace_state.winfo_manager():
             self.trace_state.pack_forget()
-        self.trace_summary.configure(text=summary)
+        self.trace_summary.show(summary, identity=False)
         self.details_button.configure(state="normal" if config is not None else "disabled")
         for idx, (title, value) in enumerate(((measured_label, measured), (source_label, source))):
             self._monitor_labels[idx].configure(text=title)
@@ -206,6 +210,9 @@ class LiveMonitorMixin(UiMixinTyping):
             self.bench.acquisition(active)
             sync_charts(self, active)
             self._refresh_time_history_live_controls()
+        from keith_ivt.ui.workbench.styles import controls
+
+        controls(self)
         self._sync_tool_actions()
         self._refresh_live_monitor()
         self._refresh_nav_scaling()

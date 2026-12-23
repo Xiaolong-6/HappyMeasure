@@ -7,6 +7,7 @@ from tkinter import ttk
 from keith_ivt.models import SweepKind
 from keith_ivt.ui.workbench.engineering import format_quantity
 from keith_ivt.ui.workbench.presentation import Program, direction
+from keith_ivt.ui.workbench.text_fit import FittedLabel
 
 
 def differences(previous: Program, draft: Program) -> list[tuple[str, str, str]]:
@@ -80,8 +81,8 @@ class Changes(ttk.Frame):
         data = [("Key changes", f"Trace {trace.trace_id:02d}", "Next run"), *changes]
         while len(self.labels) < len(data):
             row = []
-            for column, style in enumerate(("Muted", "Detail", "Planned")):
-                label = ttk.Label(
+            for column, style in enumerate(("Muted", "Detail", "Changed")):
+                label = (FittedLabel if column else ttk.Label)(
                     self,
                     style=f"{style}.TLabel" if self.labels else "Key.TLabel",
                     width=1 if column else 0,
@@ -99,7 +100,10 @@ class Changes(ttk.Frame):
         for i, row in enumerate(self.labels):
             for col, label in enumerate(row):
                 if i < len(data):
-                    label.configure(text=data[i][col])
+                    if isinstance(label, FittedLabel):
+                        label.show(data[i][col], identity=data[i][0] == "Device")
+                    else:
+                        label.configure(text=data[i][col])
                     label.grid()
                 else:
                     label.grid_remove()

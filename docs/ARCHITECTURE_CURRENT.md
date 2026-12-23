@@ -63,11 +63,19 @@ The live plot and separate front panel share readout semantics from `measurement
 
 `workbench/draft.py` snapshots setup fields, view choices and acquisition profile memory. Discard unmounts the editor before rollback to avoid stale callbacks. It never rewinds hardware, disk settings or data. The existing save/clear/cancel decision still applies to incompatible direction and sweep changes. `presentation.py` and `comparison.py` construct read-only display values. Start never reads the summary or a table label.
 
+#### Navigation and responsive display
+
+The application retains one Tk event loop and one Matplotlib canvas. Native ttk controls use shared styles, focus and keyboard handling. `workbench/icons.py` draws a common set of icons using Pillow without an asset server, icon font or additional GUI runtime. The header, content area and action strip have independent layout decisions.
+
+- `workbench/commands.py` owns the ordered command list and the set of commands locked while running. From the available width it subtracts actual hardware and output text widths. It tests the whole command row before reserving More. The visible prefix and overflow suffix share actions, active state and lock rules. Hardware has a separate connection button. UI diagnostics invoke the visible control for each route.
+- `workbench/meter.py` spans both workspace columns. It reserves space beside the readings for the More popup when present. Enlarge is session display state. Neither resizing nor changing digit size starts a run, changes units or recreates the editor.
+- `workbench/text_fit.py` preserves both ends of a long identifier. It shortens program text only between complete fields. Hovering a shortened label reveals the original value. Neither form of abbreviation changes the saved data.
+
 #### Input and planning
 
 - `editor.py` owns the setup form. `editor_layout.py` reflows its existing controls. `segments.py` maps five visible rows at a time onto the Adaptive text draft. Edits preserve other rows, blank lines and inline comments. A malformed row remains available in Text mode. The same segment parser validates both representations.
 - `engineering.py` parses finite decimal values with optional explicit SI units. `unit_input.py` binds source and measurement dimensions to direction. An incomplete or dimensionally wrong edit remains in the draft and prevents constructing a usable configuration. Successful values enter the existing settings, presets and SweepConfig in base units. Profile changes during preset load clear stale pre-Fast timing and cached Custom values.
-- `sweep_config.py` passes the counted program to `editor_preview.py`, reduced for display to at most 1,200 points. For a Step draft above 100,000 forward points the preview uses an explicitly approximate count and endpoints. Finite uniform Time holds use arithmetic for the draft count. Fast and open-ended holds never predict a sample count.
+- `sweep_config.py` passes the counted program to `editor_preview.py`, reduced for display to at most 1,200 points. For a Step draft above 100,000 forward points the preview uses an explicitly approximate count and endpoints. Finite uniform Time holds use arithmetic for the draft count. Fast and open-ended holds never predict a sample count. Step and Time start with a miniature preview. Adaptive opens expanded. Each mode keeps its preview choice for the editor lifetime.
 - `plan_size.py` checks large finite Step and interval-based Time estimates before normal validation allocates arrays. More than one million estimated points prompts once per Start with Cancel as the default. This is a warning, with no truncation or new point limit. The validated configuration still goes through the original controller, runner and driver.
 
 #### Display and tools

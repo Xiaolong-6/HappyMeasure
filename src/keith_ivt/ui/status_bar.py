@@ -35,11 +35,18 @@ class StatusBarMixin(UiMixinTyping):
         self.status_bar.grid(row=2, column=0, sticky="ew")
         self.status_bar.columnconfigure(0, weight=1)
         self.status_label = ttk.Label(
-            self.status_bar, textvariable=self.status, style="Muted.TLabel", width=1
+            self.status_bar,
+            textvariable=self.status,
+            style="Muted.TLabel",
+            font=(self.settings.ui_font_family, -13),
+            width=1,
         )
         self.status_label.grid(row=0, column=0, sticky="ew", padx=(0, 16))
-        live = ttk.Label(
-            self.status_bar, textvariable=self.monitor_stats_text, style="Muted.TLabel"
+        live = self.monitor_statistics = ttk.Label(
+            self.status_bar,
+            textvariable=self.monitor_stats_text,
+            style="Muted.TLabel",
+            font=(self.settings.ui_font_family, -13),
         )
         live.grid(row=0, column=2, sticky="e")
         for widget in (self.connection_light_canvas, live):
@@ -59,7 +66,7 @@ class StatusBarMixin(UiMixinTyping):
     def _status_icon_palette(self) -> dict[str, str]:
         palette = getattr(self, "_palette", {})
         return {
-            "bg": palette.get("bg", "#F7F9FB"),
+            "bg": palette.get("panel", "#F7F9FB"),
             "fg": palette.get("fg", "#1F2933"),
             "muted": palette.get("muted", "#66788A"),
             "green": palette.get("forest", "#1ABC9C"),

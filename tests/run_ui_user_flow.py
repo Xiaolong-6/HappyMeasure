@@ -25,9 +25,11 @@ import keith_ivt.ui.data_actions as data_actions  # noqa: E402
 import keith_ivt.ui.plot_panel as plot_panel  # noqa: E402
 import keith_ivt.ui.preset_restore_panel as preset_restore_panel  # noqa: E402
 import keith_ivt.ui.settings_preset_actions as preset_actions  # noqa: E402
+import keith_ivt.ui.simple_app as simple_app  # noqa: E402
 import keith_ivt.ui.sweep_controller as sweep_controller  # noqa: E402
 import keith_ivt.ui.trace_panel as trace_panel  # noqa: E402
 import keith_ivt.ui.update_controller as update_controller  # noqa: E402
+from keith_ivt.data.settings import AppSettings  # noqa: E402
 from keith_ivt.models import SweepKind  # noqa: E402
 from keith_ivt.ui.simple_app import SimpleKeithIVtApp  # noqa: E402
 
@@ -86,6 +88,9 @@ def main() -> None:
     )
     preset_actions.load_presets = lambda: preset_store.load_presets(preset_path)
 
+    simple_app.load_settings = lambda: AppSettings(
+        default_debug=True, check_updates_on_startup=False
+    )
     app = SimpleKeithIVtApp()
     callback_errors: list[str] = []
     app.root.report_callback_exception = lambda exc_type, exc, _tb: callback_errors.append(
@@ -105,20 +110,30 @@ def main() -> None:
             app.apply_ui_appearance()
             app.root.update()
 
-        app._hide_drawer()
+        assert not app.menu_button.winfo_ismapped()
+        assert all(button.winfo_ismapped() for button in app.nav_buttons.values())
+        app.root.geometry("760x500")
         app.root.update()
-        assert not app._drawer_open
-        app._show_drawer()
+        assert app.menu_button.winfo_ismapped()
+        app.menu_button.invoke()
         app.root.update()
-        assert app._drawer_open
+        visible = [key for key, button in app.nav_buttons.items() if button.winfo_ismapped()]
+        overflow = [key for key, button in app.overflow_buttons.items() if button.winfo_ismapped()]
+        assert visible and overflow and visible + overflow == list(app.nav_buttons)
+        app.overflow_buttons["About"].invoke()
+        app.root.update()
+        assert not app._drawer_open and app._active_nav == "About"
+        app.root.geometry("1360x820")
+        app.root.update()
 
         app.debug.set(True)
         app.show_front_panel_on_start.set(False)
-        app._show_nav("Hardware")
+        app.hardware_button.invoke()
         app.connect_or_check()
         assert app._connected
 
-        app._show_nav("Sweep")
+        app.nav_buttons["Sweep"].invoke()
+        assert app._active_nav == "Sweep"
         app.nplc.set(0.01)
         app.delay_s.set(0.0)
 
@@ -163,6 +178,20 @@ def main() -> None:
         app.start_sweep()
         assert app._run_state in {"preparing", "running"}, app._run_state
         _wait_until(app, lambda: app.app_state.point_count >= 2)
+        app.root.geometry("760x500")
+        app.root.update()
+        app.menu_button.invoke()
+        app.root.update()
+        assert app._drawer_open and app.stop_btn.instate(["!disabled"])
+        for key in ("Preset", "Restore", "Settings"):
+            command = app.nav_buttons[key]
+            if not command.winfo_ismapped():
+                command = app.overflow_buttons[key]
+            assert command.winfo_ismapped() and command.instate(["disabled"]), key
+        app._hide_drawer()
+        app.root.geometry("1360x820")
+        app.root.update()
+        assert not app._drawer_open
         app.toggle_pause()
         assert app._run_state == "paused", app._run_state
         app.toggle_pause()

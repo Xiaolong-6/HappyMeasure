@@ -18,7 +18,7 @@ from keith_ivt.ui.plot_optimizer import FastPlotRenderer
 from keith_ivt.ui.plot_views import PlotView
 from keith_ivt.ui.widgets import add_tip
 from keith_ivt.ui.workbench.cursor import LinkedCursor
-from keith_ivt.ui.workbench.chart_styles import style_charts
+from keith_ivt.ui.workbench.chart_styles import style_charts, style_tools
 
 VIEWS = {
     PlotView.LINEAR: "Linear",
@@ -29,16 +29,25 @@ VIEWS = {
 }
 
 
+def _tool_icon(app, button, key: str) -> None:
+    app._chart_tools[button] = key
+    button.configure(image=app._chart_icons[key], compound="left")
+
+
 def _build_toolbar(app) -> None:
     toolbar = ttk.Frame(app.plot_frame)
-    toolbar.grid(row=0, column=0, sticky="ew", padx=12, pady=(3, 7))
+    toolbar.grid(row=0, column=0, sticky="ew", padx=14, pady=(9, 7))
     toolbar.columnconfigure(1, weight=1)
     app.views_frame = ttk.Frame(toolbar)
     app.views_frame.grid(row=0, column=1, sticky="w")
     app.plot_view_buttons = {}
     for index, (view, title) in enumerate(VIEWS.items()):
         button = ttk.Button(
-            app.views_frame, text=title, width=0, command=partial(app._toggle_plot_view, view)
+            app.views_frame,
+            text=title,
+            compound="left",
+            width=0,
+            command=partial(app._toggle_plot_view, view),
         )
         add_tip(button, f"Show or hide {view.value}. Multiple plots can be displayed together.")
         button.grid(row=0, column=index, padx=(0, 2))
@@ -50,11 +59,13 @@ def _build_toolbar(app) -> None:
     app.fit_axes_button = ttk.Button(
         actions, text="Fit", width=0, style="ChartTool.TButton", command=app.autoscale_plots
     )
+    _tool_icon(app, app.fit_axes_button, "fit")
     app.fit_axes_button.grid(row=0, column=0, padx=(0, 5))
     add_tip(app.fit_axes_button, "Reset zoom and fit all visible plots to the data.")
     app.save_plot_button = ttk.Button(
         actions, text="Save plot", width=0, style="ChartTool.TButton", command=app.save_figure
     )
+    _tool_icon(app, app.save_plot_button, "save")
     app.save_plot_button.grid(row=0, column=1, padx=(0, 5))
     add_tip(app.save_plot_button, "Save this plot as a PNG, SVG or PDF.")
     app.chart_menu = ttk.Menubutton(actions, text="Options", width=0, style="Chart.TMenubutton")
@@ -86,11 +97,23 @@ def layout_tools(app) -> None:
         return
     history = app.time_history_live_frame
     actions = app.chart_actions
-    # Each entry occupies a full grid column when on one row. A wrapped row
-    # spans unused columns so content from the two rows never competes.
-    action_width = actions.winfo_reqwidth()
+    # Fit and Save are also in Options. Reclaim their space before wrapping
+    # tools over the data. Use the full requested widths even while hidden,
+    # otherwise reflow can oscillate as the individual buttons are unmounted.
     history_width = history.winfo_reqwidth() + 12 if history.winfo_manager() else 0
     views_width = views.winfo_reqwidth() + 8
+    menu_width = app.chart_menu.winfo_reqwidth()
+    direct = (app.fit_axes_button, app.save_plot_button)
+    full_width = menu_width + sum(widget.winfo_reqwidth() + 5 for widget in direct)
+    show_direct = views_width + full_width <= width
+    if views_width + menu_width + history_width <= width:
+        show_direct = views_width + full_width + history_width <= width
+    for button in direct:
+        if show_direct:
+            button.grid()
+        else:
+            button.grid_remove()
+    action_width = full_width if show_direct else menu_width
     split_actions = views_width + action_width > width
     split_history = views_width + action_width + history_width > width
     views.grid_configure(columnspan=3 if split_actions else 2 if split_history else 1)
@@ -126,10 +149,10 @@ def fit_annotations(figure) -> None:
         ax.title.set_visible(not compact)
         if ax.get_legend() is not None:
             ax.get_legend().set_visible(not compact)
-        ax.tick_params(labelsize=8 if compact else 10, pad=2 if compact else 4)
+        ax.tick_params(labelsize=8 if compact else 9, pad=2 if compact else 4)
         ax.xaxis.label.set_size(8 if compact else 10)
         ax.yaxis.label.set_size(8 if compact else 10)
-        ax.yaxis.labelpad = 1 if compact else 4
+        ax.yaxis.labelpad = 1 if compact else 6
 
 
 def export_chart(figure: Figure, path: str) -> None:
@@ -335,6 +358,7 @@ def _trace_bar(app, parent, collapsed: bool) -> ttk.Frame:
             command=action,
             style="TraceExport.TButton" if col == 3 else "TraceTool.TButton",
         )
+        _tool_icon(app, button, ("table", "columns", "import", "export")[col])
         button.grid(row=0, column=col, padx=(4, 0))
         add_tip(button, tip)
         if col < 3:
@@ -390,9 +414,11 @@ def _fit_review(app, event) -> None:
                 app._operator_wide = app.trace_column_vars["operator"].get()
             app.trace_column_vars["operator"].set(False if compact else app._operator_wide)
         app._apply_trace_column_visibility()
-    short = event.height < 244
+    short = event.height < 300
     if getattr(app, "_short_chart", False) != short:
         app._short_chart = short
+        style_tools(app)
+        app.views_frame.master.grid_configure(pady=(3, 2) if short else (9, 7))
         app._expand_short = False
         app._update_plot_body_layout()
 
@@ -425,6 +451,7 @@ def sync_charts(app, active: bool) -> None:
 
 def build_charts(app) -> None:
     """Compose the view toggles, synchronized canvas and collapsible trace list."""
+    app._chart_tools = {}
     style_charts(app)
     app.plot_frame.columnconfigure(0, weight=1)
     app.plot_frame.rowconfigure(1, weight=1)
