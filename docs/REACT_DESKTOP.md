@@ -2,36 +2,79 @@
 
 ## Start on Windows
 
-Extract the entire portable ZIP. Keep HappyMeasure.exe, HappyMeasure.Engine.exe and _internal together. Start HappyMeasure.exe. The desktop needs Microsoft Edge WebView2 Runtime. It opens on a simulated resistor. This branch is for simulator evaluation pending physical hardware qualification.
+Extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. The app opens on a simulated resistor. This preview is for simulator evaluation pending physical hardware qualification.
 
-## Instrument interaction
+## Set up the next run
 
-Check the target and output indicator at the left of the command bar. Plot, Setup, Presets, Front panel, Restore, Log, Settings and About appear in order at the right. Their measured widths determine which trailing commands move into More. More opens a second command row that leaves the instrument strip readable. Choose Plot for the full width or Setup to edit beside the chart.
+The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Front panel, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
 
-The instrument strip displays the selected trace, source, measurement and compliance. Values remain marked Last after completion. Enlarge the digits or inspect the recorded settings at the right. The footer describes what Start will execute. Editing a draft or selecting a row cannot cause an output change. Numbers accept base units and explicit quantities such as 0.1, 100 mV and 5 µA. The selected source determines the base unit. Inspect the preview and verify the direction and limit before starting. Adaptive accepts segment rows, base-unit text or the existing restricted logic language.
+The instrument strip follows the active run or selected record. **Last** identifies recorded readings. The footer describes what **Start** will execute. Selecting a trace, editing a draft or importing a file does not change the instrument output.
 
-Choose a simulator model or explicitly connect a supported serial instrument in Hardware. Detect enumerates ports only. A physical measurement requires a second review. Pause holds the source. Stop requests output off. Escape in the main view also requests Stop. Close a dialog first if it has focus, or use its Stop control. Output state is command feedback. Always verify at the instrument.
+1. Choose Voltage → A or Current → V. Check the source, compliance units, terminals and sensing. The editor keeps separate program values for the two directions.
+2. Enter numbers in base units or use explicit quantities such as `100 mV` and `5 µA`. An unfinished active value blocks Start. Inactive fields retain draft edits.
+3. Check the preview and limits. **Step** follows the requested spacing. If the stop is off the grid, check the last planned value. **Adaptive** accepts segment rows, base-unit text or restricted logic. The overview keeps the extrema of each sampled interval. **Time** holds a constant source.
+4. Start the simulator. The editor locks while acquiring. A physical measurement also requires explicit review of the target and program.
 
-Select plot transforms independently. Scroll to zoom, drag to pan and double-click to fit. Compare monotone sweeps with the shared cursor. Use the eye to hide a trace, the row menu to reuse its settings or change its legend, and View data for individual samples. CSV retains the original device name. Layout, visibility, transforms, Last N and display reduction never change saved readings. Import and Restore create traces and preserve the current instrument. The time window and display refresh are adjustable in Plot options.
+Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The configured limit alone cannot tell you whether the instrument reached compliance.
+
+## Monitor and stop
+
+- **Front panel** opens a separate window. To open it automatically, enable **Open separate front panel on Start** in Settings. It follows the main window and can request Pause, Resume, Stop and supported current-range changes. Closing the panel leaves the run active. If its link goes stale, treat readings as historical and verify the instrument directly.
+- **Pausing** means the worker has yet to acknowledge the request. **Paused** can hold bias. A pause accepted before enabling output keeps it off until resume. Check the output indication. Resume restarts scheduled timing without replaying missed intervals. Sample times include pauses. Finite Fast progress uses active acquisition time.
+- **Stop** requests output off. Escape in the main view requests Stop during a run. With More or a dialog open, Escape dismisses that surface first. A serial transaction in progress can delay cleanup. For immediate physical shutoff use the instrument's own controls.
+- **Off · verified** records the last successful serial output-state check. **On** and **Off · command** represent command feedback. **Unknown** requires a check at the instrument. A previous check cannot guarantee the present physical state.
+- The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires available range telemetry. Fast avoids per-reading range queries.
+
+## Plot and compare
+
+Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and double-click to fit. Use the wheel to zoom. If the plots exceed the available height, scroll through them and use **Shift + wheel** to zoom. Each plot keeps at least 200 CSS pixels of height. **Save plot** includes all selected views and their legend, including panels outside the viewport. The transient cursor is excluded.
+
+- The chart compares visible traces of one source mode at a time. Select a visible trace to change mode. The shared cursor compares matching points on monotone sweeps. With two such Linear traces, Δ uses the higher trace number minus the lower one. Selecting another row leaves the sign unchanged.
+- Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes.
+- If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Rate is unavailable when the first and last samples have no positive time span. The average includes pauses.
+- **Plot options** controls display refresh and the Time window. Last N, zoom, transforms, visibility and pixel reduction affect presentation only. The engine retains all accepted readings.
+
+## Keep and recover data
+
+Use the eye to control visibility, **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
+
+Choose **Export selected** for the current trace even if hidden, **Export visible** for all traces with the eye enabled, or **Export all** for the whole list. CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. When existing data match, choose **Skip duplicates**, **Keep copies** or **Cancel**.
+
+Automatic backup defaults to on. Stopped and failed runs with readings attempt a backup even when normal autosave is off. Restore lists completed writes in `%LOCALAPPDATA%/HappyMeasure/backups` or the `backups` subdirectory of `HAPPYMEASURE_DATA_DIR`. Save important traces explicitly. A killed process, power failure, full disk or exhausted memory can prevent recovery.
+
+If close is blocked, open **Recovery** from the warning banner. Confirm output off at the instrument before choosing **Record manual check**. Use **Retry backup** or **Save CSV as…** for each pending trace. Retry close once all issues are resolved. An interrupted engine link can prevent further saves.
+
+## Connection and tools
+
+**Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response.
+
+To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. Reopen **Hardware → Serial instrument**, select the port and baud and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. Diagnostic reports can contain the instrument identity. Review them before sharing.
+
+In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
+
+**About → Check for updates** reads GitHub Releases metadata on request. This check does not download or install an application.
 
 ## Process and data ownership
 
-React owns draft state, navigation, presentation, view transforms and local preferences. TypeScript converts editable units to SI. Tauri owns one fixed Python child and serialized, framed pipe transport. Production has no local web server and accepts no executable path from JavaScript. Python owns the validated immutable SweepConfig, driver, worker, full-resolution results, CSV encoding and recovery. No Tk main loop participates. The existing measurement service, driver, runner and output cleanup remain in charge of the measurement.
+React owns the editor, views and local preferences. TypeScript converts editable quantities to SI. Tauri owns a single Python child and serialized pipe transport. Production has no local web server. The child owns the validated immutable configuration, meter, worker, full-resolution results, CSV and recovery. No Tk main loop participates.
 
-Requests and replies are UTF-8 single-line JSON on standard streams. Each request has a string id and op. Each response repeats id and has either ok true with data, or ok false with error. The desktop invokes engine with request, and save_file with name and bytes for an explicit export. Diagnostics must never share stdout.
+The wire format is one UTF-8 JSON object per line. Each request carries a string `id` and an `op`. The reply repeats `id` with `ok` and either `data` or `error`. Reserve stdout for these frames. Tauri provides `engine` to the main window, `open_panel` for the separate window and `save_file` for explicit exports. Native close owns shutdown.
 
-| Command | Ownership |
+| Engine operations | Responsibility |
 | --- | --- |
-| hello, ports, connect, disconnect | Enumerate targets and establish one connection |
-| preview, start | Validate a draft against the Python model, create an immutable run |
-| poll | Read up to 2,048 triples at runId and a zero-based offset |
-| pause, resume, stop, range | Request control at the runner boundary |
-| export, import, backup, backups, restore, remove | Read and update the engine trace registry |
-| shutdown | Native close path, stop and wait for instrument cleanup |
+| `hello`, `ports`, `connect`, `disconnect` | List targets and manage the connection |
+| `preview`, `start` | Validate a draft against the Python model and start a run |
+| `poll` | Read a bounded slice by run ID and zero-based offset |
+| `pause`, `resume`, `stop`, `range` | Request worker actions |
+| `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry |
+| `export`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
+| `recovery_state`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
+| `migrate`, `updates`, `diagnostic` | Validate classic settings, check releases or run disconnected diagnostics |
+| `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
 
-A poll returns [source, measured, elapsed] triples in acquisition order, offset, count, total and state. Only advance after accepting a contiguous slice. A terminal state may arrive before the display catches up. Drain through the final count. The worker never writes to the UI pipe in the sample callback. Polling continues during pause and when the plot is hidden. Replaying a poll is idempotent. The implementation uses the buffer and simulated serial timing work in [the reference branch](https://github.com/Xiaolong-6/HappyMeasure/tree/codex/time-fast-simulator-handoff). Its Tk presentation layer is independent of this implementation.
+A poll returns up to 2,048 `[source, measured, elapsed]` triples in acquisition order, offset, count, planned total and state. Accept only contiguous slices and drain through the terminal count. Replaying a poll does not consume readings. Polling continues during pause and when the plot is hidden. The worker never writes to the UI pipe in a sample callback. The buffer and simulated serial timing build on [the reference branch](https://github.com/Xiaolong-6/HappyMeasure/tree/codex/time-fast-simulator-handoff).
 
-After a lost heartbeat of about ten seconds, or on EOF, the engine requests cooperative Stop and attempts cleanup and backup. A blocked serial read can extend the time to cleanup. No software deadline guarantees physical output state. Recovery files normally live in `%LOCALAPPDATA%/HappyMeasure/backups`. The engine honors `HAPPYMEASURE_DATA_DIR` for alternate storage. Recovery writes occur after the run. A power cut, killed engine, failed disk or out-of-memory condition can prevent a recovery file.
+The engine checks for a missing desktop heartbeat after about ten seconds. A timeout or EOF triggers cooperative cleanup. This is separate from the panel's link to the main view. Neither timeout can guarantee physical shutoff by a deadline.
 
 ## Test and reproduce
 
@@ -49,8 +92,8 @@ The supported test target is the TIME Fast timing (simulated serial) model. Comp
 
 The short workflow pass also checks invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at seven window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
 
-Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. In addition, the packaged --ui-self-test must mount the actual WebView, receive a simulator connection and a valid plan, lay out the chart, then exit cleanly within one minute. They do not establish native UI or hardware parity.
+Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, checks for a nonempty CSV and closes within one minute. This covers one native recovery path. Real hardware and native file-picker behavior require separate validation.
 
-## Migration limits
+## Migration and limits
 
-The default portable build contains the new desktop and engine. Classic Tk remains available with the -Classic build switch or from source. Keep using the classic path for unported tools such as diagnostics, the existing update workflow and legacy preference management. Browser-local presets, view preferences and logs are separate from classic settings. The preview always requests output off. Automatic backup is on by default and can be disabled for normally completed runs. Stop and error recovery still attempt to keep partial data. Use Back up now in a trace's menu to create an extra recovery copy. Fixed plans over one million readings are rejected before allocation. Fast and continuous runs are uncapped and memory use grows with full trace length. Qualify hardware, performance, backup and startup on the intended PC before deployment.
+The default portable build contains the React desktop and engine. Classic Tk remains available with the `-Classic` build switch or from source. Classic preference files are imported explicitly. The desktop always requests output off after acquisition. For Step and scheduled Time, the preview checks for plans over one million readings before allocation. Adaptive has its own parser limits. Fast and continuous runs have no preset point cap, so memory use grows with full trace length. Qualify hardware, performance, backup and startup on the intended PC before deployment.

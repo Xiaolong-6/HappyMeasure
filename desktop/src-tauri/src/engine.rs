@@ -13,11 +13,14 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn spawn() -> Result<Self, String> {
+    pub fn spawn(probe: Option<&tempfile::TempDir>) -> Result<Self, String> {
         let path = std::env::current_exe()
             .map_err(|e| e.to_string())?
             .with_file_name("HappyMeasure.Engine.exe");
         let mut command = Command::new(path);
+        if let Some(dir) = probe {
+            command.env("HAPPYMEASURE_DATA_DIR", dir.path());
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -55,16 +58,14 @@ impl Engine {
         Ok(reply)
     }
 
-    pub fn shutdown(mut self) -> Result<(), String> {
-        // Always close stdin and wait, including when a previous reply was malformed.
-        // On abrupt parent loss the OS closes this same pipe, triggering EOF cleanup.
-        let result = self.request(&json!({"id":"native-close","op":"shutdown"}));
+    pub fn request_shutdown(&mut self) -> Result<Value, String> {
+        self.request(&json!({"id":"native-close","op":"shutdown"}))
+    }
+
+    pub fn wait(mut self) -> Result<(), String> {
         drop(self.replies);
+        drop(self.child.stdin.take());
         let status = self.child.wait().map_err(|e| e.to_string())?;
-        let reply = result?;
-        if reply["ok"] != true {
-            return Err(reply["error"].as_str().unwrap_or("Engine shutdown failed.").to_owned());
-        }
         if !status.success() {
             return Err(format!("Engine exited with {status}"));
         }
@@ -75,9 +76,13 @@ impl Engine {
 /// Package gate. Exercise the exact executable pairing and encoding used in
 /// production without opening a device, changing output or writing a trace.
 pub fn self_test() -> Result<(), String> {
-    let mut engine = Engine::spawn()?;
+    let mut engine = Engine::spawn(None)?;
     let result = engine.request(&json!({"id":"native-Ω","op":"hello"}));
-    engine.shutdown()?;
+    let closing = engine.request_shutdown();
+    engine.wait()?;
+    if closing?["ok"] != true {
+        return Err("Engine rejected shutdown".into());
+    }
     let reply = result?;
     if reply["ok"] != true || !reply["data"]["version"].is_string()
         || reply["data"]["models"].as_array().is_none_or(Vec::is_empty) {

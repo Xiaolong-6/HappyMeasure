@@ -7,6 +7,10 @@ from typing import Callable, TypeVar
 T = TypeVar("T")
 
 
+class SerialCancelled(Exception):
+    """Stop was requested between serial transactions."""
+
+
 @dataclass(frozen=True)
 class SerialRetryPolicy:
     """Small retry/backoff policy for real serial hardware commands.
@@ -34,10 +38,13 @@ class SerialRetryPolicy:
         action: Callable[[], T],
         *,
         label: str = "serial command",
+        cancelled: Callable[[], bool] | None = None,
         logger: Callable[[str], None] | None = None,
     ) -> T:
         last_exc: BaseException | None = None
         for attempt in range(1, self.max_attempts + 1):
+            if cancelled is not None and cancelled():
+                raise SerialCancelled(label)
             try:
                 return action()
             except Exception as exc:  # hardware libraries use several exception classes
@@ -49,8 +56,14 @@ class SerialRetryPolicy:
                     logger(
                         f"{label} failed on attempt {attempt}/{self.max_attempts}: {exc}; retrying in {delay:.2f}s"
                     )
-                if delay > 0:
-                    time.sleep(delay)
+                # Cancellation never applies to output-off cleanup. Poll in short
+                # steps only for a live sweep, keeping other callers unchanged.
+                while delay > 0:
+                    if cancelled is not None and cancelled():
+                        raise SerialCancelled(label) from exc
+                    step = delay if cancelled is None else min(0.02, delay)
+                    time.sleep(step)
+                    delay -= step
         assert last_exc is not None
         raise last_exc
 

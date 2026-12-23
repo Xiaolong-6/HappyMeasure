@@ -4,6 +4,7 @@ export type XYPoint = [number, number, number];
 export type PlotView = "Linear" | "Log" | "V/I" | "dV/dI" | "Time";
 export interface PlotTrace {
   id: string;
+  no?: string;
   name: string;
   color: string;
   mode: "VOLT" | "CURR";
@@ -15,6 +16,64 @@ export interface Series {
   x: Float64Array;
   y: Float64Array;
   monotone: boolean;
+}
+
+// Changing selection may switch source dimensions, but it must not reorder a
+// comparison. The table and chart share the same newest-first sequence.
+export function plotMode(traces: PlotTrace[], preferred: PlotTrace["mode"]) {
+  if (traces.some((t) => t.mode === preferred && t.points.length))
+    return preferred;
+  return traces.find((t) => t.points.length)?.mode ?? preferred;
+}
+
+export function sampleRate(points: XYPoint[]) {
+  if (points.length < 2) return null;
+  const elapsed = points.at(-1)![2] - points[0][2];
+  if (!(elapsed > 0) || !Number.isFinite(elapsed)) return null;
+  const hz = (points.length - 1) / elapsed;
+  return Number.isFinite(hz) ? hz : null;
+}
+
+// Two-column legacy files have no timestamps. Plot the entire comparison by
+// point number if even one trace cannot be placed on the common seconds axis.
+export function needsPointIndex(traces: PlotTrace[], mode: PlotTrace["mode"]) {
+  return traces.some(
+    ({ points, mode: m }) =>
+      m === mode &&
+      points.length > 0 &&
+      (points.length === 1 ? points[0][2] === 0 : sampleRate(points) == null),
+  );
+}
+
+export function difference(hits: { no: string; value: number }[]) {
+  if (hits.length !== 2 || hits[0].no === hits[1].no) return null;
+  const [a, b] =
+    Number(hits[0].no) < Number(hits[1].no) ? [hits[1], hits[0]] : hits;
+  return { name: "Δ " + a.no + " − " + b.no, value: a.value - b.value };
+}
+
+// The source trajectory separates forward and reverse branches. For a
+// voltage sweep, measured current must also be locally invertible to obtain
+// dV/dI. A duplicate or reversal in either coordinate breaks the line.
+function resistance(points: XYPoint[], j: number, v: number, a: number) {
+  const p = points[j],
+    l = points[j - 1],
+    r = points[j + 1];
+  if (!l || !r) {
+    const q = l ?? r;
+    return !q || p[0] === q[0] || p[a] === q[a]
+      ? NaN
+      : (q[v] - p[v]) / (q[a] - p[a]);
+  }
+  const left = p[a] - l[a],
+    right = r[a] - p[a];
+  if (!left || !right || left < 0 !== right < 0) return NaN;
+  if (p[0] === l[0] || r[0] === p[0] || p[0] < l[0] !== r[0] < p[0]) return NaN;
+  // Unequal steps require the derivative of the local three-point quadratic.
+  return (
+    (right * ((p[v] - l[v]) / left) + left * ((r[v] - p[v]) / right)) /
+    (left + right)
+  );
 }
 
 export function project(
@@ -42,13 +101,8 @@ export function project(
     if (view === "Log")
       y[i] = point[1] === 0 ? NaN : Math.log10(Math.abs(point[1]));
     else if (view === "V/I") y[i] = point[a] === 0 ? NaN : point[v] / point[a];
-    else if (view === "dV/dI") {
-      // Central difference, with one-sided differences at the ends.
-      const l = points[Math.max(0, j - 1)];
-      const r = points[Math.min(points.length - 1, j + 1)];
-      const di = r[a] - l[a];
-      y[i] = di === 0 ? NaN : (r[v] - l[v]) / di;
-    } else y[i] = point[1];
+    else if (view === "dV/dI") y[i] = resistance(points, j, v, a);
+    else y[i] = point[1];
   }
   return { trace, x, y, start, monotone };
 }
@@ -74,14 +128,17 @@ export function bounds(series: Series[], view: PlotView): Extent | null {
     yh = -Infinity;
   for (const { x, y } of series) {
     for (let i = 0; i < x.length; i++) {
-      if (!Number.isFinite(x[i]) || !Number.isFinite(y[i])) continue;
+      if (!Number.isFinite(x[i])) continue;
+      // Retain the full applied source range even if dV/dI is undefined at
+      // the turning point or V/I is undefined at an endpoint.
       xl = Math.min(xl, x[i]);
       xh = Math.max(xh, x[i]);
+      if (!Number.isFinite(y[i])) continue;
       yl = Math.min(yl, y[i]);
       yh = Math.max(yh, y[i]);
     }
   }
-  return xl === Infinity
+  return yl === Infinity
     ? null
     : { x: pad(xl, xh, 0.035), y: pad(yl, yh, 0.07, view === "Log") };
 }

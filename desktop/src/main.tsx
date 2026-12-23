@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertCircle, X } from "lucide-react";
+import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { Dialogs } from "./Dialogs";
 import { Header, Meter, Footer } from "./Header";
 import { Setup } from "./Setup";
@@ -13,7 +14,11 @@ import "./style.css";
 
 function App() {
   const b = useBench();
+  usePanel(b);
   const ready = useRef(false);
+  const [probe, stage] = useState<
+    "idle" | "armed" | "running" | "saving" | "done"
+  >("idle");
   useEffect(() => {
     if (
       import.meta.env.DEV ||
@@ -28,15 +33,73 @@ function App() {
         document.querySelector<HTMLCanvasElement>(".plotArea canvas");
       if (plot && plot.clientWidth > 0 && plot.clientHeight > 0) {
         ready.current = true;
-        void invoke("desktop_ready").catch(b.error);
+        void invoke<boolean>("desktop_ready")
+          .then((test) => {
+            if (!test) return;
+            b.patch({
+              debug: true,
+              sweep_kind: "TIME",
+              continuous_time: true,
+              constant_value: 0,
+            });
+            stage("armed");
+          })
+          .catch(b.error);
       }
     });
     return () => cancelAnimationFrame(frame);
   }, [b.busy, b.device, b.preview]);
+  // The native package smoke test is simulator-only. The main view must
+  // drain the stopped trace and display Recovery before it can retry.
+  useEffect(() => {
+    if (
+      probe === "armed" &&
+      b.preview &&
+      b.device?.debug &&
+      b.config.debug &&
+      b.config.continuous_time
+    ) {
+      stage("running");
+      void b.start();
+    } else if (probe === "running" && b.active) {
+      stage("saving");
+      void openPanel().catch(b.error);
+    } else if (
+      probe === "saving" &&
+      !b.active &&
+      !b.device &&
+      b.modal === "Recovery" &&
+      !b.busy &&
+      b.current?.state === "stopped" &&
+      b.current.points.length &&
+      b.recovery.pending[0]?.runId === b.current.id
+    ) {
+      stage("done");
+      void b.retryBackup(b.current.id);
+    } else if (
+      probe === "done" &&
+      !b.busy &&
+      !b.recovery.pending.length &&
+      !b.current.backupError
+    ) {
+      stage("idle");
+      void invoke("probe_close").catch(b.error);
+    }
+  }, [
+    probe,
+    b.preview,
+    b.active,
+    b.device,
+    b.current,
+    b.modal,
+    b.busy,
+    b.recovery,
+  ]);
   const [large, enlarge] = useState(false),
     [wide, expand] = useState(false);
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.repeat) return;
       if (e.key === "Escape" && b.active && !b.modal) void b.control("stop");
       if (e.key === "Escape" && !b.active && !b.modal) b.setProblem("");
     }
@@ -44,7 +107,22 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   }, [b.active, b.modal]);
   return (
-    <div className={"app" + (b.settings.dark ? " dark" : "")}>
+    <div
+      className={"app" + (b.settings.dark ? " dark" : "")}
+      style={{
+        fontFamily:
+          JSON.stringify(b.settings.font) + ', "Segoe UI", sans-serif',
+        fontSize: (13 * b.settings.scale) / 100 + "px",
+      }}
+    >
+      {(b.recovery.pending.length > 0 || b.recovery.outputAlert) && (
+        <button className="rescue" onClick={() => b.open("Recovery")}>
+          {b.recovery.outputAlert
+            ? "Check output at instrument"
+            : "Unsaved measurements"}{" "}
+          · Review
+        </button>
+      )}
       <Header b={b} />
       <Meter b={b} enlarge={large} toggle={() => enlarge(!large)} />
       <main>
@@ -70,4 +148,6 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  detached ? <DetachedPanel /> : <App />,
+);

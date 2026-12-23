@@ -41,6 +41,7 @@ class MeasurementService:
         current_range_control: "CurrentRangeControl | None" = None,
         *,
         result_buffer: SweepResult | None = None,
+        activate_output: Callable[[], bool] | None = None,
     ) -> SweepResult:
         """Run a legacy instrument through the canonical service facade."""
         return SweepRunner(meter).run(
@@ -50,6 +51,7 @@ class MeasurementService:
             should_pause=should_pause,
             current_range_control=current_range_control,
             result_buffer=result_buffer,
+            activate_output=activate_output,
         )
 
     def run_plan(
@@ -66,10 +68,9 @@ class MeasurementService:
 
         def _should_stop() -> bool:
             nonlocal stopped_by_operator
-            if should_stop is not None and should_stop():
+            if not stopped_by_operator and should_stop is not None and should_stop():
                 stopped_by_operator = True
-                return True
-            return False
+            return stopped_by_operator
 
         try:
             self.driver.reset()
@@ -96,6 +97,17 @@ class MeasurementService:
                     source_range=plan.source_range,
                     measure_range=plan.measure_range,
                 )
+            # Keep the instrument disabled until the first setpoint has
+            # loaded, even if the request arrives during configuration.
+            if not plan.values or _should_stop():
+                return reads
+            self.driver.set_source(plan.source_mode, plan.values[0])
+            while should_pause is not None and should_pause():
+                if _should_stop():
+                    return reads
+                time.sleep(0.05)
+            if _should_stop():
+                return reads
             self.driver.output_on()
 
             total = plan.point_count
@@ -115,7 +127,8 @@ class MeasurementService:
                     time.sleep(0.05)
                 if _should_stop():
                     break
-                self.driver.set_source(plan.source_mode, value)
+                if index > 1:
+                    self.driver.set_source(plan.source_mode, value)
                 if is_constant_time and index == 1:
                     # Start acquisition timing after the initial source command,
                     # matching the legacy SweepRunner Constant Time semantics.
@@ -123,6 +136,8 @@ class MeasurementService:
                 if was_paused and next_deadline is not None:
                     next_deadline = time.monotonic()
                 time.sleep(max(0.0, plan.delay_s))
+                if _should_stop():
+                    break
                 read = self._validated_readback(self.driver.read())
                 reads.append(read)
                 if on_point is not None:

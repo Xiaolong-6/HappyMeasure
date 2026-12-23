@@ -10,6 +10,7 @@ from typing import Any
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import CurrentRangeControl, CurrentRangeState
 from keith_ivt.instrument.base import SourceMeter
+from keith_ivt.services.serial_safety import SerialCancelled
 from keith_ivt.models import (
     SweepConfig,
     SweepKind,
@@ -110,6 +111,7 @@ def _wait_until_deadline(
 class SweepRunner:
     def __init__(self, instrument: SourceMeter):
         self.instrument = instrument
+        self._range_telemetry = True
 
     def run(
         self,
@@ -120,6 +122,7 @@ class SweepRunner:
         current_range_control: CurrentRangeControl | None = None,
         *,
         result_buffer: SweepResult | None = None,
+        activate_output: Callable[[], bool] | None = None,
     ) -> SweepResult:
         validate_config(config)
         if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
@@ -127,6 +130,7 @@ class SweepRunner:
                 "MANUAL_OUTPUT is not a SweepRunner sweep. Use the UI safety-interlock path."
             )
         acquisition = resolve_time_acquisition(config)
+        self._range_telemetry = acquisition.range_telemetry
         if acquisition.apply_instrument_overrides and not _fast_capability_ok(self.instrument):
             raise ValueError("Fast acquisition is not validated for the connected instrument.")
         values = (
@@ -141,6 +145,7 @@ class SweepRunner:
             raise ValueError("A sweep needs a fresh result buffer for its configuration.")
         points = result.points
         t0_ns: int | None = None
+        paused_ns = 0
         stopped_by_operator = False
         discard_remaining = 0
         last_actual_range_A: float | None = None
@@ -148,16 +153,49 @@ class SweepRunner:
 
         def _should_stop() -> bool:
             nonlocal stopped_by_operator
-            if should_stop is not None and should_stop():
+            if not stopped_by_operator and should_stop is not None and should_stop():
                 stopped_by_operator = True
-                return True
-            return False
+            return stopped_by_operator
 
+        def wait_if_paused() -> int:
+            """Return excluded active time without rewriting the sample clock."""
+            nonlocal paused_ns
+            if should_pause is None or not should_pause():
+                return 0
+            started = _acquisition_clock_ns()
+            try:
+                while not _should_stop():
+                    _interruptible_sleep(0.02, _should_stop)
+                    if not should_pause():
+                        break
+            finally:
+                ended = _acquisition_clock_ns()
+                if t0_ns is not None:
+                    paused_ns += ended - started
+                    result.pause_events.append(
+                        {
+                            "start_s": (started - t0_ns) * 1e-9,
+                            "end_s": (ended - t0_ns) * 1e-9,
+                        }
+                    )
+            return ended - started
+
+        def stop_before_read() -> bool:
+            # Pause only between transactions. A READ already in flight must
+            # finish and publish its result before the worker can acknowledge.
+            wait_if_paused()
+            return _should_stop()
+
+        set_cancel = getattr(self.instrument, "set_cancel_check", None)
         try:
+            if set_cancel is not None:
+                set_cancel(_should_stop)
             self.instrument.reset()
             self.instrument.configure_for_sweep(config)
             if current_range_control is not None:
-                state = self._initialize_current_range_state(config, current_range_control)
+                state = self._initialize_current_range_state(
+                    config, current_range_control, _should_stop
+                )
                 last_actual_range_A = state.actual_range_A
 
             # Never enable output before the first requested source value is
@@ -173,9 +211,15 @@ class SweepRunner:
             if initial_source is None:
                 return result
             self.instrument.set_source(config.source_scpi, initial_source)
-            if _should_stop():
+            if activate_output is None:
+                wait_if_paused()
+                if _should_stop():
+                    return result
+                self.instrument.output_on()
+            elif not activate_output():
+                # Session-owned gate serializes enable intent against Pause/Stop.
+                stopped_by_operator = True
                 return result
-            self.instrument.output_on()
 
             is_continuous_time = (
                 config.sweep_kind is SweepKind.CONSTANT_TIME and config.continuous_time
@@ -185,7 +229,6 @@ class SweepRunner:
                 slot_index = 0
                 t0_ns = _acquisition_clock_ns()
                 next_deadline_ns = t0_ns
-                elapsed_before_pause_ns = 0
                 fast_finite = acquisition.as_fast_as_possible and not is_continuous_time
                 duration_ns = round(config.duration_s * 1e9)
                 total = 0 if (is_continuous_time or fast_finite) else len(values)
@@ -193,21 +236,15 @@ class SweepRunner:
                 while not _should_stop() and (
                     is_continuous_time or fast_finite or slot_index < total
                 ):
-                    was_paused = False
-                    while should_pause is not None and should_pause():
-                        was_paused = True
-                        if _should_stop():
-                            break
-                        _interruptible_sleep(0.05, _should_stop)
+                    paused = wait_if_paused()
                     if _should_stop():
                         break
-                    if was_paused:
+                    if paused:
                         next_deadline_ns = _acquisition_clock_ns()
-                        if fast_finite:
-                            t0_ns = next_deadline_ns - elapsed_before_pause_ns
+                    paused_at_start = paused_ns
                     if acquisition.source_write_each_sample:
                         self.instrument.set_source(config.source_scpi, config.constant_value)
-                    _interruptible_sleep(acquisition.software_delay_s, _should_stop)
+                    _interruptible_sleep(acquisition.software_delay_s, stop_before_read)
                     if _should_stop():
                         break
                     stable_read, discard_remaining, last_actual_range_A = (
@@ -217,6 +254,8 @@ class SweepRunner:
                             discard_remaining,
                             last_actual_range_A,
                             _should_stop,
+                            stop_before_read,
+                            result,
                         )
                     )
                     if stable_read is None:
@@ -226,38 +265,27 @@ class SweepRunner:
                     elapsed_ns = _acquisition_clock_ns() - t0_ns
                     if isinstance(stable_read, SkippedOverflowRead):
                         overflow_count += 1
-                        elapsed_before_pause_ns = elapsed_ns
-                        if fast_finite and elapsed_ns >= duration_ns:
-                            break
-                        if scheduled_finite and slot_index >= total:
-                            break
-                        if acquisition.as_fast_as_possible:
-                            continue
-                        next_deadline_ns += round(max(0.0, config.interval_s) * 1e9)
-                        now_ns = _acquisition_clock_ns()
-                        if next_deadline_ns < now_ns:
-                            next_deadline_ns = now_ns
-                        if _wait_until_deadline(next_deadline_ns, _should_stop, should_pause):
-                            continue
-                        continue
-                    reported_source, measured = stable_read
-                    index += 1
-                    point = SweepPoint(
-                        source_value=reported_source,
-                        measured_value=measured,
-                        elapsed_s=elapsed_ns * 1e-9,
-                        timestamp=datetime.now().isoformat(timespec="milliseconds"),
-                    )
-                    points.append(point)
-                    if on_point is not None:
-                        on_point(point, index, total)
-                    elapsed_before_pause_ns = elapsed_ns
-                    if fast_finite and elapsed_ns >= duration_ns:
+                    else:
+                        reported_source, measured = stable_read
+                        index += 1
+                        point = SweepPoint(
+                            source_value=reported_source,
+                            measured_value=measured,
+                            elapsed_s=elapsed_ns * 1e-9,
+                            timestamp=datetime.now().isoformat(timespec="milliseconds"),
+                        )
+                        points.append(point)
+                        if on_point is not None:
+                            on_point(point, index, total)
+                    if fast_finite and elapsed_ns - paused_ns >= duration_ns:
                         break
                     if scheduled_finite and slot_index >= total:
                         break
                     if acquisition.as_fast_as_possible:
                         continue
+                    # A pause can arrive between setpoint and READ, including
+                    # during settling. Do not catch up with back-to-back reads.
+                    next_deadline_ns += paused_ns - paused_at_start
                     next_deadline_ns += round(max(0.0, config.interval_s) * 1e9)
                     now_ns = _acquisition_clock_ns()
                     if next_deadline_ns < now_ns:
@@ -270,15 +298,12 @@ class SweepRunner:
                 for index, source_value in enumerate(values, start=1):
                     if _should_stop():
                         break
-                    while should_pause is not None and should_pause():
-                        if _should_stop():
-                            break
-                        _interruptible_sleep(0.05, _should_stop)
+                    wait_if_paused()
                     if _should_stop():
                         break
                     if index > 1:
                         self.instrument.set_source(config.source_scpi, source_value)
-                    _interruptible_sleep(config.delay_s, _should_stop)
+                    _interruptible_sleep(config.delay_s, stop_before_read)
                     if _should_stop():
                         break
                     stable_read, discard_remaining, last_actual_range_A = (
@@ -288,6 +313,8 @@ class SweepRunner:
                             discard_remaining,
                             last_actual_range_A,
                             _should_stop,
+                            stop_before_read,
+                            result,
                         )
                     )
                     if stable_read is None:
@@ -307,11 +334,17 @@ class SweepRunner:
                     points.append(point)
                     if on_point is not None:
                         on_point(point, index, total)
+        except SerialCancelled:
+            stopped_by_operator = True
         finally:
-            run_failed = sys.exc_info()[1] is not None
             try:
-                if config.output_off_after_run or stopped_by_operator or run_failed:
-                    self._safe_output_off_preserving_error()
+                try:
+                    if set_cancel is not None:
+                        set_cancel(None)
+                finally:
+                    run_failed = sys.exc_info()[1] is not None
+                    if config.output_off_after_run or stopped_by_operator or run_failed:
+                        self._safe_output_off_preserving_error()
             finally:
                 if overflow_count:
                     result.warnings.append(
@@ -327,21 +360,27 @@ class SweepRunner:
         discard_remaining: int,
         last_actual_range_A: float | None,
         should_stop: StopCallback | None,
+        stop_before_read: StopCallback,
+        result: SweepResult,
     ) -> tuple[StableRead | SkippedOverflowRead, int, float | None]:
         max_attempts = max(
             MIN_RANGE_STABILIZATION_ATTEMPTS,
             int(config.discard_after_range_change) + 5,
         )
         for _attempt in range(max_attempts):
-            if should_stop is not None and should_stop():
+            if stop_before_read():
                 return None, discard_remaining, last_actual_range_A
-            discard_remaining = self._apply_current_range_actions(
+            discard_remaining, last_actual_range_A = self._apply_current_range_actions(
                 config,
                 control,
                 discard_remaining,
+                last_actual_range_A,
                 should_stop,
+                result,
             )
-            if should_stop is not None and should_stop():
+            # Source writes and range changes can block. Recheck Pause before
+            # every READ, including stabilization retries at the same setpoint.
+            if stop_before_read():
                 return None, discard_remaining, last_actual_range_A
             reported_source, measured = self.instrument.read_source_and_measure()
             overflow_marker = getattr(
@@ -359,6 +398,7 @@ class SweepRunner:
                 discard_remaining,
                 last_actual_range_A,
                 should_stop,
+                result,
             )
             if not should_discard:
                 return (reported_source, measured), discard_remaining, last_actual_range_A
@@ -367,15 +407,21 @@ class SweepRunner:
             f"after {max_attempts} reads."
         )
 
-    def _refresh_current_range_state(self, control: CurrentRangeControl) -> CurrentRangeState:
+    def _refresh_current_range_state(
+        self, control: CurrentRangeControl, should_stop: StopCallback | None
+    ) -> CurrentRangeState:
         previous = control.snapshot()
         warning = None
         autorange = None
         actual = None
+        if should_stop is not None and should_stop():
+            return previous
         try:
             autorange = bool(self.instrument.get_current_autorange())
         except Exception as exc:
             warning = f"Current autorange query failed: {exc}"
+        if should_stop is not None and should_stop():
+            return previous
         try:
             actual = float(self.instrument.get_current_range())
         except Exception as exc:
@@ -384,17 +430,26 @@ class SweepRunner:
             CurrentRangeState(
                 autorange=autorange,
                 actual_range_A=actual,
-                fixed_range_A=None if autorange else actual,
+                fixed_range_A=actual if autorange is False else None,
                 last_change_monotonic_s=previous.last_change_monotonic_s,
                 warning=warning,
+                provenance=(
+                    "unknown"
+                    if actual is None
+                    else (
+                        "telemetry"
+                        if self._range_telemetry
+                        else "configured" if autorange is False else "cached"
+                    )
+                ),
             )
         )
 
     def _initialize_current_range_state(
-        self, config: SweepConfig, control: CurrentRangeControl
+        self, config: SweepConfig, control: CurrentRangeControl, should_stop: StopCallback | None
     ) -> CurrentRangeState:
         if config.auto_measure_range:
-            return self._refresh_current_range_state(control)
+            return self._refresh_current_range_state(control, should_stop)
         previous = control.snapshot()
         actual = (
             float(config.measure_range)
@@ -408,6 +463,7 @@ class SweepRunner:
                 fixed_range_A=actual,
                 last_change_monotonic_s=previous.last_change_monotonic_s,
                 warning=None,
+                provenance="configured",
             )
         )
 
@@ -424,6 +480,7 @@ class SweepRunner:
                 fixed_range_A=state.fixed_range_A,
                 last_change_monotonic_s=time.monotonic(),
                 warning=state.warning,
+                provenance=state.provenance,
             )
         )
 
@@ -432,11 +489,15 @@ class SweepRunner:
         config: SweepConfig,
         control: CurrentRangeControl | None,
         discard_remaining: int,
+        last_actual_range_A: float | None,
         should_stop: StopCallback | None,
-    ) -> int:
+        result: SweepResult,
+    ) -> tuple[int, float | None]:
         if control is None:
-            return discard_remaining
+            return discard_remaining, last_actual_range_A
         for action in control.drain_actions():
+            if should_stop is not None and should_stop():
+                break
             try:
                 if action.kind == "autorange":
                     self.instrument.set_current_autorange(bool(action.value))
@@ -449,14 +510,39 @@ class SweepRunner:
                     actual = float(self.instrument.get_current_range())
                     self.instrument.set_current_autorange(False)
                     self.instrument.set_current_range(actual)
+            except SerialCancelled:
+                raise
             except Exception as exc:
-                control.with_warning(f"Current range control failed: {exc}")
+                warning = f"Current range control failed: {exc}"
+                # The first command in a multi-command range change may
+                # already have succeeded. Do not retain the old range as live.
+                control.update_state(CurrentRangeState(warning=warning))
+                result.warnings.append(warning)
                 continue
-            state = self._refresh_current_range_state(control)
+            if action.kind == "autorange" and action.value and not self._range_telemetry:
+                # A fixed value from before enabling Auto is no longer a
+                # useful snapshot, even on a driver with a local range cache.
+                state = control.update_state(CurrentRangeState(autorange=True))
+            else:
+                state = self._refresh_current_range_state(control, should_stop)
+            # Use this readback as the new baseline. A subsequent sample on
+            # the same range is not a second autorange transition.
+            last_actual_range_A = state.actual_range_A
             self._mark_range_change(control, state.actual_range_A)
+            result.range_events.append(
+                {
+                    "after_points": len(result.points),
+                    "requested_after_points": action.requested_after_points,
+                    "action": action.kind,
+                    "value": action.value,
+                    "autorange": state.autorange,
+                    "range_A": state.actual_range_A,
+                    "provenance": state.provenance,
+                }
+            )
             _interruptible_sleep(float(config.range_settle_delay_ms) / 1000.0, should_stop)
             discard_remaining = max(discard_remaining, int(config.discard_after_range_change))
-        return discard_remaining
+        return discard_remaining, last_actual_range_A
 
     def _range_discard_decision(
         self,
@@ -465,15 +551,16 @@ class SweepRunner:
         discard_remaining: int,
         last_actual_range_A: float | None,
         should_stop: StopCallback | None,
+        result: SweepResult,
     ) -> tuple[int, float | None, bool]:
         if control is None:
             return discard_remaining, last_actual_range_A, False
         state = control.snapshot()
-        if state.autorange is False:
+        if state.autorange is False or not self._range_telemetry:
             if discard_remaining > 0:
                 return discard_remaining - 1, last_actual_range_A, True
             return discard_remaining, last_actual_range_A, False
-        state = self._refresh_current_range_state(control)
+        state = self._refresh_current_range_state(control, should_stop)
         actual = state.actual_range_A
         changed = (
             last_actual_range_A is not None
@@ -481,6 +568,17 @@ class SweepRunner:
             and abs(actual - last_actual_range_A) > max(1e-15, abs(last_actual_range_A) * 1e-6)
         )
         if changed:
+            result.range_events.append(
+                {
+                    "after_points": len(result.points),
+                    "requested_after_points": None,
+                    "action": "range_detected",
+                    "value": None,
+                    "autorange": state.autorange,
+                    "range_A": actual,
+                    "provenance": state.provenance,
+                }
+            )
             self._mark_range_change(control, actual)
             _interruptible_sleep(float(config.range_settle_delay_ms) / 1000.0, should_stop)
             discard_remaining = max(discard_remaining, int(config.discard_after_range_change))

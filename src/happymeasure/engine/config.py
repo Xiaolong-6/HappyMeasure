@@ -80,5 +80,22 @@ def preview(config: SweepConfig) -> dict[str, Any]:
         return {"total": 0, "values": [config.constant_value]}
     values = source_values_for_config(config)
     n = len(values)
-    sample = values if n <= 101 else [values[round(i * (n - 1) / 100)] for i in range(101)]
-    return {"total": n, "values": sample, "min": min(values), "max": max(values)}
+    # Keep both extrema of each bin in acquisition order. A one-point
+    # excursion may be the most important part of a source program.
+    indices = list(range(n)) if n <= 102 else [0]
+    if n > 102:
+        for i in range(50):
+            bucket = range(i * n // 50, (i + 1) * n // 50)
+            indices.extend(
+                sorted({min(bucket, key=values.__getitem__), max(bucket, key=values.__getitem__)})
+            )
+        indices.append(n - 1)
+        indices = sorted(set(indices))
+    return {
+        "total": n,
+        "values": [values[i] for i in indices],
+        "positions": indices,
+        "min": min(values),
+        "max": max(values),
+        "last": values[-1],
+    }

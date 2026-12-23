@@ -3,7 +3,14 @@
  * Exercise React with the real stdio sidecar. No serial hardware is used.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, readdir, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readdir,
+  rm,
+  rename,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -29,7 +36,9 @@ const summary = { version: null, runs: [], controls: {} };
 let stage = "starting";
 let modelSelected = null;
 let page, browser, server, run, saved, failure;
-let closing = false;
+let closing = false,
+  cancelOnce = false,
+  imageHeight = 0;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -157,6 +166,14 @@ async function exchange(request) {
 }
 
 async function save(name, bytes) {
+  if (cancelOnce) {
+    cancelOnce = false;
+    return null;
+  }
+  if (name.endsWith(".png")) {
+    imageHeight = Buffer.from(bytes).readUInt32BE(20);
+    return "plot.png";
+  }
   check(/\.csv$/i.test(name), "Expected a CSV export");
   const path = join(temp, "export.csv");
   await writeFile(path, Buffer.from(bytes));
@@ -486,11 +503,17 @@ async function workflows() {
   await exportAndCompare();
   stage = "Import CSV";
   await ui(".traceBar input[type=file]").setInputFiles(saved);
+  await button("dialog", /Skip duplicates/).click();
+  await ui("dialog").waitFor({ state: "hidden" });
+  await checkRows(1);
+  await ui(".traceBar input[type=file]").setInputFiles(saved);
+  await button("dialog", /Keep copies/).click();
   await checkRows(2);
   check((await count()) === 21, "Wrong import count");
   stage = "Restore backup";
   await nav("Restore");
   await ui("dialog[open] button.listItem").click();
+  await button("dialog", /Keep copies/).click();
   await checkRows(3);
   check((await count()) === 21, "Wrong restore count");
   stage = "Presets";
@@ -554,9 +577,187 @@ async function workflows() {
     );
     if (width === 800) await capture("Compact");
   }
+  await page.setViewportSize(viewport);
+  stage = "Classic settings review";
+  await nav("Settings");
+  await button("dialog", /Import classic/).click();
+  await ui('dialog input[type="file"]').setInputFiles(
+    join(desktop, "..", "config", "settings.json"),
+  );
+  await button("dialog", /Add to presets/).click();
+  await page.getByText("Classic defaults", { exact: true }).waitFor();
+  await close();
+  check(
+    (await ui(".editor select").inputValue()) === "CURR",
+    "Migration changed setup",
+  );
+  stage = "Source drafts";
+  const src = (m) => ui(".editor select").selectOption(m);
+  const mode = (s) => button(".modes", s).click();
+  await src("VOLT");
+  await mode(/^Step$/);
+  await fill(/^Stop$/, "20 mV");
+  await fill(/Compliance/, "5 µA");
+  await ready();
+  await src("CURR");
+  await nav("Plot");
+  await nav("Setup");
+  await src("VOLT");
+  await ready();
+  check(
+    (await field(/^Stop$/).inputValue()) === "20 mV" &&
+      (await field(/Compliance/).inputValue()) === "5 µA",
+    "Source draft lost",
+  );
+  stage = "Hidden field / actual endpoint";
+  await field(/^Step$/).fill("");
+  await mode(/Time/);
+  await ready();
+  await mode(/^Step$/);
+  await fill(/^Start$/, "0 V");
+  await fill(/^Stop$/, "1 V");
+  await fill(/^Step$/, "0.3 V");
+  await fill(/Compliance/, "1 mA");
+  await start();
+  await finished();
+  check(
+    Math.abs(run.points.at(-1)[0] - 0.9) < 1e-10 &&
+      (await ui("footer .summary").innerText()).includes("900 mV"),
+    "Last point mismatch",
+  );
+  stage = "Five plots at minimum size";
+  await page.setViewportSize({ width: 800, height: 600 });
+  for (const v of ["Log", "V/I", "dV/dI", "Time"])
+    await button(".plotBar .viewButtons", new RegExp("^" + v + "$")).click();
+  await sleep(500);
+  const plots = await page
+    .locator(".plotArea canvas:first-of-type")
+    .evaluateAll((nodes) =>
+      nodes.map((c) => {
+        const pixels = c
+          .getContext("2d")
+          .getImageData(0, 0, c.width, c.height).data;
+        const different = pixels.some((p, i) => i % 4 === 0 && p !== pixels[0]);
+        return c.clientHeight >= 200 && different;
+      }),
+    );
+  check(
+    plots.length === 5 && plots.every(Boolean),
+    "Blank or undersized plots",
+  );
+  await ui("[title='Save plot']").click();
+  await until(() => imageHeight >= 1000, "full stacked PNG");
+  await page.setViewportSize(viewport);
+  stage = "Stop with zero points";
+  await ui(".editor details summary").click();
+  await fill(/^Delay$/, "2 s");
+  const filesBefore = await readdir(join(temp, "backups"));
+  await start();
+  await ui("footer .stop").click();
+  await until(() => status("stopped"), "stop");
+  await ready();
+  check(
+    !run.count &&
+      (await ui(".toast").textContent()).includes("no readings") &&
+      (await readdir(join(temp, "backups"))).length === filesBefore.length,
+    "Incorrect zero point message or backup",
+  );
+  await fill(/^Delay$/, "0 s");
+  await connect(timingModel);
+  stage = "More + Escape and independent panel";
+  await fill(/Device/i, "R2 · Time response");
+  await mode(/Time/);
+  await button(".editor .seg", /^Fast$/).click();
+  await fill(/Duration/, "90 s");
+  await start();
+  await until(() => run.points.length > 10, "some points");
+  const opening = page.context().waitForEvent("page", { timeout: 8000 });
+  await nav("Front panel");
+  const panel = await opening;
+  await panel.locator(".remoteDigits").waitFor({ timeout: 8000 });
+  await panel.setViewportSize({ width: 640, height: 434 });
+  await panel.evaluate(() => document.fonts.ready.then(() => true));
+  await panel.screenshot({ path: join(dir, "Front-Panel.png") });
+  await page.setViewportSize({ width: 800, height: 600 });
+  await nav(/^More$/);
+  await ui("header .menu").waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  const prior = run.points.length;
+  await until(
+    () => run.points.length > prior && run.status === "running",
+    "live after Escape",
+  );
+  check(!(await ui("header .menu").isVisible()), "Menu still open");
+  await panel.getByRole("button", { name: "Pause", exact: true }).click();
+  await until(() => status("paused"), "remote pause");
+  await panel.getByRole("button", { name: "Resume", exact: true }).click();
+  await until(() => status("running"), "remote resume");
+  await panel.getByRole("button", { name: "Stop", exact: true }).click();
+  await finished("stopped");
+  await panel.close();
+  await page.setViewportSize(viewport);
+  stage = "Stopped record and header-only source detection";
+  const n = await rows(),
+    stopped = run.count;
+  await nav("Restore");
+  await ui("dialog[open] button.listItem").click();
+  await button("dialog", /Keep copies/).click();
+  await checkRows(n + 1);
+  check(
+    (await status("stopped")) && (await count()) === stopped,
+    "Stop lost during restore",
+  );
+  await ui(".traceBar input[type=file]").setInputFiles({
+    name: "I-driven.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Elapsed_s,Current_A,Voltage_V\n0,0.001,1\n1,0.002,2\n",
+    ),
+  });
+  await checkRows(n + 2);
+  await ui("[title='View data']").click();
+  check(
+    (await ui("dialog").innerText()).includes("Source (A)") &&
+      (await ui("dialog").innerText()).includes("Read (V)"),
+    "Reversed source and measure",
+  );
+  await close();
+  stage = "Recovery after failed close";
+  await rename(join(temp, "backups"), join(temp, "earlier"));
+  await writeFile(join(temp, "backups"), "blocked");
+  await start();
+  await until(() => run.points.length > 10, "points before close");
+  const denied = await send({ op: "shutdown" });
+  check(
+    !denied.ok && denied.error.includes("Backup failed"),
+    "Unsafe close reply",
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("hm-close-blocked")),
+  );
+  await until(
+    () => run.status === "stopped" && run.points.length === run.count,
+    "drained after close refusal",
+  );
+  const alternate = button("dialog", /Save CSV as/);
+  cancelOnce = true;
+  saved = null;
+  await alternate.click();
+  await until(() => !cancelOnce, "canceled save");
+  check(
+    !saved && (await send({ op: "recovery_state" })).data.pending.length === 1,
+    "Cancel marked trace as saved",
+  );
+  await alternate.click();
+  await until(() => saved, "alternate CSV");
+  check(verifyFile(saved) === run.count, "Recovery lost rows");
+  await until(
+    async () => !(await send({ op: "recovery_state" })).data.pending.length,
+    "recovery resolved",
+  );
   if (failure) throw failure;
   console.log(
-    "HM_WORKFLOWS_OK SI units, presets, import, recovery, current source, Custom, resize",
+    "HM_WORKFLOWS_OK panel, drafts, migration, five plots, Escape, zero stop, failed close, Save As, duplicate review, SI units, presets, import, recovery, current source, Custom, resize",
   );
 }
 

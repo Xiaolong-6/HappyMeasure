@@ -69,12 +69,12 @@ try {
     $Window = Start-Process -FilePath $App -ArgumentList "--ui-self-test" -PassThru
     if (-not $Window.WaitForExit(60000)) {
         Stop-Process -Id $Window.Id -Force -ErrorAction SilentlyContinue
-        throw "WebView did not complete its simulator preview within 60 seconds."
+        throw "WebView did not complete the two-window simulator and recovery check within 60 seconds."
     }
     if ($Window.ExitCode -ne 0) {
-        throw "WebView preview failed with exit code $($Window.ExitCode)."
+        throw "WebView recovery test failed with exit code $($Window.ExitCode)."
     }
-    Write-Host "Packaged React + WebView2 + simulator preview passed."
+    Write-Host "Packaged React + WebView2 panel, rejected close, recovery CSV and clean shutdown passed."
 } finally {
     Pop-Location
 }

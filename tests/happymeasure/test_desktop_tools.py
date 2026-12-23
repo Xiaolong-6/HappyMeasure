@@ -1,0 +1,123 @@
+"""Desktop planning, settings review and diagnostic interlocks. No real port is used."""
+
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from happymeasure.engine import Session, tools
+from keith_ivt.data.presets import default_sweep_preset
+from keith_ivt.version import VERSION
+
+BASE = dict(debug=True, mode="VOLT", start=0, stop=1, step=0.3, compliance=0.001)
+
+
+def test_preview_preserves_one_sample_peak_and_step_endpoint(tmp_path):
+    session = Session(tmp_path)
+    step = session.dispatch({"op": "preview", "config": BASE})
+    assert step["last"] == pytest.approx(0.9)
+    assert step["total"] == 4
+    pulse = dict(
+        BASE,
+        sweep_kind="ADAPTIVE",
+        adaptive_segments="0, 0.1, 0.001\n1, 1, 1\n-0.099, -0.001, 0.001",
+    )
+    plan = session.dispatch({"op": "preview", "config": pulse})
+    assert plan["total"] == 201
+    assert max(plan["values"]) == plan["max"] == 1
+    assert min(plan["values"]) == plan["min"] == pytest.approx(-0.099)
+    assert plan["positions"][plan["values"].index(1)] == 101
+    assert plan["positions"] == sorted(set(plan["positions"]))
+    assert len(plan["values"]) <= 102
+
+
+def test_diagnostics_require_disconnected_session_explicit_dut_and_known_port(
+    tmp_path, monkeypatch
+):
+    s = Session(tmp_path)
+    monkeypatch.setattr(tools, "available_serial_ports", lambda: ["COM7"])
+    probe = Mock(return_value=SimpleNamespace(overall="PASS", to_text=lambda: "Result"))
+    monkeypatch.setattr(tools, "run_hardware_self_test", probe)
+    msg = dict(op="diagnostic", port="COM7", baud=9600, noDut=True)
+    s.dispatch({"op": "connect", "config": BASE})
+    with pytest.raises(ValueError, match="Disconnect"):
+        s.dispatch(msg)
+    s.dispatch({"op": "disconnect"})
+    for bad in (dict(noDut=1), dict(noDut=False), dict(port="COM4"), dict(baud=1)):
+        with pytest.raises(ValueError):
+            s.dispatch({**msg, **bad})
+    probe.assert_not_called()
+    assert s.dispatch(msg) == {"status": "PASS", "report": "Result"}
+    probe.assert_called_once_with("COM7", 9600)
+
+
+def test_manual_release_check_only_returns_status(tmp_path, monkeypatch):
+    check = Mock(return_value=dict(status="newer", latest_version="v2.1", message="update"))
+    monkeypatch.setattr(tools, "check_github_release", check)
+    reply = Session(tmp_path).dispatch({"op": "updates"})
+    check.assert_called_once_with("Xiaolong-6", "HappyMeasure", VERSION)
+    assert reply == {"status": "newer", "message": "Available on GitHub Releases · v2.1"}
+
+
+def test_migration_sanitizes_preferences_preserves_target_and_step_units(tmp_path):
+    s = Session(tmp_path)
+    s.dispatch({"op": "connect", "config": BASE})
+    target = s.target
+    legacy = dict(
+        default_mode="CURR",
+        default_start=0,
+        default_stop=0.00001,
+        default_step=0.000001,
+        default_compliance=1,
+        default_port="COM9",
+        default_debug=False,
+        ui_theme="Dark",
+        ui_font_family="Verdana",
+        ui_font_size=15,
+        show_front_panel_on_start=True,
+    )
+    result = s.dispatch({"op": "migrate", "json": json.dumps(legacy)})
+    assert result["prefs"]["scale"] == 125
+    assert result["prefs"]["dark"] and result["prefs"]["openPanel"]
+    config = result["presets"][0]["config"]
+    assert config["debug"] and "port" not in config and s.target == target
+    assert config["mode"] == "CURR" and config["stop"] == 1e-5
+    assert s.dispatch({"op": "preview", "config": config})["total"] == 11
+    s.shutdown()
+
+
+def test_migration_accepts_named_time_and_adaptive_presets():
+    timed = default_sweep_preset()
+    timed["sweep"].update(
+        kind="TIME",
+        parameters=dict(constant_value=0.02, until_stop=True, duration_s=5, interval_s=0.5),
+    )
+    timed["sweep"]["acquisition"]["profile"] = "Fast"
+    adaptive = default_sweep_preset()
+    adaptive["sweep"].update(
+        kind="ADAPTIVE", parameters=dict(segments="0,0.2,0.02", remove_duplicates=True)
+    )
+    reply = tools.migrate(json.dumps({"Fast trace": timed, "Segments": adaptive}))
+    first, second = [entry["config"] for entry in reply["presets"]]
+    assert not reply["prefs"]
+    assert first["fast_acquisition"] and first["continuous_time"]
+    assert first["constant_value"] == 0.02
+    assert second["adaptive_segments"] == "0,0.2,0.02"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        [],
+        {"unknown": 2},
+        {"Bad": {"schema_version": 3}},
+        {"default_mode": "OTHER"},
+        {"default_mode": "CURR", "default_compliance": -0.1},
+        {"default_mode": "VOLT", "default_stop": "oops"},
+    ],
+)
+def test_invalid_classic_file_cannot_silently_substitute_source_or_limit(data):
+    with pytest.raises(ValueError):
+        tools.migrate(json.dumps(data))

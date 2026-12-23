@@ -1,6 +1,27 @@
 # State Machine Contract
 
-The React preview uses an independent session. Connect identifies the destination. Start validates an immutable snapshot. The acquisition states are running, paused and stopping. Completed, stopped and error are terminal. React keeps editing locked until it has drained the terminal count. A transport fault invalidates the displayed output status. A failed physical run requires a fresh connection. See [React desktop](REACT_DESKTOP.md) for the ownership boundary. The remainder describes the classic shell.
+## React desktop session
+
+The Python session owns the connection and active run. React keeps the selected record, the pending draft and the active run ID separate. Only the active ID receives control commands, including requests relayed from the separate front panel. Reading a saved record cannot establish a connection or change the output indicator.
+
+A physical Start requires the same target as Connect, a successful plan, explicit confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
+
+| Worker state | Meaning and transition |
+| --- | --- |
+| `running` | Includes reset, configuration and the first setpoint before output enable. A pause request sets `pausePending` until the worker reaches a safe boundary. |
+| `paused` | The worker acknowledged the request. Before enable, it waits with output off. During acquisition, it holds the current source. Resume clears the request and returns to `running`. |
+| `stopping` | Stop cancels a pending pause. The worker also uses this state while finalizing metadata and attempting backup. A repeated Stop is harmless. |
+| `completed` | The worker finished without a stop request or measurement error. Check warnings for skipped readings. |
+| `stopped` | The operator or shutdown requested Stop before finalization. There can be zero readings. |
+| `error` | Acquisition, heartbeat or cleanup failed. An error takes precedence over a simultaneous Stop. |
+
+Output and run state are independent. The worker checks Stop and pending Pause after setting the initial source, before committing to enable. Stop remains available while a pause awaits acknowledgement. A serial transaction already in progress may complete. Finite acquisition may finish before a pause is acknowledged. Once terminal metadata is fixed, a late Stop during the recovery write cannot change the outcome.
+
+The renderer keeps the draft locked while draining the last poll slices. A terminal reply can contain fewer points than its final count. Transport failure makes displayed output unknown. Repeated poll failures trigger a best-effort Stop and invalidate the displayed connection. An imported record with no known outcome has state `unknown`, which is outside the live worker state machine.
+
+For the transport see [React desktop](REACT_DESKTOP.md). For shutdown and backup failures see [Error recovery](ERROR_RECOVERY.md).
+
+## Classic desktop
 
 HappyMeasure uses `AppState` as the authoritative run/connection state model. Controllers dispatch `AppAction` values; UI labels render from state and worker threads report back through queue/callback boundaries instead of mutating Tk widgets directly.
 

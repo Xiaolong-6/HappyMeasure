@@ -19,8 +19,9 @@ def serve(session: Session, source: BinaryIO, sink: BinaryIO) -> None:
                 if not isinstance(request, dict):
                     raise ValueError("Expected a request object.")
                 request_id = request.get("id")
-                closing = request.get("op") == "shutdown"
                 data = session.dispatch(request)
+                # A rejected close leaves the pipe and in-memory traces available.
+                closing = request.get("op") == "shutdown"
                 response = json.dumps({"id": request_id, "ok": True, "data": data}, allow_nan=False)
             except Exception as exc:
                 response = json.dumps({"id": request_id, "ok": False, "error": str(exc)})

@@ -1,19 +1,41 @@
 # Error Recovery Contract
 
-The React preview retains full-resolution points in the measurement process. On normal close the Tauri host requests shutdown and waits for cleanup. EOF and elapsed heartbeat timeout independently trigger cooperative Stop. Check the physical output if the UI reports an error, a link fails or shutdown is uncertain. Use Restore for completed recovery writes under the user's HappyMeasure data directory. A sudden process or power loss can interrupt a write or prevent one entirely. See [React desktop](REACT_DESKTOP.md). The following procedures apply to the classic shell.
+## React desktop
 
-This document describes current recovery behavior. Historical implementation milestones belong in Git history and release notes.
+The measurement process owns the full trace until it is removed or the process exits. An acquisition failure preserves accepted readings and the original error. The worker retries output-off cleanup on an exception. A failed cleanup is reported alongside the measurement error. **Check the physical instrument immediately if the link fails or output is uncertain.** A software Stop waits for the current transaction to return.
 
-## Core rules
+### When closing is blocked
+
+Closing the main window asks the engine to stop and join the worker, disconnect and check for unresolved problems. A negative acknowledgement leaves the engine pipe open. The main window returns to recovery review. Closing the separate front panel has no effect on acquisition.
+
+| Condition | Recovery action |
+| --- | --- |
+| Output off could not be confirmed during disconnect | Verify physical output off at the instrument before acknowledging the alert. Connect, Start, diagnostics and normal close remain blocked until acknowledgement. |
+| A recovery write failed | Retry backup or export the affected traces to a writable folder. A cancelled save or failed write leaves the warning pending. |
+| Both conditions apply | Resolve both. A physical output check cannot acknowledge a file save. |
+| The engine or its pipe was lost | Check the instrument directly and inspect existing recovery files. The process may no longer be able to answer requests or save its remaining data. |
+
+A failed backup is distinct from a failed measurement. The engine records the terminal outcome before writing the recovery copy. Nonempty stopped and failed traces attempt recovery even if automatic backup is off. The affected trace cannot be removed while its write is pending. A successful retry clears the pending write. For a manual export, the desktop acknowledges the same trace IDs only after native Save As succeeds. A successful save does not rewrite recorded warnings or convert a partial run into a completed run.
+
+The engine writes a temporary file, syncs it and replaces the destination. Restore lists finished CSV files. It creates new records and preserves the current setup. Use the duplicate review if the same data are already open. For storage paths and the command protocol see [React desktop](REACT_DESKTOP.md).
+
+On end-of-input the engine requests Stop and joins the worker. A missing heartbeat independently raises a run error at a cooperative check. A blocked serial transaction can delay either path. Abrupt process termination and power loss can prevent any write. These paths cannot offer interactive recovery after the UI has gone.
+
+## Shared serial rules
+
+The serial driver checks for cancellation between acquisition transactions and during retry waits. It sends output enable and each `:READ?` once because a timeout can leave the result ambiguous. An incomplete write fails. Cancellation never suppresses output-off cleanup. The React session also checks `:OUTP?` on physical connection, run cleanup and disconnect. A positive off-state response applies only to the instant checked.
+
+## Classic desktop
+
+### Core rules
 
 - Measurement errors must never bypass output-off cleanup.
 - A recoverable sweep error must leave the desktop UI reusable after cleanup instead of requiring an application restart.
 - Worker exceptions are reported back to the UI thread; worker code must not mutate Tk widgets directly.
-- Serial retry is bounded. Measurement `READ?` is not automatically replayed after a timeout because a replay could duplicate an acquisition and extend STOP latency.
 - Recovery must not fabricate measurement values or silently mark an incomplete/aborted sweep as normally completed.
 - If output-off cannot be confirmed in software, the operator must verify the physical instrument state before reconnecting a DUT.
 
-## Serial and shutdown protection
+### Serial and shutdown protection
 
 The real Keithley serial driver treats `output_off()` as a safety-critical command: a failed write propagates as an error instead of being reported as success.
 
@@ -23,7 +45,7 @@ The repository hardware preflight is stronger than a best-effort cleanup path: i
 
 Hardware Diagnostics is similarly narrow: it is for communication/output-off verification and does not enable source output or run a measurement.
 
-## STOP and application close
+### STOP and application close
 
 The desktop STOP control is cooperative. It sets the stop request and the runner exits at the next safe software point, then performs output-off cleanup. A serial transaction already in progress cannot be interrupted by that button.
 
@@ -31,13 +53,13 @@ If immediate physical output-off is required, use the instrument front-panel con
 
 Closing the main window during an active run does not immediately destroy the UI. HappyMeasure requests Stop and waits for the measurement/cleanup path to finish. If that path reports an error, the application remains open so the operator can verify physical `OUTPUT OFF` before closing.
 
-## Partial-data rescue
+### Partial-data rescue
 
 If a measurement fails after one or more points have already been acquired, HappyMeasure attempts to preserve those points as an explicitly partial `SweepResult`, register a partial trace, and write an automatic backup. The partial result carries a warning identifying the measurement error and is not treated as a normally completed run.
 
 A failure to register or back up the partial dataset is logged separately and must not hide the original measurement/cleanup error.
 
-## UI recovery states
+### UI recovery states
 
 Normal completion, STOP and Abort/Error are distinct outcomes. After cleanup, the application must permit another run from the documented ready states without stale stop/pause flags.
 
@@ -46,7 +68,7 @@ See `STATE_MACHINE.md` for run/connection state semantics and `HARDWARE_VALIDATI
 ## Operator recovery after a real-hardware error
 
 1. Confirm the instrument output is physically OFF.
-2. Save `logs/error.log`, `logs/console_last_run.log`, any partial-data backup, and the relevant diagnostic archive.
+2. Preserve any partial-data backup and diagnostic report. Use **Log → Save log** in the React desktop. For the classic desktop also preserve `logs/error.log` and `logs/console_last_run.log` when available.
 3. Disconnect the DUT if the fault could involve compliance, wiring, range, or communication state.
 4. Run the output-off hardware preflight again.
 5. Reproduce first with the simulator or a safe dummy load and conservative compliance.

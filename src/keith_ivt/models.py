@@ -114,6 +114,13 @@ class SweepResult:
     config: SweepConfig
     points: list[SweepPoint]
     warnings: list[str] = field(default_factory=list)
+    state: str = ""
+    error: str = ""
+    planned_total: int | None = None
+    start_time: str = ""
+    range_events: list[dict] = field(default_factory=list)
+    pause_events: list[dict] = field(default_factory=list)
+    elapsed_basis: str = "wall_clock"
 
 
 def make_source_values(start: float, stop: float, step: float) -> list[float]:

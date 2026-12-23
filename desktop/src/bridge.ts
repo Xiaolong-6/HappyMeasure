@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Config, Status, RangeInfo } from "./model";
+import type {
+  Config,
+  Status,
+  RangeInfo,
+  RangeEvent,
+  PauseEvent,
+} from "./model";
 import type { XYPoint } from "./TracePlot";
 export type Chunk = {
   runId: string;
@@ -9,12 +15,34 @@ export type Chunk = {
   total: number | null;
   state: Status;
   output?: boolean | null;
+  outputVerified?: boolean;
+  pausePending?: boolean;
+  activeElapsedS?: number;
+  backupSaved?: boolean;
+  backupError?: string;
+  rangeEvents?: RangeEvent[];
+  pauseEvents?: PauseEvent[];
+  started?: string;
   warning?: string;
   error?: string;
   range?: RangeInfo;
 };
 export type Imported = {
-  runs: { runId: string; config: Config; count: number }[];
+  duplicates?: number;
+  runs: {
+    runId: string;
+    name: string;
+    config: Config;
+    count: number;
+    total: number | null;
+    state: Status;
+    warning: string;
+    error: string;
+    started: string;
+    rangeEvents: RangeEvent[];
+    pauseEvents: PauseEvent[];
+    elapsedBasis: string;
+  }[];
 };
 type Request = { op: string; id: string };
 type Reply<T> = { id: string; ok: boolean; data: T; error?: string };

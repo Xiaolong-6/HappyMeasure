@@ -17,6 +17,7 @@ import {
   measure,
   num,
   parse,
+  programEnd,
   source,
   type Config,
   type Kind,
@@ -151,9 +152,11 @@ function Quantity({
 
 export function Spark({
   values,
+  positions,
   fill = false,
 }: {
   values: number[];
+  positions?: number[];
   fill?: boolean;
 }) {
   if (!values.length || !values.every(Number.isFinite)) return null;
@@ -173,7 +176,12 @@ export function Spark({
       : values
           .map(
             (v, i) =>
-              (3 + (i / (values.length - 1)) * (w - 6)).toFixed(2) +
+              (
+                3 +
+                ((positions?.[i] ?? i) /
+                  (positions?.at(-1) ?? values.length - 1)) *
+                  (w - 6)
+              ).toFixed(2) +
               "," +
               Y(v).toFixed(2),
           )
@@ -579,7 +587,7 @@ function program(c: Config): Partial<Config> {
     adaptive_segments,
   };
 }
-const currentProgram: Partial<Config> = {
+export const currentProgram: Partial<Config> = {
   mode: "CURR",
   start: 0,
   stop: 50e-6,
@@ -680,15 +688,32 @@ function Preview({ b }: { b: Bench }) {
         aria-expanded={expanded}
         onClick={() => toggle(!expanded)}
       >
-        {!expanded && <Spark values={values} />}
+        {!expanded && <Spark positions={preview.positions} values={values} />}
         <span>
           {count} · {estimate(c, total)}
         </span>
         {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
       </button>
+      {programEnd(c, preview) && (
+        <small className="endPoint">
+          {programEnd(c, preview)} · requested {fmt(c.stop, unit)}
+        </small>
+      )}
+      {c.sweep_kind === "ADAPTIVE" &&
+        preview.min != null &&
+        preview.max != null && (
+          <small className="between extrema">
+            <span>
+              Min <b>{fmt(preview.min, unit)}</b>
+            </span>
+            <span>
+              Max <b>{fmt(preview.max, unit)}</b>
+            </span>
+          </small>
+        )}
       {expanded && values.length > 0 && (
         <>
-          <Spark values={values} fill />
+          <Spark positions={preview.positions} values={values} fill />
           <small className="between">
             <span>{fmt(values[0], unit)}</span>
             <span className="muted">
@@ -712,7 +737,7 @@ export function Setup({
   toggle: () => void;
 }) {
   const { config: c, patch, draft } = b;
-  const saved = useRef<Partial<Record<Config["mode"], Partial<Config>>>>({});
+  const saved = b.programs;
   const canFast = !b.device || b.device.debug || b.device.fast;
   function switchMode(mode: Config["mode"]) {
     saved.current[c.mode] = program(draft);
@@ -819,7 +844,15 @@ export function Setup({
           </div>
         )}
         {c.sweep_kind === "TIME" && (
-          <Time c={c} patch={patch} canFast={canFast} />
+          <Time
+            c={{
+              ...c,
+              duration_s: draft.duration_s,
+              interval_s: draft.interval_s,
+            }}
+            patch={patch}
+            canFast={canFast}
+          />
         )}
         {c.sweep_kind === "ADAPTIVE" && (
           <Adaptive key={c.mode} c={c} patch={patch} />
@@ -830,6 +863,9 @@ export function Setup({
             on={c.hysteresis}
             set={(v) => patch({ hysteresis: v })}
           />
+        )}
+        {!canFast && (c.custom_acquisition || c.fast_acquisition) && (
+          <div className="warning">Choose Standard for this instrument.</div>
         )}
         <Preview key={c.sweep_kind} b={b} />
         <Ranges c={c} patch={patch} />

@@ -57,18 +57,21 @@ class CurrentRangeState:
     fixed_range_A: float | None = None
     last_change_monotonic_s: float | None = None
     warning: str | None = None
+    provenance: str = "unknown"
 
     def headline(self) -> str:
         actual = format_current_range(self.actual_range_A)
         if self.autorange is True:
-            return f"Current range: AUTO, actual {actual}"
+            origin = "cached" if self.provenance == "cached" else "actual"
+            return f"Current range: AUTO, {origin} {actual}"
         if self.autorange is False:
             return f"Current range: FIXED {format_current_range(self.fixed_range_A or self.actual_range_A)}"
         return f"Current range: Unknown, actual {actual}"
 
     def status_fragment(self) -> str:
         if self.autorange is True:
-            return f"Auto/{format_current_range(self.actual_range_A)}"
+            prefix = "cached " if self.provenance == "cached" else ""
+            return f"Auto/{prefix}{format_current_range(self.actual_range_A)}"
         if self.autorange is False:
             return f"Fixed/{format_current_range(self.fixed_range_A or self.actual_range_A)}"
         return "Unknown"
@@ -87,6 +90,7 @@ RangeActionKind = Literal["autorange", "fixed_range", "lock_current"]
 class CurrentRangeAction:
     kind: RangeActionKind
     value: bool | float | None = None
+    requested_after_points: int | None = None
 
 
 class CurrentRangeControl:
@@ -118,14 +122,14 @@ class CurrentRangeControl:
             self._state = replace(self._state, warning=warning)
             return self._state
 
-    def request_autorange(self, enabled: bool) -> None:
-        self._pending.put(CurrentRangeAction("autorange", bool(enabled)))
+    def request_autorange(self, enabled: bool, *, after_points: int | None = None) -> None:
+        self._pending.put(CurrentRangeAction("autorange", bool(enabled), after_points))
 
-    def request_fixed_range(self, range_A: float) -> None:
-        self._pending.put(CurrentRangeAction("fixed_range", float(range_A)))
+    def request_fixed_range(self, range_A: float, *, after_points: int | None = None) -> None:
+        self._pending.put(CurrentRangeAction("fixed_range", float(range_A), after_points))
 
-    def request_lock_current(self) -> None:
-        self._pending.put(CurrentRangeAction("lock_current", None))
+    def request_lock_current(self, *, after_points: int | None = None) -> None:
+        self._pending.put(CurrentRangeAction("lock_current", None, after_points))
 
     def drain_actions(self) -> list[CurrentRangeAction]:
         actions: list[CurrentRangeAction] = []

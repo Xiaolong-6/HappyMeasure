@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 import math
 import time
 from importlib import import_module
@@ -12,7 +13,7 @@ from keith_ivt.drivers.base import (
     supports_fast_acquisition_for_idn,
 )
 from keith_ivt.instrument.base import SourceMeter
-from keith_ivt.services.serial_safety import SerialRetryPolicy
+from keith_ivt.services.serial_safety import SerialCancelled, SerialRetryPolicy
 from keith_ivt.models import SenseMode, SweepConfig, SweepKind
 
 _SERIAL_IMPORT_ERROR: ImportError | None
@@ -48,7 +49,8 @@ class Keithley2400Serial(SourceMeter):
         self._cached_source_cmd = "VOLT"
         self._cached_source_value = 0.0
         self._cached_autorange = True
-        self._cached_measure_range = 0.0
+        self._cached_measure_range: float | None = None
+        self._cancelled: Callable[[], bool] | None = None
         self._restore_fast_settings = False
         self._measurement_overflow_pending = False
 
@@ -73,13 +75,32 @@ class Keithley2400Serial(SourceMeter):
         if self._ser is not None and self._ser.is_open:
             self._ser.close()
 
+    def set_cancel_check(self, cancelled: Callable[[], bool] | None) -> None:
+        """Installed by the worker for acquisition only. Never inhibit cleanup."""
+        self._cancelled = cancelled
+
     def _write_once(self, command: str) -> None:
         if self._ser is None:
             raise RuntimeError("Serial port is not open.")
-        self._ser.write((command + "\r\n").encode("ascii"))
+        data = (command + "\r\n").encode("ascii")
+        written = self._ser.write(data)
+        if written is not None and written != len(data):
+            raise TimeoutError("Incomplete serial command write.")
 
     def write(self, command: str) -> None:
-        self.retry_policy.run(lambda: self._write_once(command), label=f"write {command!r}")
+        action = command.strip().upper()
+        if action == ":OUTP ON":
+            # The meter may already have accepted a timed-out enable. Replaying
+            # that command can turn output back on after the operator stops.
+            if self._cancelled is not None and self._cancelled():
+                raise SerialCancelled(command)
+            self._write_once(command)
+            return
+        self.retry_policy.run(
+            lambda: self._write_once(command),
+            label=f"write {command!r}",
+            cancelled=None if action == ":OUTP OFF" else self._cancelled,
+        )
 
     def _query_once(self, command: str) -> str:
         self._write_once(command)
@@ -95,8 +116,14 @@ class Keithley2400Serial(SourceMeter):
         # Retrying it can silently create an extra sample and also delays an
         # operator Stop while the worker is blocked in serial I/O.
         if command.strip().upper() == ":READ?":
+            if self._cancelled is not None and self._cancelled():
+                raise SerialCancelled(command)
             return self._query_once(command)
-        return self.retry_policy.run(lambda: self._query_once(command), label=f"query {command!r}")
+        return self.retry_policy.run(
+            lambda: self._query_once(command),
+            label=f"query {command!r}",
+            cancelled=self._cancelled,
+        )
 
     def identify(self) -> str:
         idn = self.query("*IDN?")
@@ -195,10 +222,17 @@ class Keithley2400Serial(SourceMeter):
             self.write(f":FORM:ELEM {src},{meas}")
 
         if not self._range_telemetry and config.auto_measure_range:
+            # There is no meaningful configured range in Auto. A failed
+            # snapshot must never turn a hidden editor default into telemetry.
+            self._cached_measure_range = None
             try:
-                self._cached_measure_range = float(self.query(f":SENS:{meas}:RANG?"))
+                value = float(self.query(f":SENS:{meas}:RANG?"))
+                if math.isfinite(value) and value > 0:
+                    self._cached_measure_range = value
+            except SerialCancelled:
+                raise
             except Exception:
-                self._cached_measure_range = float(config.measure_range)
+                pass
 
     def set_source(self, source_cmd: str, value: float) -> None:
         self._cached_source_cmd = str(source_cmd)
@@ -262,18 +296,27 @@ class Keithley2400Serial(SourceMeter):
         if not self._range_telemetry:
             return bool(self._cached_autorange)
         raw = self.query(":SENS:CURR:RANG:AUTO?")
-        value = raw.strip().upper() in {"1", "ON", "TRUE"}
+        token = raw.strip().upper()
+        if token not in {"0", "+0", "OFF", "FALSE", "1", "+1", "ON", "TRUE"}:
+            raise ValueError("Invalid current autorange readback.")
+        value = token in {"1", "+1", "ON", "TRUE"}
         self._cached_autorange = value
         return value
 
     def set_current_autorange(self, enabled: bool) -> None:
         self.write(f":SENS:CURR:RANG:AUTO {'ON' if enabled else 'OFF'}")
         self._cached_autorange = bool(enabled)
+        if enabled:
+            self._cached_measure_range = None
 
     def get_current_range(self) -> float:
         if not self._range_telemetry:
-            return float(self._cached_measure_range)
+            if self._cached_measure_range is None:
+                raise RuntimeError("Live range unavailable while telemetry is disabled.")
+            return self._cached_measure_range
         value = float(self.query(":SENS:CURR:RANG?"))
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Invalid current range readback.")
         self._cached_measure_range = value
         return value
 

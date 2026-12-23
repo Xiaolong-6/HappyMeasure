@@ -19,6 +19,7 @@ from keith_ivt.services.serial_discovery import (
 from keith_ivt.version import VERSION
 
 from . import storage
+from .tools import diagnostic, migrate, updates
 from .config import decode_config, preview
 from .run import ACTIVE, Run, verify_off
 
@@ -38,6 +39,9 @@ class Session:
         self.runs: dict[str, Run] = {}
         self.latest: Run | None = None
         self.store = DatasetStore()
+        self.output_alert = ""
+        self._pending_import: list[SweepResult] = []
+        self._pending_export: tuple[str, ...] = ()
 
     def _disconnect(self) -> None:
         meter, self.meter = self.meter, None
@@ -47,6 +51,9 @@ class Session:
             try:
                 meter.output_off()
                 verify_off(meter)
+            except Exception as exc:
+                self.output_alert = f"Output OFF unconfirmed. Verify physical output. {exc}"
+                raise RuntimeError(self.output_alert) from exc
             finally:
                 meter.close()
 
@@ -56,6 +63,13 @@ class Session:
             run.request("stop", {})
             run.worker.join()
         self._disconnect()
+
+    def _unwritten(self) -> list[dict[str, str]]:
+        return [
+            {"runId": r.id, "name": r.result.config.device_name, "error": r.backup_error}
+            for r in self.runs.values()
+            if r.backup_error and not r.backup_saved
+        ]
 
     def _connect(self, config: SweepConfig) -> dict[str, Any]:
         self._disconnect()
@@ -121,16 +135,47 @@ class Session:
     def _register(self, results: list[SweepResult]) -> dict[str, Any]:
         runs = []
         for result in results:
-            run = Run(self.store.add_result(result), len(result.points))
+            trace = self.store.add_result(result)
+            run = Run(trace, result.planned_total)
             self.runs[run.id] = run
-            runs.append({"runId": run.id, "config": asdict(result.config), "count": run.total})
+            runs.append(
+                {
+                    "runId": run.id,
+                    "name": trace.name,
+                    "config": asdict(result.config),
+                    "count": len(result.points),
+                    "total": result.planned_total,
+                    "state": run.state,
+                    "warning": " ".join(result.warnings),
+                    "error": result.error,
+                    "started": result.start_time,
+                    "elapsedBasis": result.elapsed_basis,
+                    "rangeEvents": result.range_events,
+                    "pauseEvents": result.pause_events,
+                }
+            )
         return {"runs": runs}
 
     def dispatch(self, msg: dict[str, Any]) -> dict[str, Any]:
         op = msg["op"]
         if op == "shutdown":
             self.shutdown()
+            if self.output_alert:
+                raise RuntimeError(self.output_alert)
+            if self._unwritten():
+                raise RuntimeError(
+                    "Backup failed. Save the pending traces to another folder before closing."
+                )
             return {}
+        if op == "recovery_state":
+            return {"pending": self._unwritten(), "outputAlert": self.output_alert}
+        if op == "verified_by_operator":
+            if msg.get("confirmed") is not True:
+                raise ValueError("Check output at the instrument first.")
+            self.output_alert = ""
+            return {}
+        if self.output_alert and op in {"start", "connect", "diagnostic"}:
+            raise RuntimeError(self.output_alert)
         if op == "poll":
             return self._find(msg["runId"]).poll(msg.get("offset", 0))
         if op in ("pause", "resume", "stop", "range"):
@@ -143,6 +188,14 @@ class Session:
             return {"version": VERSION, "models": debug_model_names(), "ports": ports}
         if op == "ports":
             return {"ports": available_serial_ports()}
+        if op == "migrate":
+            return migrate(msg["json"])
+        if op == "updates":
+            return updates()
+        if op == "diagnostic":
+            if self.meter is not None:
+                raise ValueError("Disconnect the current instrument before diagnostics.")
+            return diagnostic(msg)
         if op == "connect":
             return self._connect(decode_config(msg["config"], connection_only=True))
         if op == "disconnect":
@@ -153,24 +206,67 @@ class Session:
         if op == "start":
             return self._start(decode_config(msg["config"]), msg)
         if op == "export":
-            ids = msg["runIds"]
-            if not isinstance(ids, list):
+            self._pending_export = ()
+            ids = msg.get("runIds")
+            if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
                 raise ValueError("Select traces to export.")
-            return {"csv": storage.export_csv([self._find(i).result for i in ids])}
+            text = storage.export_csv([self._find(i).result for i in ids])
+            self._pending_export = tuple(ids)
+            return {"csv": text}
         if op == "backup":
             result = self._find(msg["runId"]).result
             if not result.points:
                 raise ValueError("No points available to back up.")
             storage.backup(result, self.folder)
+            saved = self._find(msg["runId"])
+            saved.backup_saved = True
+            saved.backup_error = ""
+            return {"saved": True}
+        if op == "export_saved":
+            # The desktop acknowledges a successful atomic Save As. Resolve the
+            # entire export before clearing any recovery notices.
+            ids = msg.get("runIds")
+            if (
+                not self._pending_export
+                or not isinstance(ids, list)
+                or tuple(ids) != self._pending_export
+            ):
+                raise ValueError("Save confirmation does not match the latest export.")
+            exported = [self._find(rid) for rid in ids]
+            self._pending_export = ()
+            for run in exported:
+                run.backup_error = ""
             return {}
         if op == "backups":
             return {"names": storage.list_backups(self.folder)}
-        if op == "restore":
-            return self._register(storage.restore(self.folder, msg["name"]))
-        if op == "import":
-            return self._register(storage.import_csv(msg["csv"]))
+        if op in ("restore", "import"):
+            self._pending_import = []
+            results = (
+                storage.restore(self.folder, msg["name"])
+                if op == "restore"
+                else storage.import_csv(msg["csv"])
+            )
+            if msg.get("review") is True and self.runs:
+                known = {storage.trace_identity(r.result) for r in self.runs.values()}
+                exact = sum(storage.trace_identity(r) in known for r in results)
+                if exact:
+                    self._pending_import = results
+                    return {"duplicates": exact, "runs": []}
+            return self._register(results)
+        if op == "resolve_import":
+            incoming, self._pending_import = self._pending_import, []
+            if not incoming or msg.get("action") == "cancel":
+                return {"runs": []}
+            if msg.get("action") == "skip":
+                known = {storage.trace_identity(r.result) for r in self.runs.values()}
+                incoming = [r for r in incoming if storage.trace_identity(r) not in known]
+            elif msg.get("action") != "keep":
+                raise ValueError("Choose whether to import duplicates.")
+            return self._register(incoming)
         if op == "remove":
             run = self._find(msg["runId"])
+            if run.backup_error:
+                raise ValueError("Retry backup or save the CSV before removing this trace.")
             self.store.remove(int(run.id))
             del self.runs[run.id]
             return {}

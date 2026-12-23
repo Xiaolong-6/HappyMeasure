@@ -1,12 +1,14 @@
 # Current Validation Status
 
-The [React preview](REACT_DESKTOP.md) adds a separate measurement process, native shell and presentation layer. The Windows build runs the instrument simulator through Playwright and tests the packaged pipe handshake and a WebView2 mount through the first simulator preview. Successful CI covers those paths only. Physical hardware, output-off latency, legacy settings migration and end-user machine startup still require independent checks. Prior hardware results do not qualify this branch.
+The [React preview](REACT_DESKTOP.md) adds a separate measurement process, native shell and presentation layer. The Windows build runs the instrument simulator through Playwright and checks the packaged pipe handshake. The two-window WebView2 probe must start a continuous simulated acquisition, reject closure when the backup directory is blocked, retry after the obstruction is removed, write a recovery CSV and close cleanly. The Chromium suite independently verifies canceled and successful Save As behavior with the test file adapter. It also checks duplicate imports, a classic configuration fixture, a zero-point stop, dual source drafts, compact plots and panel controls. The desktop guide defines these gates.
+
+The Python suite uses injected serial faults for output commands and timing. Physical hardware, output-off latency, arbitrary legacy files, the native save dialog and startup on an end-user machine still require independent checks. Prior hardware results do not qualify this branch.
 
 This file records validation scope for the current development HEAD. The authoritative automated result is the GitHub Actions status for the exact commit; published-release evidence must not be copied forward as though it automatically validates newer source.
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b11** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b12** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 

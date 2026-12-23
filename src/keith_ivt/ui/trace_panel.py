@@ -320,7 +320,7 @@ class TracePanelMixin(UiMixinTyping):
     def _result_with_trace_name(self, trace: DeviceTrace) -> SweepResult:
         """Return a result whose metadata follows the editable trace name."""
         cfg = replace(trace.result.config, device_name=trace.name)
-        return SweepResult(cfg, trace.result.points)
+        return replace(trace.result, config=cfg)
 
     def save_last_csv(self):
         if not self._last_result:

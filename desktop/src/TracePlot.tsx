@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { paint, type ChartOptions } from "./plotCanvas";
-import type { Extent } from "./plotMath";
+import { needsPointIndex, type Extent } from "./plotMath";
 
 export type { XYPoint, PlotTrace, PlotView } from "./plotMath";
 
@@ -8,8 +8,16 @@ interface PlotProps extends ChartOptions {
   fitKey: number;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   cursorGroup?: string;
+  scrollable?: boolean;
 }
 type Pointer = { x: number; y: number };
+
+function axisKey({ view, traces, sourceMode }: PlotProps) {
+  const mode = sourceMode ?? traces[0]?.mode ?? "VOLT";
+  return view === "Time"
+    ? mode + (needsPointIndex(traces, mode) ? "-index" : "-seconds")
+    : mode;
+}
 
 function mount(
   base: HTMLCanvasElement,
@@ -17,6 +25,7 @@ function mount(
   initial: PlotProps,
 ) {
   let options = initial;
+  let axis = axisKey(initial);
   let zoom: Extent | null = null;
   let chart: ReturnType<typeof paint>;
   let drag: { from: Pointer; original: NonNullable<typeof chart> } | undefined;
@@ -25,10 +34,6 @@ function mount(
   let repaint = false;
   let disposed = false;
   function group() {
-    const axis =
-      options.view === "Time"
-        ? "time"
-        : (options.traces[0]?.mode ?? options.sourceMode);
     return options.cursorGroup ? options.cursorGroup + "-" + axis : "";
   }
   function broadcast(value?: number) {
@@ -69,6 +74,7 @@ function mount(
   }
   function down(event: PointerEvent) {
     if (!chart || event.button !== 0) return;
+    if (options.scrollable && event.pointerType === "touch") return;
     const from = position(event);
     if (!chart.inside(from)) return;
     leave();
@@ -95,6 +101,7 @@ function mount(
   }
   function wheel(event: WheelEvent) {
     if (drag || !chart || !event.deltaY) return;
+    if (options.scrollable && !event.shiftKey) return;
     const p = position(event);
     const next = chart.zoomAt(p, event.deltaY > 0 ? 1.25 : 0.8);
     if (!next) return;
@@ -123,12 +130,14 @@ function mount(
   void document.fonts.ready.then(resize);
   return {
     refresh(next: PlotProps) {
+      const nextAxis = axisKey(next);
       const reset =
         next.fitKey !== options.fitKey ||
         next.view !== options.view ||
         next.lastN !== options.lastN ||
-        next.traces[0]?.mode !== options.traces[0]?.mode;
+        nextAxis !== axis;
       options = next;
+      axis = nextAxis;
       if (reset) fit();
       else request(true);
     },
@@ -183,7 +192,11 @@ export function TracePlot(props: PlotProps) {
       <canvas
         ref={overlay}
         aria-hidden="true"
-        style={{ ...fill, cursor: "crosshair", touchAction: "none" }}
+        style={{
+          ...fill,
+          cursor: "crosshair",
+          touchAction: props.scrollable ? "pan-y" : "none",
+        }}
       />
     </>
   );

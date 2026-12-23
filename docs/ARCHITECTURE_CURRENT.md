@@ -1,19 +1,30 @@
 # Current architecture — HappyMeasure
 
-The [React desktop](REACT_DESKTOP.md) has its own composition root in `desktop/src/main.tsx`. Tauri owns a private stdio child. The session in `src/happymeasure/engine` owns instrument access, the trace registry and the sample stream. Only the classic shell below uses Tk. Both use the existing measurement service, models, runner, simulator, serial driver and CSV formats.
-
-This document owns current runtime boundaries and invariants. Historical UI/refactor detail belongs in Git history and the changelog.
+This document owns runtime boundaries and invariants. The desktop has two shells over a shared measurement core. The public package is `happymeasure`. The internal compatibility namespace is `keith_ivt`.
 
 ## Repository applications
 
-The repository contains one desktop application plus a lightweight static web entry point:
+- The Windows preview uses React, TypeScript, Tauri and a Python measurement process. The classic desktop uses Tkinter and Matplotlib.
+- The HappyMeasure Project Hub serves static files under `web/`. Map Reconstruction and IV Fitter are separate repositories with their own deployments.
 
-- **HappyMeasure** — Tkinter + Matplotlib measurement application under `src/keith_ivt/`, exposed through the public `happymeasure` package/entry point while retaining `keith_ivt` as the compatibility/internal namespace.
-- **HappyMeasure Project Hub** — static files under `web/` that link users to HappyMeasure releases and independently deployed browser analysis tools.
+## React desktop
 
-Map Reconstruction and IV Fitter are separate repositories. Their scientific/frontend implementations, dependencies, tests and deployment pipelines are not owned by the HappyMeasure desktop repository.
+| Component | Responsibility |
+| --- | --- |
+| `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
+| `Setup.tsx`, `model.ts` | Keep draft values distinct from normalized base-unit snapshots and reject a stale preview after an edit. |
+| `Workspace.tsx`, `TracePlot.tsx`, `plotMath.ts`, `plotCanvas.ts` | Select compatible axes, project and reduce for display, render on animation frames and separate cursor overlays from PNG export. |
+| `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
+| `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |
+| `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |
+| `src/happymeasure/engine/session.py`, `config.py` | Own connection identity, capability checks, validated plans, the trace registry, pending import review and unresolved recovery state. |
+| `run.py`, `storage.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
 
-## HappyMeasure runtime layers
+Only the main WebView invokes the engine. The panel receives snapshots over a per-session `BroadcastChannel`. It does not start another measurement process or open a device. A stale snapshot invalidates its output display. The main window ignores control requests for a previous run.
+
+The worker appends accepted samples to a fresh `SweepResult`. The UI requests contiguous slices and catches up independently of rendering. Display windows, pixel reduction, cursor movement and plot visibility cannot change the saved readings. The acquisition loop has no UI callback that waits for rendering or pipe output. The [desktop guide](REACT_DESKTOP.md) owns the protocol and operator workflow.
+
+## Shared core and classic desktop
 
 ```text
 src/keith_ivt/
@@ -39,11 +50,11 @@ src/keith_ivt/
 
 ### State and safety contract
 
-`AppState` owns run/connection semantics. Worker threads do hardware/timing work and communicate with Tk through the UI queue; Tk widgets remain UI-thread-owned.
+In the classic shell, `AppState` owns run and connection semantics. Worker threads do hardware and timing work and communicate with Tk through the UI queue. Tk widgets remain UI-thread-owned.
 
 Validation should complete before source output can be enabled. Success, Stop, abort/error, disconnect and close paths must preserve best-effort `output_off()` cleanup. Fast acquisition must not add per-sample queries that erase its timing benefit or weaken output safety.
 
-### Queue/rendering contract
+### Classic queue and rendering contract
 
 Queue draining is bounded and live plotting is throttled independently of acquisition timing.
 
@@ -51,7 +62,7 @@ Time-plot controls are display-only. During an active run the operator may switc
 
 The live plot and separate front panel share readout semantics from `measurement_semantics.py`. Output labels describe command intent or simulation. Rendering never sends an instrument query. Stopping and pausing keep the last sample with its run configuration. A new run or connection clears stale live values. The displayed average rate uses the span between the first and latest samples, including any pauses.
 
-### Desktop workspace
+### Classic desktop workspace
 
 `simple_app.py` is the composition root. The root owns the connection bar, central workspace and fixed run controls. `ui/workbench/shell.py` keeps a single Matplotlib canvas mounted. Its `Placement` calculation reserves space for the editor only when both the measured font width and the remaining plot area permit it. Dock, Expand and a resize preserve the actual entry widgets. `navigation.py` routes tools. `ui_scaffold.py` destroys the previous page when another tool is mounted. Variable listeners and pending callbacks belong to the page that created them.
 
@@ -88,7 +99,7 @@ The application retains one Tk event loop and one Matplotlib canvas. Native ttk 
 
 `tools.py` and `tools_hardware.py` present hardware, presets and recovery. Connection, capability checks, CSV and persistence remain in their controllers. The separate front panel follows `show_front_panel_on_start` (off by default). For the layout contract see [UI style guide](UI_STYLE_GUIDE.md).
 
-### Settings contract
+### Classic settings contract
 
 The active persistence owner is the flat `keith_ivt.data.settings.AppSettings` dataclass. Missing fields use defaults and user-editable fields round-trip through Settings. `auto_save_backup` and `record_log` default to enabled.
 
@@ -102,10 +113,10 @@ The GUI **Detect COM** action only enumerates OS-reported COM ports. It does not
 
 ## Extension boundaries
 
-- hardware-specific SCPI belongs in instrument/driver implementations, not Tk widgets;
-- sweep generation belongs in planning/core logic, not UI widgets;
-- persisted settings require backward-compatible defaults and round-trip tests;
-- public HappyMeasure CSV/schema changes require updates to `TRACE_SCHEMA.md` plus compatibility tests;
+- hardware-specific SCPI belongs in instrument and driver implementations.
+- sweep generation belongs in planning and core logic.
+- persisted settings require backward-compatible defaults and round-trip tests.
+- public HappyMeasure CSV/schema changes require updates to `TRACE_SCHEMA.md` plus compatibility tests.
 - composition roots should remain small.
 
 ## Release validation boundary

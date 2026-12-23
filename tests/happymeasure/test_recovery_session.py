@@ -1,0 +1,236 @@
+"""Recovery contracts across the desktop pipe. Only the simulator owns output."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from io import BytesIO
+import json
+import time
+
+import pytest
+
+from happymeasure.engine import Session, serve, storage
+from keith_ivt.instrument.simulator import SimulatorFaultProfile, TIMING_MODEL
+
+CONFIG = dict(
+    debug=True,
+    mode="VOLT",
+    start=0,
+    stop=0.02,
+    step=0.01,
+    compliance=0.001,
+    auto_measure_range=False,
+    measure_range=0.001,
+    nplc=0.1,
+)
+
+
+def send(session, op, **args):
+    return session.dispatch({"op": op, **args})
+
+
+def exchange(session, *requests):
+    """Feed all requests to one invocation, including any after a rejected close."""
+    frames = [json.dumps({"id": str(i), **msg}).encode() + b"\n" for i, msg in enumerate(requests)]
+    sink = BytesIO()
+    serve(session, BytesIO(b"".join(frames)), sink)
+    replies = list(map(json.loads, sink.getvalue().splitlines()))
+    assert [r["id"] for r in replies] == [str(i) for i in range(len(replies))]
+    return replies
+
+
+@pytest.fixture
+def session(tmp_path):
+    instance = Session(tmp_path / "backups")
+    try:
+        yield instance
+    finally:
+        instance.shutdown()
+
+
+def measure(session, name):
+    rid = send(session, "start", config=dict(CONFIG, device_name=name))["runId"]
+    session.runs[rid].worker.join(timeout=5)
+    assert not session.runs[rid].worker.is_alive()
+    return rid
+
+
+def test_rejected_close_keeps_pipe_and_two_failures_recover_independently(session):
+    session.folder.touch()  # A regular file prevents creating the backup directory.
+    send(session, "connect", config=CONFIG)
+    a, b = measure(session, "A"), measure(session, "B")
+    for rid in (a, b):
+        poll = send(session, "poll", runId=rid)
+        assert poll["state"] == "completed" and poll["count"] == 3
+        assert poll["backupError"] and not poll["backupSaved"]
+    with pytest.raises(OSError):
+        send(session, "backup", runId=b)
+    session.folder.unlink()  # Allow a successful manual retry for B.
+    close, state, export, pending, ack, retry, remaining, save, final, done = exchange(
+        session,
+        {"op": "shutdown"},
+        {"op": "recovery_state"},
+        {"op": "export", "runIds": [a]},
+        {"op": "recovery_state"},
+        {"op": "export_saved", "runIds": [a]},
+        {"op": "shutdown"},
+        {"op": "recovery_state"},
+        {"op": "backup", "runId": b},
+        {"op": "recovery_state"},
+        {"op": "shutdown"},
+        {"op": "recovery_state"},  # Successful shutdown must actually end the pipe.
+    )
+    for rejected in (close, retry):
+        assert not rejected["ok"] and "Backup failed" in rejected["error"]
+    both = state["data"]["pending"]
+    assert [(r["runId"], r["name"]) for r in both] == [(a, "A"), (b, "B")]
+    assert pending["data"]["pending"] == both  # Creating a CSV isn't a saved file.
+    assert ack["ok"] and remaining["data"]["pending"] == [both[1]]
+    assert save["data"]["saved"] and final["data"]["pending"] == [] and done["ok"]
+    (first,) = storage.import_csv(export["data"]["csv"])
+    (name,) = storage.list_backups(session.folder)
+    (second,) = storage.restore(session.folder, name)
+    for result, rid in ((first, a), (second, b)):
+        assert storage.trace_identity(result) == storage.trace_identity(session.runs[rid].result)
+
+
+def test_failed_output_off_stays_latched_until_operator_confirms(session):
+    session.folder.touch()
+    send(session, "connect", config=CONFIG)
+    rid = measure(session, "sample")
+    meter = session.meter
+    meter.fault_profile = SimulatorFaultProfile(output_off_error="off failed")
+    with pytest.raises(RuntimeError, match="Output OFF unconfirmed"):
+        send(session, "shutdown")
+    assert meter.events[-2:] == ["output_off", "close"] and session.meter is None
+    alert = send(session, "recovery_state")["outputAlert"]
+    assert "off failed" in alert
+    for value in (None, False, 1, "true"):
+        with pytest.raises(ValueError):
+            send(session, "verified_by_operator", confirmed=value)
+    for op in ("shutdown", "connect", "start", "diagnostic"):
+        with pytest.raises(RuntimeError, match="Output OFF unconfirmed"):
+            send(session, op, config=CONFIG)
+    assert send(session, "recovery_state")["outputAlert"] == alert
+    send(session, "verified_by_operator", confirmed=True)
+    recovery = send(session, "recovery_state")
+    assert not recovery["outputAlert"] and recovery["pending"][0]["runId"] == rid
+    with pytest.raises(RuntimeError, match="Backup failed"):
+        send(session, "shutdown")
+    session.folder.unlink()
+    send(session, "backup", runId=rid)
+    assert send(session, "connect", config=CONFIG)["debug"]
+    assert send(session, "shutdown") == {}
+
+
+def test_eof_during_acquisition_stops_output_even_if_recovery_write_fails(session):
+    session.folder.touch()
+    cfg = dict(
+        CONFIG,
+        sweep_kind="TIME",
+        continuous_time=True,
+        duration_s=1,
+        constant_value=0.01,
+        fast_acquisition=True,
+        debug_model=TIMING_MODEL,
+    )
+    send(session, "connect", config=cfg)
+    meter = session.meter
+    rid = send(session, "start", config=cfg, autoBackup=False)["runId"]
+    deadline = time.monotonic() + 5
+    while not send(session, "poll", runId=rid)["count"] and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert send(session, "poll", runId=rid)["count"]
+    assert exchange(session) == []  # EOF without shutdown.
+    final = send(session, "poll", runId=rid)
+    assert final["state"] == "stopped" and final["output"] is False
+    assert meter.events[-2:] == ["output_off", "close"] and session.meter is None
+    assert final["backupError"] and not final["backupSaved"]
+    assert not session.runs[rid].worker.is_alive()
+
+
+def test_import_and_restore_review_are_single_use_and_preserve_partial_traces(session):
+    send(session, "connect", config=CONFIG)
+    session.meter.fault_profile = SimulatorFaultProfile(read_error_at=3)
+    rid = measure(session, "sample")
+    result = session.runs[rid].result
+    assert result.state == "error" and len(result.points) == 2
+    (name,) = storage.list_backups(session.folder)
+    review = send(session, "restore", name=name, review=True)
+    assert review == {"runs": [], "duplicates": 1}
+    assert send(session, "resolve_import", action="cancel")["runs"] == []
+    assert send(session, "resolve_import", action="keep")["runs"] == []
+    assert list(session.runs) == [rid]
+
+    other = replace(result, config=replace(result.config, device_name="B"))
+    mixed = storage.export_csv([result, other])
+    assert send(session, "import", csv=mixed, review=True) == review
+    assert list(session.runs) == [rid]
+    (added,) = send(session, "resolve_import", action="skip")["runs"]
+    assert added["name"] == "B" and added["runId"] != rid
+    assert send(session, "restore", name=name, review=True) == review
+    (kept,) = send(session, "resolve_import", action="keep")["runs"]
+    assert kept["runId"] not in (rid, added["runId"]) and kept["name"] != "sample"
+    for row in (added, kept):
+        assert row["state"] == "error" and row["error"] == result.error
+        assert row["total"] == 3 and row["count"] == 2
+        assert row["started"] == result.start_time
+    assert send(session, "resolve_import", action="keep")["runs"] == []
+    assert len(session.runs) == 3
+
+
+def test_new_import_attempt_invalidates_earlier_review_even_on_parse_error(session):
+    data = "Voltage_V,Current_A\n0,0\n"
+    send(session, "import", csv=data)
+    assert send(session, "import", csv=data, review=True)["duplicates"] == 1
+    with pytest.raises(ValueError):
+        send(session, "import", csv="malformed", review=True)
+    assert send(session, "resolve_import", action="keep")["runs"] == []
+    assert len(session.runs) == 1
+
+
+def test_export_confirmation_matches_one_complete_successful_export(session):
+    session.folder.touch()
+    send(session, "connect", config=CONFIG)
+    a, b = measure(session, "A"), measure(session, "B")
+    both = send(session, "recovery_state")["pending"]
+    assert len(both) == 2
+
+    def reject(ids):
+        with pytest.raises(ValueError, match="confirmation"):
+            send(session, "export_saved", runIds=ids)
+        assert send(session, "recovery_state")["pending"] == both
+
+    reject([a])
+    send(session, "export", runIds=[a])
+    with pytest.raises(ValueError):
+        send(session, "export", runIds=["missing"])
+    reject([a])
+    send(session, "export", runIds=[a, b])
+    for ids in ([a], [a, "missing"], [a, a], a, None):
+        reject(ids)
+    send(session, "export_saved", runIds=[a, b])
+    assert not send(session, "recovery_state")["pending"]
+    with pytest.raises(ValueError, match="confirmation"):
+        send(session, "export_saved", runIds=[a, b])
+
+
+@pytest.mark.parametrize("recovery", ["backup", "export"])
+def test_removing_unsaved_trace_requires_successful_recovery(session, recovery):
+    session.folder.touch()
+    send(session, "connect", config=CONFIG)
+    rid = measure(session, "A")
+    if recovery == "export":
+        send(session, "export", runIds=[rid])
+    with pytest.raises(ValueError, match="Retry backup or save the CSV"):
+        send(session, "remove", runId=rid)
+    assert send(session, "recovery_state")["pending"][0]["runId"] == rid
+    assert session.store.get(int(rid)) is not None
+    if recovery == "export":
+        send(session, "export_saved", runIds=[rid])
+    else:
+        session.folder.unlink()
+        send(session, "backup", runId=rid)
+    send(session, "remove", runId=rid)
+    assert session.store.get(int(rid)) is None and rid not in session.runs
+    assert not send(session, "recovery_state")["pending"]

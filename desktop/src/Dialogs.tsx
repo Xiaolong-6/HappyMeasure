@@ -1,3 +1,13 @@
+import {
+  Appearance,
+  Classic,
+  Diagnostic,
+  Duplicates,
+  Recovery,
+  Updates,
+} from "./DeskTools";
+import { openPanel } from "./panel";
+import { statusLabel, type Plan } from "./model";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -139,6 +149,7 @@ function Hardware({ b }: Props) {
               Detect COM
             </button>
           </div>
+          <Diagnostic key={cfg.port + ":" + cfg.baud_rate} b={b} c={cfg} />
         </>
       )}
       <div className="pair">
@@ -179,7 +190,7 @@ function Hardware({ b }: Props) {
     </>
   );
 }
-function Details({ c }: { c: Config }) {
+function Details({ c, plan }: { c: Config; plan?: Plan }) {
   const rows = [
     ["Device", c.device_name],
     ["Operator", c.operator || "—"],
@@ -202,6 +213,16 @@ function Details({ c }: { c: Config }) {
       c.debug ? c.debug_model : c.port + " · " + c.baud_rate + " baud",
     ],
   ];
+  if (plan?.min != null && plan.max != null && plan.last != null) {
+    rows.push(
+      ["Planned points", num(plan.total!)],
+      [
+        "Minimum / maximum",
+        fmt(plan.min, source(c)) + " / " + fmt(plan.max, source(c)),
+      ],
+      ["Final setpoint", fmt(plan.last, source(c))],
+    );
+  }
   if (c.sweep_kind === "TIME")
     rows.push(
       [
@@ -250,7 +271,7 @@ function Presets({ b }: Props) {
           items.some((x) => x.name === name.trim())
         }
         onClick={() => {
-          update([{ name: name.trim(), config: b.draft }, ...items]);
+          update([{ name: name.trim(), config: b.config }, ...items]);
           edit("");
         }}
       >
@@ -411,13 +432,7 @@ function TraceActions({ b }: Props) {
         className="outline"
         disabled={!t.points.length}
         onClick={async () => {
-          try {
-            await call("backup", { runId: t.id });
-            b.open("");
-            b.say("Recovery copy saved");
-          } catch (e) {
-            b.error(e);
-          }
+          await b.retryBackup(t.id);
         }}
       >
         Back up now
@@ -434,6 +449,7 @@ function TraceActions({ b }: Props) {
       </button>
       <button
         className="danger"
+        disabled={!!t.backupError}
         onClick={() => (confirm ? void b.remove(t.id) : set(true))}
       >
         <Trash2 />
@@ -453,7 +469,17 @@ function FrontPanel({ b }: Props) {
           Output {b.output === null ? "unknown" : b.output ? "on" : "off"}
         </span>
       </div>
-      <p>Command status only. Verify physical output on the instrument.</p>
+      <p>Verify physical output on the instrument.</p>
+      <button
+        className="outline"
+        onClick={() =>
+          void openPanel()
+            .then(() => b.open(""))
+            .catch(b.error)
+        }
+      >
+        Open separate front panel
+      </button>
       <Wiring c={b.active ? t.config : b.config} />
       <span>
         {wire(b.active ? t.config : b.config)} ·{" "}
@@ -517,13 +543,46 @@ function Body({ b }: Props) {
   const patch = (u: Partial<typeof p>) =>
     b.setSettings((v) => ({ ...v, ...u }));
   switch (b.modal) {
+    case "Classic import":
+      return <Classic b={b} />;
+    case "Recovery":
+      return <Recovery b={b} />;
+    case "Import review":
+      return <Duplicates b={b} />;
     case "Hardware":
       return <Hardware b={b} />;
     case "Details":
       return (
         <>
           <b>{t ? "Trace " + t.no : "Next run"}</b>
-          <Details c={t?.config ?? c} />
+          <Details c={t?.config ?? c} plan={t ? t.plan : b.preview} />
+          {t && (
+            <>
+              <b>
+                {statusLabel[t.state]} · {num(t.points.length)}
+                {t.total != null ? " / " + num(t.total) : ""} points
+              </b>
+              {t.started && <span>First reading · {t.started}</span>}
+              {t.elapsedBasis && (
+                <span>
+                  Elapsed time · {t.elapsedBasis.replaceAll("_", " ")}
+                </span>
+              )}
+              {t.pauseEvents?.map((e, i) => (
+                <span key={"p" + i}>
+                  Pause · {fmt(e.start_s, "s")} → {fmt(e.end_s, "s")}
+                </span>
+              ))}
+              {t.rangeEvents?.map((e, i) => (
+                <span key={"r" + i}>
+                  After {e.after_points} pts · {e.action.replaceAll("_", " ")} ·{" "}
+                  {e.range_A != null ? fmt(e.range_A, "A") : "—"} ·{" "}
+                  {e.provenance ?? "unknown"}
+                </span>
+              ))}
+              {t.error && <div className="warning">{t.error}</div>}
+            </>
+          )}
           {t?.warning && <div className="warning">{t.warning}</div>}
         </>
       );
@@ -535,14 +594,14 @@ function Body({ b }: Props) {
             Starting will enable physical output. Verify the wiring, source and
             compliance before continuing.
           </div>
-          <Details c={c} />
+          <Details c={c} plan={b.preview} />
           <div className="between">
             <button className="outline" onClick={() => b.open("")}>
               Cancel
             </button>
             <button
               className="danger"
-              disabled={b.busy}
+              disabled={b.busy || !b.preview}
               onClick={() => b.start(true)}
             >
               Enable output and start
@@ -586,6 +645,7 @@ function Body({ b }: Props) {
           {b.modal === "Settings" && (
             <>
               <b>Appearance</b>
+              <Appearance b={b} />
               <Seg
                 labels={["Light", "Dark"]}
                 value={p.dark ? "Dark" : "Light"}
@@ -618,7 +678,9 @@ function Body({ b }: Props) {
               value={p.lastN}
               onChange={(e) => patch({ lastN: +e.target.value })}
             >
-              {[0, 100, 500, 1000, 2500, 5000, 10000, 50000].map((n) => (
+              {Array.from(
+                new Set([0, 100, 500, 1000, 2500, 5000, 10000, 50000, p.lastN]),
+              ).map((n) => (
                 <option key={n} value={n}>
                   {n ? "Last " + num(n) + " points" : "All points"}
                 </option>
@@ -630,11 +692,13 @@ function Body({ b }: Props) {
               value={p.refresh}
               onChange={(e) => patch({ refresh: +e.target.value })}
             >
-              {[100, 150, 250, 500, 1000].map((n) => (
-                <option key={n} value={n}>
-                  {n} ms
-                </option>
-              ))}
+              {Array.from(new Set([100, 150, 250, 500, 1000, p.refresh])).map(
+                (n) => (
+                  <option key={n} value={n}>
+                    {n} ms
+                  </option>
+                ),
+              )}
             </select>
           </Field>
           <p>
@@ -680,6 +744,7 @@ function Body({ b }: Props) {
             <br />
             Python measurement engine
           </p>
+          <Updates b={b} />
           <p className="warning">
             Development build. Hardware qualification is pending. Confirm output
             at the instrument before handling a device.
@@ -690,6 +755,10 @@ function Body({ b }: Props) {
 }
 export function Dialogs({ b }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const close = () =>
+    b.modal === "Import review"
+      ? void b.ingest("resolve_import", { action: "cancel" })
+      : b.open("");
   useEffect(() => {
     const d = ref.current!;
     if (b.modal) {
@@ -701,16 +770,19 @@ export function Dialogs({ b }: Props) {
     <dialog
       ref={ref}
       aria-label={b.modal}
-      onCancel={() => b.open("")}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) b.open("");
+        if (e.target === ref.current) close();
       }}
     >
       {b.modal && (
         <div className="dialogBody" key={b.modal}>
           <div className="between dialogHead">
             <h2>{b.modal}</h2>
-            <button title="Close" onClick={() => b.open("")}>
+            <button title="Close" onClick={close}>
               <X />
             </button>
           </div>

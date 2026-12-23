@@ -1,9 +1,11 @@
 import {
   axis,
   bounds,
+  difference,
   envelope,
   nearest,
   project,
+  needsPointIndex,
   valueText,
 } from "./plotMath";
 import type { PlotView, PlotTrace, Extent, Series } from "./plotMath";
@@ -127,12 +129,9 @@ export function paint(
   c.fillStyle = ink.bg;
   c.fillRect(0, 0, w, h);
   if (w < 120 || h < 60) return;
-  const mode = traces[0]?.mode ?? options.sourceMode ?? "VOLT";
+  const mode = options.sourceMode ?? traces[0]?.mode ?? "VOLT";
   const matching = traces.filter((t) => t.mode === mode && t.points.length);
-  const index =
-    view === "Time" &&
-    matching.length > 0 &&
-    matching.every((t) => t.points.every((p) => p[2] === 0));
+  const index = view === "Time" && needsPointIndex(matching, mode);
   const series = matching.map((t) => project(t, view, lastN, index));
   const { xLabel, xUnit, yLabel, yUnit } = quantities(view, mode, index);
   const log = view === "Log";
@@ -196,7 +195,9 @@ export function paint(
   c.font = "550 " + (font + 1) + "px " + ui;
   c.textAlign = "center";
   c.fillText(
-    xLabel + (xAxis.unit ? " (" + xAxis.unit + ")" : ""),
+    index
+      ? "Point index · timing unavailable"
+      : xLabel + (xAxis.unit ? " (" + xAxis.unit + ")" : ""),
     left + width / 2,
     h - (compact ? 10 : 15),
     width,
@@ -323,7 +324,8 @@ export function paint(
     line(o, posX, top, posX, bottom, ink.cross);
     if (point) line(o, left, posY, right, posY, ink.cross);
     o.setLineDash([]);
-    const hits: { name: string; color: string; value: number }[] = [];
+    const hits: { no: string; name: string; color: string; value: number }[] =
+      [];
     for (const t of series) {
       if (s !== t && !(s.monotone && t.monotone)) continue;
       const k = s === t ? i : nearest(t.x, source);
@@ -331,19 +333,17 @@ export function paint(
       const py = Y(t.y[k]);
       if (py >= top && py <= bottom)
         dot(o, posX, py, 4.7, t.trace.color, ink.bg);
+      const no = t.trace.no ?? t.trace.id;
       hits.push({
-        name: t.trace.name,
+        no,
+        name: no + " · " + t.trace.name,
         color: t.trace.color,
         value: log ? 10 ** t.y[k] : t.y[k],
       });
     }
-    if (hits.length === 2 && series.length === 2 && view === "Linear") {
-      hits.push({
-        name: "Δ  first − second",
-        color: "",
-        value: hits[0].value - hits[1].value,
-      });
-    }
+    const delta =
+      series.length === 2 && view === "Linear" ? difference(hits) : null;
+    if (delta) hits.push({ no: "", color: "", ...delta });
     const rows = Math.min(hits.length, Math.floor((height - 54) / 22), 6);
     if (rows > 0 && width >= 205) {
       const bw = Math.min(244, width - 16);
@@ -381,13 +381,18 @@ export function paint(
         o.textAlign = "left";
         o.font = "500 11.5px " + ui;
         o.fillStyle = ink.muted;
-        let label = name.slice(0, 30);
-        while (label.length > 1 && o.measureText(label).width > bw - 146)
+        let label = color ? name.slice(0, 30) : name;
+        while (
+          color &&
+          label.length > 1 &&
+          o.measureText(label).width > bw - 146
+        )
           label = label.slice(0, -1);
         o.fillText(
           label + (label === name ? "" : "…"),
           bx + (color ? 25 : 12),
           y,
+          bw - (color ? 146 : 134),
         );
         o.textAlign = "right";
         o.font = "550 12px " + mono;

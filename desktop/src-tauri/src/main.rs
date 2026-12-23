@@ -13,31 +13,85 @@ use std::{
         Arc, Mutex,
     },
 };
-use tauri::{async_runtime::spawn_blocking, Manager, WindowEvent};
+use tauri::{async_runtime::spawn_blocking, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+// This window renders snapshots from the main view. It must not create
+// a second Python process or connect to a second instrument.
+#[tauri::command]
+async fn open_panel(app: tauri::AppHandle, channel: String) -> Result<(), String> {
+    if channel.len() > 64 || !channel.starts_with("panel-") ||
+        !channel.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return Err("Invalid panel identifier.".into());
+    }
+    if let Some(panel) = app.get_webview_window("panel") {
+        panel.unminimize().map_err(|e| e.to_string())?;
+        return panel.set_focus().map_err(|e| e.to_string());
+    }
+    let probe = app.state::<Arc<Session>>().probe.is_some();
+    let init = format!("window.__hmPanel = '{channel}'; window.__hmProbe = {probe};");
+    WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("index.html".into()))
+        .initialization_script(init.as_str())
+        .title("HappyMeasure · Front panel")
+        .inner_size(640.0, 434.0)
+        .min_inner_size(420.0, 336.0)
+        .build().map(|_| ()).map_err(|e| e.to_string())
+}
 
 struct Session {
     child: Mutex<Option<Engine>>,
     closing: AtomicBool,
-    probe: bool,
+    probe: Option<tempfile::TempDir>,
     mounted: Arc<AtomicBool>,
+    rejected: AtomicBool,
 }
 
-// Only an explicit packaged probe may close itself. A normal window
-// continues to use the ordinary native CloseRequested path.
+// The packaged probe starts a simulator in an isolated data directory. Its
+// first close must fail, the WebView must retry, then the second close may exit.
 #[tauri::command]
-async fn desktop_ready(window: tauri::Window, session: tauri::State<'_, Arc<Session>>) -> Result<(), String> {
-    if session.probe && !session.mounted.swap(true, Ordering::AcqRel) {
-        window.close().map_err(|e| e.to_string())?;
+fn desktop_ready(session: tauri::State<'_, Arc<Session>>) -> bool {
+    session.probe.is_some()
+}
+
+#[tauri::command]
+async fn probe_close(
+    window: tauri::Window,
+    session: tauri::State<'_, Arc<Session>>,
+) -> Result<(), String> {
+    let Some(dir) = &session.probe else { return Ok(()); };
+    if window.label() == "main" {
+        if !session.rejected.load(Ordering::Acquire) {
+            return Err("Missing backup failure".into());
+        }
+        let written = std::fs::read_dir(dir.path().join("backups"))
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .any(|f| f.path().extension().is_some_and(|ext| ext == "csv")
+                && f.metadata().is_ok_and(|m| m.len() > 0));
+        if !written { return Err("Missing recovery CSV".into()); }
+        session.mounted.store(true, Ordering::Release);
+    } else if window.label() != "panel" || session.rejected.load(Ordering::Acquire) {
+        return Ok(());
     }
-    Ok(())
+    window.get_webview_window("main").ok_or("Missing main window")?
+        .close().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn engine(state: tauri::State<'_, Arc<Session>>, request: Value) -> Result<Value, String> {
+async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, request: Value) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("Use the main window for engine access.".into());
+    }
     let session = Arc::clone(state.inner());
     spawn_blocking(move || {
         let mut slot = session.child.lock().map_err(|_| "Engine transport failed")?;
-        if session.closing.load(Ordering::Acquire) || request["op"] == "shutdown" {
+        if session.probe.is_some()
+            && (request["op"] == "diagnostic" ||
+                ((request["op"] == "start" || request["op"] == "connect") &&
+                    request["config"]["debug"] != true)) {
+            return Err("The packaged probe only accepts the simulator.".into());
+        }
+        if request["op"] == "shutdown" ||
+            (session.closing.load(Ordering::Acquire) && request["op"] != "poll" && request["op"] != "stop") {
             return Err("The native window manages shutdown.".into());
         }
         slot.as_mut().ok_or("Engine is closed")?.request(&request)
@@ -87,16 +141,23 @@ fn alert(text: &str) {
 
 fn run(probe: bool) -> Result<(), String> {
     let mounted = Arc::new(AtomicBool::new(false));
+    let data = if probe {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        std::fs::write(dir.path().join("backups"), b"blocked").map_err(|e| e.to_string())?;
+        Some(dir)
+    } else { None };
     let session = Arc::new(Session {
-        child: Mutex::new(Some(Engine::spawn()?)),
+        child: Mutex::new(Some(Engine::spawn(data.as_ref())?)),
         closing: AtomicBool::new(false),
-        probe,
+        probe: data,
+        rejected: AtomicBool::new(false),
         mounted: Arc::clone(&mounted),
     });
     tauri::Builder::default()
         .manage(session)
-        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready])
+        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close])
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let session = Arc::clone(window.state::<Arc<Session>>().inner());
@@ -106,11 +167,43 @@ fn run(probe: bool) -> Result<(), String> {
                 let window = window.clone();
                 let _ = window.set_title("HappyMeasure — Stopping and saving…");
                 spawn_blocking(move || {
-                    let child = session.child.lock().unwrap_or_else(|e| e.into_inner()).take();
-                    if let Some(engine) = child {
-                        if let Err(e) = engine.shutdown() {
+                    let mut slot = session.child.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(engine) = slot.as_mut() {
+                        match engine.request_shutdown() {
+                            Ok(reply) if reply["ok"] != true => {
+                                // A negative acknowledgement leaves stdin open. The
+                                // operator can retry the backup or export elsewhere.
+                                drop(slot);
+                                let _ = window.set_title("HappyMeasure — Review before closing");
+                                if let Some(dir) = &session.probe {
+                                    if !reply["error"].as_str().unwrap_or("").contains("Backup failed")
+                                        || std::fs::remove_file(dir.path().join("backups")).is_err() {
+                                        window.app_handle().exit(1);
+                                        return;
+                                    }
+                                    session.rejected.store(true, Ordering::Release);
+                                }
+                                session.closing.store(false, Ordering::Release);
+                                if let Some(web) = window.get_webview_window("main") {
+                                    let _ = web.eval("window.dispatchEvent(new Event('hm-close-blocked'))");
+                                }
+                                if session.probe.is_none() {
+                                    alert(reply["error"].as_str().unwrap_or("Check the output and unsaved data."));
+                                }
+                                return;
+                            }
+                            Err(e) => alert(&format!("Lost the measurement engine. Verify output and saved data.\n{e}")),
+                            Ok(_) => {}
+                        }
+                    }
+                    if let Some(engine) = slot.take() {
+                        if let Err(e) = engine.wait() {
                             alert(&format!("Check output on the instrument and verify saved data.\n{e}"));
                         }
+                    }
+                    drop(slot);
+                    if let Some(panel) = window.get_webview_window("panel") {
+                        let _ = panel.destroy();
                     }
                     if window.destroy().is_err() {
                         window.app_handle().exit(1);
@@ -121,7 +214,7 @@ fn run(probe: bool) -> Result<(), String> {
         .run(tauri::generate_context!())
         .map_err(|e| format!("Cannot start the desktop. Check the Microsoft Edge WebView2 Runtime.\n{e}"))?;
     if probe && !mounted.load(Ordering::Acquire) {
-        return Err("WebView closed before measurement preview.".into());
+        return Err("WebView closed before recovery was verified.".into());
     }
     Ok(())
 }

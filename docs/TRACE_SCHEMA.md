@@ -1,96 +1,51 @@
-# HappyMeasure Trace and CSV Schema
+# HappyMeasure trace and CSV schema
 
-This document is the release-facing contract for HappyMeasure trace data. It is intended for future agents and developers who touch import, export, trace selection, plot visibility, or multi-device support.
+The shared Python exporter and importer own the `HappyMeasure CSV v2` contract. Each `SweepResult` contains the acquisition configuration, accepted readings in acquisition order, warnings and any recorded outcome and events. Display names, selection and plot projections are separate UI state.
 
-## Current schema
+## File layout
 
-Single-trace CSV exports use the metadata schema label:
+Use UTF-8 and standard CSV quoting. A single export declares `# schema,single-v2` and stores a JSON object in `# metadata`. A combined export declares `# schema,combined-v2`, a `# format`, `# trace_count` and one JSON `# device_metadata` object per one-based trace index. A readable summary table precedes the data section. The JSON objects retain details absent from the summary.
 
-```text
-HappyMeasure CSV v2
-```
+| Layout | Data after `# section,data` |
+| --- | --- |
+| Single | `Elapsed_s`, then the source and measured columns from `SweepConfig.csv_headers`. Voltage source uses `Voltage_V,Current_A`. Current source reverses them. |
+| `wide-v2` | Used only when all traces have identical source mode, ordered source values and elapsed times. Each row has a shared elapsed time and source followed by one measured value per trace. |
+| `long-v2` | Used when those axes differ. Rows have `trace_index,device_name,operator,mode,sweep_type,point_index,elapsed_s,source_value,measured_value`. Point indices start at one within each trace. |
 
-The file-level CSV wrapper may use `single-v2`, `wide-v2`, or `long-v2`, but the per-trace metadata contract is the same.
+Sample columns use seconds, volts and amperes. Elapsed time is written with up to 17 significant digits and electrical quantities with up to 12. A measurement-only read uses the commanded source setting alongside the measured response. For paired reads the driver returns the instrument's source and measurement fields. STEP `start` and `stop` describe the requested bounds. Inspect the recorded source column for the points actually reached.
 
-## Required metadata fields
+## Per-trace metadata
 
-Every exported trace should preserve these fields when available:
+| Group | Fields and meaning |
+| --- | --- |
+| Record | `schema`, `exported_at`, `start_time`, `device_name`, `operator`, and `trace_index` for combined files. The first reading supplies the local timestamp when available. Export time is separate. |
+| Outcome | `state`, `error`, `acquisition_warnings`, `point_count`, `planned_total`. Point count is the actual row count. The planned total can be null for Fast, continuous or legacy data. |
+| Program | `mode`, `sweep_kind`, `start`, `stop`, `step`, `hysteresis`, `constant_value`, `duration_s`, `continuous_time`, `adaptive_logic`, `adaptive_segments`, `adaptive_remove_duplicates`. |
+| Connection and wiring | `port`, `baud_rate`, `terminal`, `sense_mode`, `debug`, `debug_model`, `output_off_after_run`. Restoring a record never reconnects its target. |
+| Limits and ranges | `compliance`, `autorange`, `auto_source_range`, `auto_measure_range`, `source_range`, `measure_range`, `range_settle_delay_ms`, `discard_after_range_change`, `range_events`. |
+| Timing | `elapsed_basis`, `pause_events`, `interval_s`, `configured_interval_s`, `nplc`, `delay_s`, `acquisition_profile`, `fast_acquisition`, `custom_acquisition`, `sampling_policy`, `effective_interval_s`, `effective_nplc`, `effective_software_delay_s`. |
+| Instrument policy | `zero_refresh_before_run`, `autozero_during_run`, `digital_filter`, `digital_filter_count`, `concurrent_measurement`, `display_during_run`, `measurement_only_read`, `range_telemetry`, `source_write_each_sample`, `trigger_delay_s`. |
+| Identity | `config_fingerprint`, `data_fingerprint`, `trace_uid`. The identity combines normalized acquisition settings with the ordered readings at CSV precision. |
 
-```text
-schema
-exported_at
-start_time
-device_name
-operator
-mode
-sweep_kind
-start
-stop
-step
-compliance
-nplc
-delay_s
-port
-baud_rate
-terminal
-sense_mode
-debug
-debug_model
-output_off_after_run
-point_count
-constant_value
-duration_s
-continuous_time
-interval_s
-autorange
-auto_source_range
-auto_measure_range
-source_range
-measure_range
-adaptive_logic
-adaptive_segments
-adaptive_remove_duplicates
-data_fingerprint
-config_fingerprint
-trace_uid
-```
+### Timing and provenance
 
-`trace_uid` is derived from `config_fingerprint` and `data_fingerprint`. It is used for import de-duplication and must change when either the sweep configuration or numeric data changes.
+The current runner uses a monotonic clock for elapsed seconds. The `wall_clock` basis means elapsed samples retain time spent paused. `pause_events` are ordered, non-overlapping spans with `start_s` and `end_s` relative to the same origin. A pause before the acquisition clock starts produces no span. Finite Fast subtracts paused time from its duration budget. Sample timestamps keep their original values. Scheduled Time resumes without a catch-up burst. Use `sampling_policy` and the effective fields to interpret timing. Fast has no effective sampling interval.
 
-## Data columns
+The configured ranges describe startup. `range_events` record successfully applied actions and detected changes. `after_points` counts readings already stored when the event occurred. `requested_after_points` captures the earlier request position when available. `action` identifies `autorange`, `fixed_range`, `lock_current` or `range_detected`. The importer also recognizes the older names `auto`, `fixed` and `lock`. The event can also carry `value`, `autorange`, `range_A` and `provenance`. Provenance distinguishes `telemetry`, `configured`, `cached` and `unknown`. Automatic range changes can go unobserved when telemetry is disabled. A range event does not establish a compliance trip.
 
-Single-trace exports use:
+### Outcome and legacy records
 
-```text
-Elapsed_s, <source column>, <measured column>
-```
+The engine records `completed`, `stopped` or `error` before backup. An explicit error or recognized partial-error warning takes priority on import. The legacy stop warning also preserves a stopped outcome. Missing or unrecognized outcomes remain `unknown`. Never infer completion or the planned total from the number of rows. A completed run can carry warnings about skipped overflow readings. Missing elapsed basis also remains `unknown`.
 
-The source/measured column names come from `SweepConfig.csv_headers` so voltage-source and current-source sweeps remain explicit.
+## Export and import
 
-Combined exports may be wide or long:
+- **Export selected** includes the selected trace even when hidden.
+- **Export visible** includes traces with visibility enabled. It is independent of zoom, the Time window and the source mode currently drawn.
+- **Export all** includes visible and hidden traces. An engine export needs at least one measured point across the selection. Mixed exports retain the metadata of zero-point records.
+- React legend changes leave the recorded device name intact. The classic shell can export an edited trace name while preserving outcome, warnings and event history.
 
-- `wide-v2`: shared source axis and source mode; one measured column per trace.
-- `long-v2`: heterogeneous source axes or modes; one row per trace point.
+The reader accepts unambiguous two-column electrical data in source/read order, optionally preceded by `Elapsed_s`. Without elapsed time, the reader stores zero for each sample. The React Time view then uses point index for the comparison. Headers in scaled units such as mA require explicit conversion before import. Unknown future metadata fields are ignored. Legacy boolean text such as `"False"` is parsed as a boolean.
 
-## Visibility and export semantics
+The shared reader rejects non-finite readings, inconsistent row widths, conflicting source modes, invalid combined point order and mismatches with declared counts or a supplied data fingerprint. Pause spans must be finite and ordered. Range event counts cannot decrease or exceed the stored point count. A request cannot follow its recorded application.
 
-Trace visibility is a plotting/UI property, not a data-validity property.
-
-- **Export all** includes visible and hidden traces.
-- **Export visible** includes only ticked/visible traces.
-- **Export selected** exports the explicitly selected trace(s), whether visible or hidden.
-
-Hidden traces must not be deleted or silently excluded from all-data backup/export paths.
-
-## Import expectations
-
-Import should be tolerant of older HappyMeasure alpha files:
-
-- Missing metadata fields should fall back to safe defaults.
-- Boolean strings such as `"False"` must not become truthy by accident.
-- Unknown future fields should be ignored unless the importer is explicitly updated to use them.
-- Imported traces should refresh trace list, plot, device selection, and save/export state consistently.
-
-## Non-goals
-
-CSV schema metadata is not a substitute for raw lab notebooks or instrument logs. It is intended to preserve enough context for plotting, re-import, trace comparison, and release-regression tests.
+The desktop computes trace identity from the parsed configuration and points instead of trusting a supplied `trace_uid`. Import and Restore compare against existing session traces. Cancel discards the pending import, Skip duplicates keeps new records, and Keep copies registers all incoming records. A new import attempt replaces the pending review.

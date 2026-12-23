@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ChartNoAxesCombined,
@@ -13,22 +13,38 @@ import {
   FileDown,
   FileUp,
   Layers,
+  ListChecks,
   Maximize,
   Settings2,
   Table2,
 } from "lucide-react";
 import { TracePlot, type PlotView } from "./TracePlot";
-import { fmt, measure, num, source, span, titleFor, type Trace } from "./model";
+import {
+  fmt,
+  measure,
+  num,
+  source,
+  span,
+  statusLabel,
+  titleFor,
+  type Trace,
+} from "./model";
+import { plotMode, sampleRate } from "./plotMath";
 import type { Bench } from "./useBench";
+import "./charts.css";
 const views: PlotView[] = ["Linear", "Log", "V/I", "dV/dI", "Time"];
 function Plot({
   b,
   view,
   visible,
+  mode,
+  scrollable,
 }: {
   b: Bench;
   view: PlotView;
   visible: Trace[];
+  mode: Trace["mode"];
+  scrollable: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const traces = b.settings.dark
@@ -43,7 +59,8 @@ function Plot({
         view={view}
         traces={traces}
         fitKey={b.fit}
-        sourceMode={b.config.mode}
+        sourceMode={mode}
+        scrollable={scrollable}
         dark={b.settings.dark}
         canvasRef={canvas}
         lastN={view === "Time" ? b.settings.lastN : 0}
@@ -84,13 +101,50 @@ export function FileInput({ b }: { b: Bench }) {
     </>
   );
 }
+function recordedSpan({ config, points, total }: Trace) {
+  if (config.sweep_kind !== "STEP") return span(config);
+  if (!points.length) return "—";
+  const u = source(config);
+  const path = [fmt(points[0][0], u)];
+  const turn = config.hysteresis && total ? (total - 1) / 2 : 0;
+  if (turn > 0 && Number.isInteger(turn) && turn < points.length - 1)
+    path.push(fmt(points[turn][0], u));
+  if (points.length > 1) path.push(fmt(points.at(-1)![0], u));
+  return path.join(" → ");
+}
+
+function traceNotice(r: Trace) {
+  const reason = [r.error, r.warning, r.backupError].filter(Boolean).join(" ");
+  if (r.state === "completed" && !reason) return null;
+  const label =
+    r.state === "completed"
+      ? r.backupError
+        ? "Backup failed"
+        : "Warning"
+      : r.pausePending && r.state === "running"
+        ? "Pausing"
+        : statusLabel[r.state];
+  return (
+    <span className={"traceNotice " + r.state} title={reason || label}>
+      {label}
+    </span>
+  );
+}
+
 const columns: Record<string, (r: Trace) => string> = {
   Operator: (r) => r.config.operator || "—",
   Mode: (r) => source(r.config) + " → " + measure(r.config),
-  Source: (r) => span(r.config),
-  Limit: (r) => fmt(r.config.compliance, measure(r.config)),
-  Points: (r) => num(r.points.length),
-  Time: (r) => (r.points.length ? r.points.at(-1)![2].toFixed(2) + " s" : "—"),
+  Source: recordedSpan,
+  Limit: (r) =>
+    r.config.compliance > 0 ? fmt(r.config.compliance, measure(r.config)) : "—",
+  Points: (r) =>
+    r.total && r.points.length !== r.total
+      ? num(r.points.length) + " / " + num(r.total)
+      : num(r.points.length),
+  Time: (r) =>
+    r.points.length && r.points.at(-1)![2] > 0
+      ? r.points.at(-1)![2].toFixed(2) + " s"
+      : "—",
   NPLC: (r) => String(r.config.nplc),
 };
 export const columnNames = Object.keys(columns);
@@ -99,6 +153,8 @@ function TraceTable({ b }: { b: Bench }) {
     t = b.current,
     root = useRef<HTMLDivElement>(null);
   const cols = columnNames.filter((k) => b.settings.columns.includes(k));
+  const visible = b.runs.filter((r) => r.visible);
+  const locked = b.busy || !!b.active;
   useEffect(() => {
     if (root.current) root.current.scrollTop = 0;
   }, [b.runs.length]);
@@ -111,7 +167,7 @@ function TraceTable({ b }: { b: Bench }) {
         </button>
         <div className="row">
           <button
-            disabled={!t}
+            disabled={!t?.points.length}
             title="View data"
             onClick={() => b.open("View data")}
           >
@@ -126,15 +182,28 @@ function TraceTable({ b }: { b: Bench }) {
           <button
             title="Export selected CSV"
             className="export-selected"
-            disabled={!t || b.busy || !!b.active}
+            disabled={!t?.points.length || locked}
             onClick={() => b.csv([t])}
           >
             <Download />
-            <span>Export CSV</span>
+            <span>Export selected</span>
+          </button>
+          <button
+            title="Export visible traces as CSV"
+            className="export-visible"
+            disabled={locked || !visible.some((r) => r.points.length)}
+            onClick={() => b.csv([...visible].reverse())}
+          >
+            <ListChecks />
+            <span>Export visible</span>
           </button>
           <button
             title="Export all traces as CSV"
-            disabled={b.runs.length < 2 || !!b.active || b.busy}
+            disabled={
+              b.runs.length < 2 ||
+              locked ||
+              !b.runs.some((r) => r.points.length)
+            }
             onClick={() => b.csv([...b.runs].reverse())}
           >
             <FileDown />
@@ -167,6 +236,7 @@ function TraceTable({ b }: { b: Bench }) {
                   <tr
                     key={r.id}
                     className={r.id === t.id ? "chosen" : ""}
+                    data-state={r.state}
                     onClick={() => {
                       if (!b.active) b.select(r.id);
                     }}
@@ -196,9 +266,22 @@ function TraceTable({ b }: { b: Bench }) {
                         <b>{r.name}</b>
                       </button>
                     </td>
-                    <td>{titleFor(r.config)}</td>
+                    <td>
+                      {titleFor(r.config)}
+                      {traceNotice(r)}
+                    </td>
                     {cols.map((k) => (
-                      <td key={k}>{columns[k](r)}</td>
+                      <td
+                        key={k}
+                        title={
+                          k === "Source" && r.config.sweep_kind === "STEP"
+                            ? "Recorded readbacks · requested bounds " +
+                              span(r.config)
+                            : undefined
+                        }
+                      >
+                        {columns[k](r)}
+                      </td>
                     ))}
                     <td>
                       <button
@@ -224,11 +307,27 @@ function TraceTable({ b }: { b: Bench }) {
 }
 export function Workspace({ b }: { b: Bench }) {
   const plots = useRef<HTMLDivElement>(null);
-  const visible = b.runs
-    .filter((r) => r.visible)
-    .sort(
-      (a, d) => Number(d.id === b.current?.id) - Number(a.id === b.current?.id),
-    );
+  const visible = b.runs.filter((r) => r.visible);
+  const mode = plotMode(
+    visible,
+    b.current?.visible ? b.current.mode : (visible[0]?.mode ?? b.config.mode),
+  );
+  const hz = sampleRate(b.current?.points ?? []);
+  const [scrollable, setScrollable] = useState(false);
+  useLayoutEffect(() => {
+    const grid = plots.current;
+    if (!grid) {
+      setScrollable(false);
+      return;
+    }
+    const update = () =>
+      setScrollable(grid.scrollHeight > grid.clientHeight + 1);
+    const observer = new ResizeObserver(update);
+    observer.observe(grid);
+    for (const cell of grid.children) observer.observe(cell);
+    update();
+    return () => observer.disconnect();
+  }, [b.plot, b.views]);
   function toggle(v: PlotView) {
     const next = b.views.includes(v)
       ? b.views.filter((k) => k !== v)
@@ -246,11 +345,13 @@ export function Workspace({ b }: { b: Bench }) {
     const dest = document.createElement("canvas");
     const width = Math.max(...charts.map((c) => c.width)),
       height = Math.max(...charts.map((c) => c.height));
-    const columns = charts.length === 1 ? 1 : 2;
+    const columns =
+      charts.length > 1 &&
+      charts[0].clientWidth * 1.5 < plots.current!.clientWidth
+        ? 2
+        : 1;
     const ratio = charts[0].width / Math.max(1, charts[0].clientWidth);
-    const series = visible.filter(
-      (t) => t.mode === visible[0]?.mode && t.points.length,
-    );
+    const series = visible.filter((t) => t.mode === mode && t.points.length);
     const cells = Math.max(1, Math.floor((columns * width) / (230 * ratio)));
     const legendHeight = series.length
       ? Math.ceil((Math.ceil(series.length / cells) * 25 + 14) * ratio)
@@ -313,9 +414,9 @@ export function Workspace({ b }: { b: Bench }) {
             <span>Fit</span>
           </button>
           <button
-            disabled={!b.plot || !visible.length}
+            disabled={!b.plot || !visible.some((r) => r.points.length)}
             title="Save plot"
-            onClick={exportPng}
+            onClick={() => requestAnimationFrame(exportPng)}
           >
             <ArrowDownToLine />
             <span>Save plot</span>
@@ -337,13 +438,23 @@ export function Workspace({ b }: { b: Bench }) {
         <div
           className={"plotGrid " + (b.views.length > 1 ? "split" : "")}
           ref={plots}
-          style={{
-            gridTemplateRows:
-              "repeat(" + Math.ceil(b.views.length / 2) + ",minmax(0,1fr))",
-          }}
+          tabIndex={scrollable ? 0 : undefined}
+          role="region"
+          aria-label={
+            scrollable
+              ? "Plots · Scroll for more · Shift + wheel to zoom"
+              : "Plots"
+          }
         >
           {b.views.map((view) => (
-            <Plot key={view} view={view} visible={visible} b={b} />
+            <Plot
+              key={view}
+              view={view}
+              visible={visible}
+              mode={mode}
+              scrollable={scrollable}
+              b={b}
+            />
           ))}
         </div>
       ) : (
@@ -358,24 +469,29 @@ export function Workspace({ b }: { b: Bench }) {
       )}
       <TraceTable b={b} />
       <div className="plotStatus between">
-        <span>{b.device?.label ?? "Disconnected"}</span>
+        <span title={b.device?.label ?? "Disconnected"}>
+          {scrollable
+            ? "Scroll for plots · Shift + wheel to zoom"
+            : (b.device?.label ?? "Disconnected")}
+        </span>
         {b.current ? (
           <span>
             {b.views.includes("Time") && b.settings.lastN
               ? "Last " + num(b.settings.lastN) + " in view   ·   "
               : ""}
             {num(b.current.points.length)} pts{" "}
-            {b.current.points.length > 1 && b.current.points.at(-1)![2] > 0
-              ? "  ·  " +
-                (
-                  (b.current.points.length - 1) /
-                  (b.current.points.at(-1)![2] - b.current.points[0][2])
-                ).toFixed(1) +
-                " Sa/s"
-              : ""}
+            {hz !== null
+              ? "  ·  " + hz.toFixed(1) + " Sa/s"
+              : b.current.points.length > 1
+                ? "  ·  Rate unavailable"
+                : ""}
           </span>
         ) : (
-          <span>Drag to pan · Scroll to zoom · Double-click to fit</span>
+          <span>
+            {scrollable
+              ? "Double-click to fit"
+              : "Drag to pan · Scroll to zoom · Double-click to fit"}
+          </span>
         )}
       </div>
     </div>

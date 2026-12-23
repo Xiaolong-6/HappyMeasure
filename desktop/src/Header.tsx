@@ -24,6 +24,9 @@ import {
 } from "lucide-react";
 import {
   estimate,
+  programEnd,
+  rangeLabel,
+  outputLabel,
   fmt,
   measure,
   num,
@@ -46,6 +49,7 @@ const actions = [
   ["Settings", Settings2],
   ["About", Info],
 ] as const;
+import { openPanel } from "./panel";
 function Commands({ b }: { b: Bench }) {
   const host = useRef<HTMLDivElement>(null),
     probe = useRef<HTMLDivElement>(null);
@@ -77,11 +81,26 @@ function Commands({ b }: { b: Bench }) {
     const out = (e: PointerEvent) => {
       if (!host.current?.contains(e.target as Node)) show(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (more && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        show(false);
+      }
+    };
     document.addEventListener("pointerdown", out);
-    return () => document.removeEventListener("pointerdown", out);
-  }, []);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [more]);
   function act(k: string) {
     show(false);
+    if (k === "Front panel") {
+      void openPanel().catch(b.error);
+      return;
+    }
     if (k === "Plot") {
       b.setPlot(true);
       b.setSetup(false);
@@ -167,13 +186,7 @@ export function Header({ b }: { b: Bench }) {
       >
         <Power />
         Output{" "}
-        {b.output === null
-          ? b.active
-            ? "pending"
-            : "unknown"
-          : b.output
-            ? "on"
-            : "off"}
+        {outputLabel(b.output, b.verified, !!b.device?.debug).toLowerCase()}
       </button>
       <Commands b={b} />
     </header>
@@ -204,7 +217,7 @@ export function Meter({
   const live = !!b.active,
     what = measure(c) === "A" ? "current" : "voltage";
   const prefix = live ? "" : pt ? "Last " : "";
-  const range = t?.range?.actual_range_A;
+  const [rangeName, rangeValue] = rangeLabel(t?.range, c);
   return (
     <section className={"meter " + (enlarge ? "large" : "")}>
       <div className="identity">
@@ -212,7 +225,7 @@ export function Meter({
           <span>{t ? "Trace " + t.no : "Next run"}</span>
           <em className={state}>
             {state === "completed" ? <CheckCircle2 /> : <i />}
-            {statusLabel[state]}
+            {t?.pausePending ? "Pausing" : statusLabel[state]}
           </em>
         </div>
         <h1 title={c.device_name}>{c.device_name}</h1>
@@ -240,14 +253,7 @@ export function Meter({
         </label>
         <Digits n={pt?.[1]} u={measure(c)} />
         <div className="subMeter">
-          {range ? "Range" : "Initial range"}{" "}
-          <b>
-            {range
-              ? fmt(range, "A")
-              : c.auto_measure_range
-                ? "Auto"
-                : fmt(c.measure_range, measure(c))}
-          </b>
+          {rangeName} <b>{rangeValue}</b>
         </div>
       </div>
       {!enlarge && (
@@ -277,11 +283,12 @@ export function Footer({ b }: { b: Bench }) {
     paused = live && t.state === "paused";
   const total = live ? t.total : b.preview?.total,
     n = live ? t.points.length : 0;
+  const last = programEnd(c, live ? t?.plan : b.preview);
   const pct = live
     ? total
       ? n / total
       : c.sweep_kind === "TIME" && !c.continuous_time
-        ? (t.points.at(-1)?.[2] ?? 0) / c.duration_s
+        ? (t.activeElapsedS ?? t.points.at(-1)?.[2] ?? 0) / c.duration_s
         : 0
     : 0;
   return (
@@ -293,7 +300,21 @@ export function Footer({ b }: { b: Bench }) {
       )}
       <div className="next">
         <label>
-          {live ? (paused ? "Paused · bias held" : "Acquiring") : "Next run"}
+          {!live
+            ? "Next run"
+            : t.state === "stopping"
+              ? "Stopping"
+              : t.pausePending
+                ? "Pausing…"
+                : paused
+                  ? b.output === true
+                    ? "Paused · bias held"
+                    : b.output === false
+                      ? "Paused · off"
+                      : "Paused · check output"
+                  : b.output === null && !n
+                    ? "Preparing"
+                    : "Acquiring"}
         </label>
         <b>{c.device_name}</b>
       </div>
@@ -301,7 +322,7 @@ export function Footer({ b }: { b: Bench }) {
         <b>
           {titleFor(c)}
           <i />
-          {span(c)}
+          {last ? fmt(c.start, source(c)) + " → " + last : span(c)}
         </b>
         <span>
           Limit {fmt(c.compliance, measure(c))}
@@ -332,7 +353,7 @@ export function Footer({ b }: { b: Bench }) {
         </button>
         <button
           className="pause"
-          disabled={!live || t?.state === "stopping"}
+          disabled={!live || t?.pausePending || t?.state === "stopping"}
           onClick={() => b.control(paused ? "resume" : "pause")}
         >
           {paused ? <Play /> : <Pause fill="currentColor" />}
@@ -340,6 +361,7 @@ export function Footer({ b }: { b: Bench }) {
         </button>
         <button
           className="stop"
+          title="Stop (Esc in main view)"
           disabled={!live}
           onClick={() => b.control("stop")}
         >

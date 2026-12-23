@@ -48,15 +48,35 @@ export const defaults = {
 export type Config = typeof defaults;
 export type Patch = (update: Partial<Config>) => void;
 export type Connection = { label: string; debug: boolean; fast: boolean };
-export type Plan = { total: number | null; values: number[] };
+export type Plan = {
+  total: number | null;
+  values: number[];
+  positions?: number[];
+  min?: number;
+  max?: number;
+  last?: number;
+};
+export type Recovery = {
+  pending: { runId: string; name: string; error: string }[];
+  outputAlert: string;
+};
+export type RangeEvent = {
+  after_points: number;
+  action: string;
+  range_A?: number;
+  provenance?: string;
+};
+export type PauseEvent = { start_s: number; end_s: number };
 export type RangeInfo = {
   autorange: boolean | null;
   actual_range_A: number | null;
   telemetry: boolean;
+  provenance?: "telemetry" | "cached" | "configured" | "unknown";
   warning?: string;
 };
 export type DeviceInfo = { models: string[]; ports: string[]; version: string };
 export type Status =
+  | "unknown"
   | "idle"
   | "running"
   | "paused"
@@ -72,6 +92,15 @@ export type Trace = PlotTrace & {
   total: number | null;
   warning?: string;
   range?: RangeInfo;
+  pausePending?: boolean;
+  activeElapsedS?: number;
+  backupError?: string;
+  started?: string;
+  error?: string;
+  rangeEvents?: RangeEvent[];
+  pauseEvents?: PauseEvent[];
+  elapsedBasis?: string;
+  plan?: Plan;
 };
 export const palette = [
   "#007d78",
@@ -82,6 +111,7 @@ export const palette = [
   "#9a7e14",
 ];
 export const statusLabel = {
+  unknown: "Unknown",
   idle: "Ready",
   running: "Running",
   paused: "Paused",
@@ -159,6 +189,30 @@ export function normalize(c: Config) {
     fast = time && c.fast_acquisition;
   return {
     ...c,
+    // Preserve unfinished entries in the draft. Only inactive fields get
+    // neutral values in the wire snapshot, never an active source or limit.
+    ...(c.sweep_kind === "STEP"
+      ? {}
+      : {
+          start: Number.isFinite(c.start) ? c.start : 0,
+          stop: Number.isFinite(c.stop) ? c.stop : 0,
+          step: Number.isFinite(c.step) ? c.step : 1,
+        }),
+    ...(!time && !Number.isFinite(c.constant_value)
+      ? { constant_value: 0 }
+      : {}),
+    ...(!time || c.continuous_time ? { duration_s: defaults.duration_s } : {}),
+    ...(!time || fast ? { interval_s: defaults.interval_s } : {}),
+    ...(!time || !c.custom_acquisition ? { trigger_delay_s: 0 } : {}),
+    ...(!time || !c.custom_acquisition || !c.digital_filter
+      ? { digital_filter_count: 2 }
+      : {}),
+    ...(c.auto_measure_range && !Number.isFinite(c.measure_range)
+      ? { measure_range: 0 }
+      : {}),
+    ...(c.auto_source_range && !Number.isFinite(c.source_range)
+      ? { source_range: 0 }
+      : {}),
     fast_acquisition: fast,
     custom_acquisition: time && c.custom_acquisition,
     hysteresis: !time && c.hysteresis,
@@ -181,6 +235,9 @@ export function estimate(c: Config, n: number | null) {
 }
 export const prefs = {
   dark: false,
+  scale: 100,
+  font: "Inter Variable",
+  openPanel: false,
   markers: false,
   lastN: 5000,
   refresh: 150,
@@ -199,7 +256,51 @@ export function load<T>(key: string, fallback: T): T {
 export function save(key: string, value: unknown) {
   try {
     localStorage.setItem("hm:" + key, JSON.stringify(value));
+    return true;
   } catch {
     window.dispatchEvent(new Event("hm-storage-failed"));
+    return false;
   }
+}
+
+export function rangeLabel(
+  r: RangeInfo | undefined,
+  c: Config,
+): [string, string] {
+  if (r?.provenance === "unknown") return ["Range", "Unknown"];
+  if (r?.actual_range_A) {
+    const tag =
+      r.provenance === "configured"
+        ? "Set range"
+        : r.provenance === "cached" || !r.telemetry
+          ? "Cached range"
+          : "Range";
+    return [tag, fmt(r.actual_range_A, "A")];
+  }
+  return [
+    "Initial range",
+    c.auto_measure_range ? "Auto" : fmt(c.measure_range, measure(c)),
+  ];
+}
+export function programEnd(c: Config, plan?: Plan) {
+  return c.sweep_kind === "STEP" &&
+    plan?.last != null &&
+    Math.abs(plan.last - c.stop) > Math.max(Math.abs(c.step) * 1e-8, 1e-18)
+    ? "Last " + fmt(plan.last, source(c))
+    : null;
+}
+export function outputLabel(
+  value: boolean | null,
+  verified: boolean,
+  sim: boolean,
+) {
+  return value === null
+    ? "Unknown"
+    : value
+      ? "On"
+      : verified
+        ? "Off · verified"
+        : sim
+          ? "Off"
+          : "Off · command";
 }

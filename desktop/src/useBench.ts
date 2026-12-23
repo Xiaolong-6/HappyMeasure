@@ -15,6 +15,7 @@ import {
   type DeviceInfo,
   type Plan,
   type Trace,
+  type Recovery,
 } from "./model";
 import type { PlotView } from "./TracePlot";
 
@@ -25,7 +26,14 @@ export function useBench() {
     version: "",
   });
   const [device, setDevice] = useState<Connection>();
+  const programs = useRef<Partial<Record<Config["mode"], Partial<Config>>>>({});
   const [draft, setDraft] = useState<Config>(defaults);
+  const [duplicates, setDuplicates] = useState(0);
+  const [verified, setVerified] = useState(false);
+  const [recovery, setRecovery] = useState<Recovery>({
+    pending: [],
+    outputAlert: "",
+  });
   const [baseline, setBaseline] = useState<Config>(defaults);
   const [plan, setPlan] = useState<{ forDraft: Config; result: Plan }>();
   const preview = plan?.forDraft === draft ? plan.result : undefined;
@@ -68,6 +76,22 @@ export function useBench() {
   };
   const change = (id: string, u: Partial<Trace>) =>
     setRuns((list) => list.map((r) => (r.id === id ? { ...r, ...u } : r)));
+  async function reviewRecovery(show = false) {
+    const report = await call<Recovery>("recovery_state");
+    setRecovery(report);
+    if (show && (report.outputAlert || report.pending.length)) open("Recovery");
+    return report;
+  }
+  useEffect(() => {
+    function blocked() {
+      setDevice(undefined);
+      setOutput(null);
+      setVerified(false);
+      void reviewRecovery(true).catch(error);
+    }
+    window.addEventListener("hm-close-blocked", blocked);
+    return () => window.removeEventListener("hm-close-blocked", blocked);
+  }, []);
   const guard = async (f: () => Promise<void>) => {
     if (locked.current) return;
     locked.current = true;
@@ -77,6 +101,8 @@ export function useBench() {
       await f();
     } catch (e) {
       error(e);
+      if (String(e).includes("Output OFF unconfirmed"))
+        void reviewRecovery(true).catch(error);
     } finally {
       setBusy(false);
       locked.current = false;
@@ -118,6 +144,7 @@ export function useBench() {
       setBaseline(cfg);
       setDevice(conn);
       setOutput(false);
+      setVerified(!conn.debug);
       open("");
       record("Connected · " + conn.label);
     });
@@ -147,11 +174,31 @@ export function useBench() {
     setInvalid("");
     if (active || !info.version) return;
     if (
-      Object.values(config).some(
-        (v) => typeof v === "number" && !Number.isFinite(v),
-      )
+      device &&
+      !device.fast &&
+      !device.debug &&
+      (config.custom_acquisition || config.fast_acquisition)
     ) {
-      setInvalid("Check highlighted values and units.");
+      setInvalid("Choose Standard for the connected meter.");
+      return;
+    }
+    const invalidKey = Object.entries(config).find(
+      ([, v]) => typeof v === "number" && !Number.isFinite(v),
+    )?.[0];
+    if (invalidKey) {
+      const fieldNames: Record<string, string> = {
+        constant_value: "Bias",
+        delay_s: "Delay",
+        interval_s: "Interval",
+        duration_s: "Duration",
+        range_settle_delay_ms: "Settle (ms)",
+        discard_after_range_change: "Discard (points)",
+      };
+      setInvalid(
+        "Check " +
+          (fieldNames[invalidKey] ?? invalidKey.replaceAll("_", " ")) +
+          " and its unit.",
+      );
       return;
     }
     const id = setTimeout(
@@ -169,7 +216,7 @@ export function useBench() {
       alive = false;
       clearTimeout(id);
     };
-  }, [draft, info, active]);
+  }, [draft, info, active, device]);
 
   function trace(id: string, c: Config, total: number | null): Trace {
     const idx = autoId.current++;
@@ -201,12 +248,25 @@ export function useBench() {
         const final = !["running", "paused", "stopping"].includes(b.state);
         const state = final && more ? "stopping" : b.state;
         setOutput(b.output ?? null);
+        setVerified(!!b.outputVerified);
         change(runId, {
           state,
           points: run.points,
           total: b.total,
           warning: b.warning,
           range: b.range,
+          pausePending: b.pausePending,
+          activeElapsedS: b.activeElapsedS,
+          error: b.error,
+          backupError: b.backupError,
+          ...(final
+            ? {
+                started: b.started,
+                rangeEvents: b.rangeEvents,
+                pauseEvents: b.pauseEvents,
+                elapsedBasis: "wall_clock",
+              }
+            : {}),
         });
         if (final && !more) {
           setActive("");
@@ -218,16 +278,18 @@ export function useBench() {
               num(b.count) +
               " points",
           );
+          if (b.backupError) void reviewRecovery(true).catch(error);
           if (b.error || state === "error")
             error(b.error || "Run failed. Check output at the instrument.");
-          else if (b.warning) {
-            if (
-              state === "stopped" &&
-              b.warning === "Acquisition stopped before completion."
-            )
-              say("Stopped · partial trace saved");
-            else error(b.warning);
-          }
+          else if (state === "stopped" && !b.count)
+            say("Stopped · no readings to save");
+          else if (
+            state === "stopped" &&
+            b.backupSaved &&
+            b.warning === "Acquisition stopped before completion."
+          )
+            say("Stopped · partial trace saved");
+          else if (b.warning) error(b.warning);
           return;
         }
         await new Promise((resolve) =>
@@ -267,6 +329,8 @@ export function useBench() {
         total: number | null;
       }>("start", { config, confirmHardware, autoBackup: settings.autoBackup });
       const run = trace(runId, config, total);
+      run.plan = preview;
+      setVerified(false);
       open("");
       setActive(runId);
       setBaseline(draft);
@@ -297,16 +361,32 @@ export function useBench() {
       error(e);
     }
   };
-  const ingest = (op: "import" | "restore", args: Record<string, string>) =>
+  const ingest = (
+    op: "import" | "restore" | "resolve_import",
+    args: Record<string, string>,
+  ) =>
     guard(async () => {
       if (active) return;
-      const { runs: list } = await call<Imported>(op, args);
+      const { runs: list, duplicates } = await call<Imported>(op, {
+        ...args,
+        review: true,
+      });
+      if (duplicates) {
+        setDuplicates(duplicates);
+        open("Import review");
+        return;
+      }
+      if (op === "resolve_import" && !list.length) {
+        open("");
+        if (args.action === "skip") say("Skipped duplicate traces");
+        return;
+      }
       const received: Trace[] = [];
       for (const item of list) {
         const t = trace(
           item.runId,
           { ...defaults, ...item.config },
-          item.count,
+          item.total,
         );
         while (t.points.length < item.count) {
           const b = await call<Chunk>("poll", {
@@ -317,7 +397,14 @@ export function useBench() {
             throw Error("Imported trace length changed.");
           append(t.points, t.id, b);
         }
-        t.state = "completed";
+        t.state = item.state || "unknown";
+        t.warning = item.warning;
+        t.error = item.error;
+        t.name = item.name;
+        t.started = item.started;
+        t.rangeEvents = item.rangeEvents;
+        t.pauseEvents = item.pauseEvents;
+        t.elapsedBasis = item.elapsedBasis;
         received.unshift(t);
       }
       if (!received.length) throw Error("No traces found.");
@@ -333,30 +420,65 @@ export function useBench() {
     guard(async () => {
       if (active) return;
       await call("remove", { runId });
+      await reviewRecovery();
       setRuns((old) => old.filter((r) => r.id !== runId));
       open("");
     });
   async function download(name: string, data: string | Blob) {
     try {
-      if (await saveFile(name, data)) say("Saved " + name);
+      if (await saveFile(name, data)) {
+        say("Saved " + name);
+        return true;
+      }
     } catch (e) {
       error(e);
     }
   }
-  async function csv(items: Trace[]) {
-    try {
-      const result = await call<{ csv: string }>("export", {
-        runIds: items.map((r) => r.id),
-      });
-      await download(
-        "HappyMeasure-" + (items.length > 1 ? "traces" : items[0].no) + ".csv",
-        result.csv,
-      );
-    } catch (e) {
-      error(e);
-    }
-  }
+  const csv = (items: Trace[]) =>
+    guard(async () => {
+      if (active || !items.length) return;
+      const runIds = items.map((t) => t.id);
+      const result = await call<{ csv: string }>("export", { runIds });
+      if (
+        await download(
+          "HappyMeasure-" +
+            (items.length > 1 ? "traces" : items[0].no) +
+            ".csv",
+          result.csv,
+        )
+      ) {
+        if (
+          items.some(
+            (t) =>
+              t.backupError || recovery.pending.some((r) => r.runId === t.id),
+          )
+        ) {
+          await call("export_saved", { runIds });
+          items.forEach((t) => change(t.id, { backupError: "" }));
+          await reviewRecovery();
+        }
+      }
+    });
+  const retryBackup = (runId: string) =>
+    guard(async () => {
+      await call("backup", { runId });
+      change(runId, { backupError: "" });
+      await reviewRecovery();
+      say("Recovery copy saved");
+    });
+  const acknowledgeOff = () =>
+    guard(async () => {
+      await call("verified_by_operator", { confirmed: true });
+      await reviewRecovery();
+    });
   return {
+    programs,
+    duplicates,
+    verified,
+    recovery,
+    retryBackup,
+    acknowledgeOff,
+    guard,
     info,
     infoSet,
     device,
@@ -373,7 +495,7 @@ export function useBench() {
     active,
     current,
     busy,
-    output,
+    output: recovery.outputAlert || !device ? null : output,
     problem,
     setProblem,
     notice,

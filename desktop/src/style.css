@@ -1328,3 +1328,89 @@ header:has(.menu) {
     display: none;
   }
 }
+
+.rescue {
+  background: var(--redbg);
+  color: var(--error);
+  font-weight: 650;
+}
+.endPoint,
+.extrema {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.extrema b {
+  font-weight: 650;
+}
+.remotePanel.app {
+  min-width: 0;
+  min-height: 100vh;
+  overflow: auto;
+  gap: 14px;
+  padding: 18px 22px;
+  background: #102634;
+  color: #e8f4fa;
+}
+.remotePanel .between,
+.rangeRow {
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.remotePanel .sourcing {
+  color: #ffd69a;
+}
+.remotePanel label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  font-weight: 650;
+}
+.remotePanel .remoteDigits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  flex: 1;
+  align-items: center;
+  padding: 18px 0;
+  border-block: 1px solid #ffffff22;
+}
+.remotePanel .remoteDigits > div:last-child {
+  color: #6ce4d0;
+}
+.remotePanel .digits {
+  font-size: 7vw;
+  margin: 10px 0;
+}
+.remotePanel p,
+.remotePanel small {
+  color: #b4c9d2;
+}
+.remotePanel .danger {
+  background: #bc4939;
+  color: white;
+  font-weight: 620;
+  padding-inline: 20px;
+}
+.remotePanel select {
+  width: auto;
+  min-width: 76px;
+}
+.remotePanel .rangeRow span {
+  flex: 1;
+}
+.remotePanel > div {
+  flex-shrink: 0;
+}
+.remotePanel button:disabled {
+  opacity: 0.5;
+}
+.tagLine em.unknown {
+  color: #ffd489;
+}
+.content .listItem small {
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,168 @@
+"""Desktop tools. Reading a preferences file never opens or changes a device."""
+
+from __future__ import annotations
+
+import json
+import math
+from typing import Any
+
+from keith_ivt.data.presets import normalize_preset
+from keith_ivt.data.settings import sanitize_settings_dict
+from keith_ivt.diagnostics.hardware_self_test import run_hardware_self_test
+from keith_ivt.services.serial_discovery import APP_SUPPORTED_BAUD_RATES, available_serial_ports
+from keith_ivt.services.update_check import check_github_release
+from keith_ivt.version import VERSION
+
+from .config import decode_config, preview
+
+
+def diagnostic(msg: dict[str, Any]) -> dict[str, Any]:
+    if msg.get("noDut") is not True:
+        raise ValueError("Disconnect the DUT and confirm before running diagnostics.")
+    port, baud = msg.get("port"), msg.get("baud")
+    if (
+        not isinstance(port, str)
+        or port not in available_serial_ports()
+        or type(baud) is not int
+        or baud not in APP_SUPPORTED_BAUD_RATES
+    ):
+        raise ValueError("Select an available serial port and baud rate.")
+    report = run_hardware_self_test(port, baud)
+    return {"status": report.overall, "report": report.to_text()}
+
+
+def updates() -> dict[str, Any]:
+    result = check_github_release("Xiaolong-6", "HappyMeasure", VERSION)
+    if result["status"] == "newer":
+        result["message"] = f"Available on GitHub Releases · {result['latest_version']}"
+    return {"status": result["status"], "message": result["message"]}
+
+
+def _classic(data: dict[str, Any]) -> dict[str, Any]:
+    nested = data.get("schema_version") in (2, 3)
+    if nested:
+        if not isinstance(data.get("sweep"), dict):
+            raise ValueError("Incomplete preset.")
+    elif "default_mode" not in data:
+        raise ValueError("Expected classic settings or presets.")
+    snapshot = normalize_preset(data)
+    sweep = snapshot["sweep"]
+    hardware = snapshot["hardware"]
+    kind = sweep["kind"]
+    # Classic settings repair malformed fields with defaults. During import
+    # never silently replace a source, limit or measurement program.
+    original = data["sweep"] if nested else data
+    prefix = "" if nested else "default_"
+    if original.get(prefix + "mode") != sweep["mode"]:
+        raise ValueError("Check the source mode in the classic file.")
+    prior_kind = original.get("kind" if nested else "default_sweep_kind", "STEP")
+    if prior_kind != kind or kind not in {"STEP", "TIME", "ADAPTIVE"}:
+        raise ValueError("Unsupported measurement program.")
+    params = sweep["parameters"]
+    acquisition = dict(sweep["acquisition"])
+    profile = acquisition.pop("profile")
+    config: dict[str, Any] = {
+        "mode": sweep["mode"],
+        "sweep_kind": kind,
+        "terminal": hardware["terminal"],
+        "sense_mode": hardware["sense_mode"],
+        "fast_acquisition": kind == "TIME" and profile == "Fast",
+        "custom_acquisition": kind == "TIME" and profile == "Custom",
+        "start": 0.0,
+        "stop": 0.0,
+        "step": 1.0,
+        "debug": True,
+        **acquisition,
+    }
+    for key in (
+        "compliance",
+        "nplc",
+        "delay_s",
+        "auto_source_range",
+        "auto_measure_range",
+        "source_range",
+        "measure_range",
+        "hysteresis",
+    ):
+        config[key] = sweep[key]
+    if kind == "STEP":
+        config.update(params)
+    elif kind == "TIME":
+        config.update({k: v for k, v in params.items() if k != "until_stop"})
+        config["continuous_time"] = params["until_stop"]
+    else:
+        raw = data["sweep"].get("parameters", {}) if nested else data
+        config.update(
+            adaptive_segments=params["segments"],
+            adaptive_remove_duplicates=params["remove_duplicates"],
+            adaptive_logic=raw.get("logic", raw.get("default_adaptive_logic", "")),
+        )
+        if not config["adaptive_logic"] and not config["adaptive_segments"].strip():
+            raise ValueError("Missing adaptive sequence.")
+    if not nested:
+        settings = sanitize_settings_dict(data)
+        config.update(
+            operator=settings["default_operator"], device_name=settings["default_device_name"]
+        )
+    values = original.get("parameters", {}) if nested else original
+    for field in (
+        "compliance",
+        "start",
+        "stop",
+        "step",
+        "constant_value",
+        "nplc",
+        "delay_s",
+        "interval_s",
+        "duration_s",
+        "source_range",
+        "measure_range",
+    ):
+        if field not in config or (field in ("start", "stop", "step") and kind != "STEP"):
+            continue
+        raw_fields = values if field in params else original
+        if prefix + field not in raw_fields and field not in (
+            "compliance",
+            "start",
+            "stop",
+            "step",
+            "constant_value",
+        ):
+            continue
+        raw_value = raw_fields.get(prefix + field)
+        if raw_value is None or isinstance(raw_value, bool):
+            raise ValueError(f"Missing or invalid {field} in classic file.")
+        number = float(raw_value)
+        if not math.isfinite(number) or number != config[field]:
+            raise ValueError(f"Check {field} in classic file.")
+    preview(decode_config(config))
+    return config
+
+
+def migrate(text: str) -> dict[str, Any]:
+    data = json.loads(text)
+    if not isinstance(data, dict) or not data:
+        raise ValueError("Select a nonempty classic settings or presets file.")
+    prefs: dict[str, Any] = {}
+    if "default_mode" in data:
+        d = sanitize_settings_dict(data)
+        prefs = {
+            "dark": d["ui_theme"] == "Dark",
+            "record": d["record_log"],
+            "autoBackup": d["auto_save_backup"],
+            "refresh": d["time_plot_refresh_ms"],
+            "lastN": (
+                0 if d["time_plot_history_mode"] == "All data" else d["time_plot_history_points"]
+            ),
+            "markers": d["time_plot_marker_mode"] == "On",
+            "font": d["ui_font_family"],
+            "scale": max(85, min(125, d["ui_font_size"] * 10)),
+            "openPanel": d["show_front_panel_on_start"],
+        }
+        data = {"Classic defaults": data}
+    presets = []
+    for name, value in data.items():
+        if not isinstance(value, dict) or not name.strip():
+            raise ValueError("Invalid classic preset.")
+        presets.append({"name": name, "config": _classic(value)})
+    return {"presets": presets, "prefs": prefs}

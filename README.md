@@ -2,11 +2,11 @@
 
 HappyMeasure is a Windows measurement application for general I–V and time workflows. This branch builds a new TypeScript / React / Tauri desktop with a Python measurement engine. The classic Tk application remains available from source and via the classic build switch.
 
-Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview.
+Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview. For a second display use **Front panel**. If a backup fails, choose **Recovery** to retry or save a CSV elsewhere. See the [recovery guide](docs/ERROR_RECOVERY.md) for output checks and interrupted traces.
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b11**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b12**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 

@@ -15,7 +15,7 @@ class _CsvWriter(Protocol):
     def writerow(self, row: Iterable[Any]) -> Any: ...
 
 
-def _point_fingerprint(result: SweepResult) -> str:
+def point_fingerprint(result: SweepResult) -> str:
     h = hashlib.sha256()
     for p in result.points:
         h.update(
@@ -103,41 +103,45 @@ def _acquisition_metadata(cfg) -> dict[str, Any]:
 
 def result_metadata(result: SweepResult) -> dict:
     """Serializable metadata shared by single, combined, and imported files."""
-    first_timestamp = ""
-    if result.points:
+    first_timestamp = result.start_time
+    if not first_timestamp and result.points:
         first_timestamp = getattr(result.points[0], "timestamp", "") or ""
-    data_fingerprint = _point_fingerprint(result)
+    data_fingerprint = point_fingerprint(result)
     cfg = result.config
     acquisition = _acquisition_metadata(cfg)
+    # Typed integer literals and their float equivalents must retain the
+    # same identity when a trace makes a full export/import round trip.
     fingerprint_payload = {
         "device_name": cfg.device_name,
         "operator": cfg.operator,
         "mode": cfg.mode.value,
         "sweep_kind": cfg.sweep_kind.value,
         "hysteresis": getattr(cfg, "hysteresis", False),
-        "start": cfg.start,
-        "stop": cfg.stop,
-        "step": cfg.step,
-        "constant_value": cfg.constant_value,
-        "duration_s": cfg.duration_s,
+        "start": float(cfg.start),
+        "stop": float(cfg.stop),
+        "step": float(cfg.step),
+        "constant_value": float(cfg.constant_value),
+        "duration_s": float(cfg.duration_s),
         "sampling_policy": acquisition["sampling_policy"],
         "effective_interval_s": acquisition["effective_interval_s"],
         "continuous_time": cfg.continuous_time,
-        "compliance": cfg.compliance,
+        "compliance": float(cfg.compliance),
         "nplc": acquisition["effective_nplc"],
         "delay_s": acquisition["effective_software_delay_s"],
         "terminal": cfg.terminal.value,
         "sense_mode": cfg.sense_mode.value,
         "auto_source_range": getattr(cfg, "auto_source_range", cfg.autorange),
         "auto_measure_range": getattr(cfg, "auto_measure_range", cfg.autorange),
-        "source_range": cfg.source_range,
-        "measure_range": cfg.measure_range,
+        "source_range": float(cfg.source_range),
+        "measure_range": float(cfg.measure_range),
         "range_settle_delay_ms": cfg.range_settle_delay_ms,
         "discard_after_range_change": cfg.discard_after_range_change,
         "adaptive_segments": cfg.adaptive_segments,
         "adaptive_remove_duplicates": cfg.adaptive_remove_duplicates,
         **acquisition,
     }
+    if cfg.sweep_kind is SweepKind.ADAPTIVE and not cfg.adaptive_segments.strip():
+        fingerprint_payload["adaptive_logic"] = cfg.adaptive_logic
     config_fingerprint = hashlib.sha256(
         json.dumps(fingerprint_payload, sort_keys=True).encode("utf-8")
     ).hexdigest()[:16]
@@ -145,6 +149,12 @@ def result_metadata(result: SweepResult) -> dict:
         "schema": "HappyMeasure CSV v2",
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "start_time": first_timestamp,
+        "state": result.state or "unknown",
+        "error": result.error,
+        "planned_total": result.planned_total,
+        "elapsed_basis": result.elapsed_basis,
+        "pause_events": result.pause_events,
+        "range_events": result.range_events,
         "device_name": cfg.device_name,
         "operator": cfg.operator,
         "mode": cfg.mode.value,
