@@ -38,6 +38,12 @@ export function useBench(){
    locked.current=true;setBusy(true);setProblem('')
    try{await f()}catch(e){error(e)}finally{setBusy(false);locked.current=false}
  }
+ useEffect(()=>{
+   // Failed preference writes must not interrupt polling or disable Stop.
+   const warn=()=>setProblem('Local preferences could not be saved. This window will keep working in memory.')
+   window.addEventListener('hm-storage-failed',warn,{once:true})
+   return()=>window.removeEventListener('hm-storage-failed',warn)
+ },[])
  useEffect(()=>{refresh.current=settings.refresh;save('prefs',settings)},[settings])
  useEffect(()=>{save('log',settings.record?log:[])},[log,settings.record])
  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(''),3500);return()=>clearTimeout(id)},[notice])
@@ -80,7 +86,10 @@ export function useBench(){
          setActive('')
          record(run.name+' · '+statusLabel[state]+' · '+num(b.count)+' points')
          if(b.error||state==='error') error(b.error||'Run failed. Check output at the instrument.')
-         else if(b.warning) error(b.warning)
+         else if(b.warning){
+           if(state==='stopped'&&b.warning==='Acquisition stopped before completion.')say('Stopped · partial trace saved')
+           else error(b.warning)
+         }
          return
        }
        await new Promise(resolve=>setTimeout(resolve,more?0:refresh.current))
@@ -98,7 +107,7 @@ export function useBench(){
  const start=(confirmHardware=false)=>guard(async()=>{
    if(active||!device||!preview||invalid)return
    if(!device.debug&&!confirmHardware){open('Review output');return}
-   const {runId,total}=await call<{runId:string;total:number|null}>('start',{config,confirmHardware})
+   const {runId,total}=await call<{runId:string;total:number|null}>('start',{config,confirmHardware,autoBackup:settings.autoBackup})
    const run=trace(runId,config,total)
    open('');setActive(runId);setBaseline(draft);setOutput(null);select(runId)
    setRuns(old=>[run,...old.map(t=>t.mode!==run.mode||

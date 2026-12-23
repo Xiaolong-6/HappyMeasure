@@ -261,3 +261,22 @@ def test_malformed_input_and_path_traversal_are_rejected(session):
     assert error["ok"] is False
     assert hello["id"] == "hello" and TIMING_MODEL in hello["data"]["models"]
     assert shutdown["ok"] is True
+
+
+def test_manual_backup_and_stop_recovery_with_normal_autosave_disabled(session):
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config=FAST, autoBackup=False)["runId"]
+    assert wait_run(session, rid)["state"] == "completed"
+    assert not storage.list_backups(session.folder)
+    send(session, "backup", runId=rid)
+    files = storage.list_backups(session.folder)
+    assert len(files) == 1
+    continuous = {**FAST, "continuous_time": True}
+    rid = send(session, "start", config=continuous, autoBackup=False)["runId"]
+    wait_points(session, rid, 4)
+    send(session, "stop", runId=rid)
+    final = wait_run(session, rid)
+    assert final["state"] == "stopped"
+    partial = (set(storage.list_backups(session.folder)) - set(files)).pop()
+    recovered = storage.restore(session.folder, partial)[0]
+    assert len(recovered.points) == final["count"]

@@ -6,7 +6,7 @@ Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the applica
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b9**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b10**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -84,7 +84,13 @@ The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communicat
 
 ## Screenshots
 
-The React preview includes the Step comparison, Adaptive, live Time Fast and narrow More menu captures inside the portable folder under `docs/screenshots`. The images below document the classic workbench.
+The portable build includes full-size PNGs under `docs/screenshots` and the accompanying TIME Fast results. These [React desktop](docs/REACT_DESKTOP.md) examples are from the Windows simulator job on build 1.2b10. Later builds place More commands above the readings and show additional table rows when space permits.
+
+[![Step comparison](docs/screenshots/react-compare.jpg)](docs/screenshots/react-compare.jpg)
+
+[Live Time Fast](docs/screenshots/react-time-fast.jpg) · [Adaptive segments](docs/screenshots/react-adaptive.jpg) · [Compact More menu](docs/screenshots/react-more.jpg)
+
+### Classic workbench
 
 These images show the development build running with the built-in simulator on a Linux Tk desktop. Windows fonts and scaling may differ. Refresh these images from the final source candidate before publication. Hardware checks are tracked separately in [validation status](docs/VALIDATION_STATUS.md).
 

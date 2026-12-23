@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react'
+import {invoke} from '@tauri-apps/api/core'
+import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {AlertCircle,X} from 'lucide-react'
 import {Dialogs} from './Dialogs'
@@ -12,6 +13,18 @@ import './style.css'
 
 function App(){
  const b=useBench()
+ const ready=useRef(false)
+ useEffect(()=>{
+   if(import.meta.env.DEV||ready.current||!b.device?.debug||b.busy||!b.preview?.total)return
+   const frame=requestAnimationFrame(()=>{
+     const plot=document.querySelector<HTMLCanvasElement>('.plotArea canvas')
+     if(plot&&plot.clientWidth>0&&plot.clientHeight>0){
+       ready.current=true
+       void invoke('desktop_ready').catch(b.error)
+     }
+   })
+   return()=>cancelAnimationFrame(frame)
+ },[b.busy,b.device,b.preview])
  const [large,enlarge]=useState(false),[wide,expand]=useState(false)
  useEffect(()=>{
    function key(e:KeyboardEvent){

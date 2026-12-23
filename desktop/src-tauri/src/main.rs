@@ -18,6 +18,18 @@ use tauri::{async_runtime::spawn_blocking, Manager, WindowEvent};
 struct Session {
     child: Mutex<Option<Engine>>,
     closing: AtomicBool,
+    probe: bool,
+    mounted: Arc<AtomicBool>,
+}
+
+// Only an explicit packaged probe may close itself. A normal window
+// continues to use the ordinary native CloseRequested path.
+#[tauri::command]
+async fn desktop_ready(window: tauri::Window, session: tauri::State<'_, Arc<Session>>) -> Result<(), String> {
+    if session.probe && !session.mounted.swap(true, Ordering::AcqRel) {
+        window.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -73,14 +85,17 @@ fn alert(text: &str) {
         .show();
 }
 
-fn run() -> Result<(), String> {
+fn run(probe: bool) -> Result<(), String> {
+    let mounted = Arc::new(AtomicBool::new(false));
     let session = Arc::new(Session {
         child: Mutex::new(Some(Engine::spawn()?)),
         closing: AtomicBool::new(false),
+        probe,
+        mounted: Arc::clone(&mounted),
     });
     tauri::Builder::default()
         .manage(session)
-        .invoke_handler(tauri::generate_handler![engine, save_file])
+        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -104,15 +119,22 @@ fn run() -> Result<(), String> {
             }
         })
         .run(tauri::generate_context!())
-        .map_err(|e| format!("Cannot start the desktop. Check the Microsoft Edge WebView2 Runtime.\n{e}"))
+        .map_err(|e| format!("Cannot start the desktop. Check the Microsoft Edge WebView2 Runtime.\n{e}"))?;
+    if probe && !mounted.load(Ordering::Acquire) {
+        return Err("WebView closed before measurement preview.".into());
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--engine-self-test") {
         return if engine::self_test().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
-    if let Err(e) = run() {
-        alert(&e);
+    let probe = std::env::args_os().nth(1).is_some_and(|arg| arg == "--ui-self-test");
+    if let Err(e) = run(probe) {
+        if !probe {
+            alert(&e);
+        }
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

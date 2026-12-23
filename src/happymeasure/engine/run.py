@@ -32,6 +32,7 @@ def verify_off(meter: SourceMeter) -> None:
 
 class Run:
     def __init__(self, trace: DeviceTrace, total: int | None):
+        self.auto_backup = True
         self.id = str(trace.trace_id)
         self.result = trace.result
         self.total = total
@@ -103,7 +104,8 @@ class Run:
             self.result.warnings.append(f"Partial measurement: {error}")
         if self._stop.is_set():
             self.result.warnings.append("Acquisition stopped before completion.")
-        if self.result.points:
+        # A partial trace remains recoverable even when normal autosave is disabled.
+        if self.result.points and (self.auto_backup or error or self._stop.is_set()):
             try:
                 storage.backup(self.result, folder)
             except Exception as exc:

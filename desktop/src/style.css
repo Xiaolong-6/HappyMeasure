@@ -243,3 +243,23 @@ dialog::backdrop{background:#0b233857}
  .sectionTitle{margin-bottom:10px}
  .editor{padding-block:12px}
 }
+
+/* Preserve a readable strip and complete table rows when commands overflow. */
+header:has(.menu){margin-bottom:45px}
+.commands .menu{
+ display:flex;align-items:center;justify-content:flex-end;gap:4px;
+ position:fixed;top:57px;right:0;left:0;padding:5px 14px;height:45px;
+ border:0;border-bottom:1px solid var(--edge);border-radius:0;
+ background:var(--soft);box-shadow:none
+}
+.commands .menu button{width:auto;gap:7px}
+.commands>button[aria-expanded=true]{background:var(--mint);color:var(--teal)}
+.traces:not(.fold){height:135px}
+@media(min-height:825px){.traces:not(.fold):has(tbody tr:nth-child(3)){height:167px}}
+@media(min-height:890px){.traces:not(.fold):has(tbody tr:nth-child(4)){height:199px}}
+@media(max-height:760px){.commands .menu{top:48px}.traces:not(.fold){height:128px}}
+@media(max-height:660px){.traces:not(.fold){height:96px}}
+@media(min-height:850px){
+ .editor:has([aria-label="Start row 1"]) fieldset.stack{gap:10px}
+ .editor:has([aria-label="Start row 1"]) .preview>svg{height:65px!important}
+}

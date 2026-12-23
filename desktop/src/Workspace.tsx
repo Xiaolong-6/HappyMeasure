@@ -73,10 +73,24 @@ export function Workspace({b}:{b:Bench}){
  const dest=document.createElement('canvas')
  const width=Math.max(...charts.map(c=>c.width)),height=Math.max(...charts.map(c=>c.height))
  const columns=charts.length===1?1:2
- dest.width=columns*width;dest.height=Math.ceil(charts.length/columns)*height
+ const ratio=charts[0].width/Math.max(1,charts[0].clientWidth)
+ const series=visible.filter(t=>t.mode===visible[0]?.mode&&t.points.length)
+ const cells=Math.max(1,Math.floor(columns*width/(230*ratio)))
+ const legendHeight=series.length?Math.ceil((Math.ceil(series.length/cells)*25+14)*ratio):0
+ dest.width=columns*width;dest.height=Math.ceil(charts.length/columns)*height+legendHeight
  const ctx=dest.getContext('2d')!
  ctx.fillStyle=b.settings.dark?'#16232e':'#ffffff';ctx.fillRect(0,0,dest.width,dest.height)
  charts.forEach((canvas,i)=>ctx.drawImage(canvas,(i%columns)*width,Math.floor(i/columns)*height))
+ ctx.scale(ratio,ratio)
+ ctx.font='550 12px "Inter Variable", sans-serif'
+ const cell=dest.width/ratio/cells
+ series.forEach((t,i)=>{
+   const x=(i%cells)*cell+18,y=(dest.height-legendHeight)/ratio+20+Math.floor(i/cells)*25
+   ctx.fillStyle=b.settings.dark&&t.color==='#007d78'?'#53e1c4':t.color
+   ctx.fillRect(x,y-5,20,3)
+   ctx.fillStyle=b.settings.dark?'#edf4fa':'#243947'
+   ctx.fillText(t.no+'   '+t.name,x+28,y,cell-60)
+ })
  dest.toBlob(blob=>{if(blob)void b.download('HappyMeasure-plot.png',blob);else b.error('Unable to render the chart image.')})
  }
  return <div className="workspace">

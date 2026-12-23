@@ -71,6 +71,18 @@ try {
     if ($Probe.ExitCode -ne 0) {
         throw "Packaged engine handshake failed with exit code $($Probe.ExitCode)."
     }
+
+    # The packaged WebView must mount React and round-trip through the
+    # actual Tauri transport. A splash screen or blocking error dialog fails.
+    $Window = Start-Process -FilePath $App -ArgumentList "--ui-self-test" -PassThru
+    if (-not $Window.WaitForExit(60000)) {
+        Stop-Process -Id $Window.Id -Force -ErrorAction SilentlyContinue
+        throw "WebView did not complete its simulator preview within 60 seconds."
+    }
+    if ($Window.ExitCode -ne 0) {
+        throw "WebView preview failed with exit code $($Window.ExitCode)."
+    }
+    Write-Host "Packaged React + WebView2 + simulator preview passed."
 } finally {
     Pop-Location
 }

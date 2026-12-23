@@ -56,9 +56,15 @@ export function estimate(c:Config,n:number|null){
  const sec=(c.nplc/50+c.delay_s+.055+560/c.baud_rate)*n
  return '≈ '+ (sec>=60?(sec/60).toFixed(1)+' min':sec.toFixed(1)+' s')
 }
-export const prefs={dark:false,markers:false,lastN:5000,refresh:150,record:true,columns:['Source','Limit','Points','Time']}
+export const prefs={dark:false,markers:false,lastN:5000,refresh:150,record:true,autoBackup:true,columns:['Source','Limit','Points','Time']}
 export type Prefs=typeof prefs
 export function load<T>(key:string,fallback:T):T{
  try{return JSON.parse(localStorage.getItem('hm:'+key)||'null')??fallback}catch{return fallback}
 }
-export const save=(key:string,value:unknown)=>localStorage.setItem('hm:'+key,JSON.stringify(value))
+export function save(key:string,value:unknown){
+ try{
+   localStorage.setItem('hm:'+key,JSON.stringify(value))
+ }catch{
+   window.dispatchEvent(new Event('hm-storage-failed'))
+ }
+}

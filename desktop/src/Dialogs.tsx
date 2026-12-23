@@ -25,7 +25,7 @@ function Hardware({b}:Props){
  <Seg labels={['Simulator','Serial instrument']} value={cfg.debug?'Simulator':'Serial instrument'} set={s=>patch({debug:s==='Simulator'})}/>
  {cfg.debug?<Field label="Simulator model"><select aria-label="Simulator model" value={cfg.debug_model} onChange={e=>patch({debug_model:e.target.value})}>{b.info.models.map(m=><option key={m}>{m}</option>)}</select></Field>:<>
  <div className="pair"><Field label="Serial port"><select value={cfg.port} onChange={e=>patch({port:e.target.value})}><option value="">Select a port</option>{b.info.ports.map(p=><option key={p}>{p}</option>)}</select></Field>
- <Field label="Baud rate"><select value={cfg.baud_rate} onChange={e=>patch({baud_rate:+e.target.value})}>{[1200,2400,4800,9600,19200,38400,57600,115200].map(n=><option key={n}>{n}</option>)}</select></Field></div>
+ <Field label="Baud rate"><select value={cfg.baud_rate} onChange={e=>patch({baud_rate:+e.target.value})}>{[9600,19200,38400,57600].map(n=><option key={n}>{n}</option>)}</select></Field></div>
  <div className="between"><span className="muted">Detect lists ports only.</span><button className="outline" onClick={ports}><RefreshCw/>Detect COM</button></div></>}
  <div className="pair"><Field label="Terminals"><Seg labels={['Front','Rear']} value={cfg.terminal==='REAR'?'Rear':'Front'} set={s=>patch({terminal:s==='Rear'?'REAR':'FRON'})}/></Field>
  <Field label="Sensing"><Seg labels={['2-wire','4-wire']} value={cfg.sense_mode==='2W'?'2-wire':'4-wire'} set={s=>patch({sense_mode:s[0]+'W'})}/></Field></div>
@@ -83,6 +83,9 @@ function TraceActions({b}:Props){
  return <><Field label="Legend name"><input value={t.name} onChange={e=>b.change(t.id,{name:e.target.value})}/></Field>
  <div className="row">{palette.map(color=><button key={color} style={{background:color,color:'white',width:32}} title={color} onClick={()=>b.change(t.id,{color})}>{color===t.color&&<Tick/>}</button>)}</div>
  <button className="outline" onClick={()=>b.open('Details')}>Recorded settings</button>
+ <button className="outline" disabled={!t.points.length} onClick={async()=>{
+   try{await call('backup',{runId:t.id});b.open('');b.say('Recovery copy saved')}catch(e){b.error(e)}
+ }}>Back up now</button>
  <button className="outline" onClick={()=>{b.patch({...t.config,...connectionFields(b.draft)});b.setSetup(true);b.open('')}}>Copy settings to next run</button>
  <button className="danger" onClick={()=>confirm?void b.remove(t.id):set(true)}><Trash2/>{confirm?'Confirm removal from session':'Remove trace'}</button></>
 }
@@ -120,7 +123,8 @@ function Body({b}:Props){
  case 'Settings':case 'Plot options':return <>
  {b.modal==='Settings'&&<><b>Appearance</b><Seg labels={['Light','Dark']} value={p.dark?'Dark':'Light'} set={s=>patch({dark:s==='Dark'})}/>
  <Check label="Keep session log on this PC" on={p.record} set={record=>patch({record})}/>
- <span className="muted">Recovery CSV files are saved automatically after each run.</span><div className="rule"/></>}
+ <Check label="Back up completed measurements" on={p.autoBackup} set={autoBackup=>patch({autoBackup})}/>
+ <span className="muted">Stopped or interrupted measurements still save partial data when available.</span><div className="rule"/></>}
  <Check label="Show point markers" on={p.markers} set={markers=>patch({markers})}/>
  <Field label="Time view"><select value={p.lastN} onChange={e=>patch({lastN:+e.target.value})}>
  {[0,100,500,1000,2500,5000,10000,50000].map(n=><option key={n} value={n}>{n?'Last '+num(n)+' points':'All points'}</option>)}</select></Field>

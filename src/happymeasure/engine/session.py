@@ -104,6 +104,7 @@ class Session:
         total = preview(config)["total"]
         trace = self.store.add_result(SweepResult(config, []))
         run = Run(trace, total)
+        run.auto_backup = msg.get("autoBackup") is not False
         try:
             run.start(self.meter, self.folder)
         except Exception:
@@ -156,6 +157,12 @@ class Session:
             if not isinstance(ids, list):
                 raise ValueError("Select traces to export.")
             return {"csv": storage.export_csv([self._find(i).result for i in ids])}
+        if op == "backup":
+            result = self._find(msg["runId"]).result
+            if not result.points:
+                raise ValueError("No points available to back up.")
+            storage.backup(result, self.folder)
+            return {}
         if op == "backups":
             return {"names": storage.list_backups(self.folder)}
         if op == "restore":

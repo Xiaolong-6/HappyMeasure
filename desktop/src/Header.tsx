@@ -41,7 +41,7 @@ function Commands({b}:{b:Bench}){
 }
 export function Header({b}:{b:Bench}){
  return <header>
- <div className="brand"><div className="mark"><Activity/></div><span>HappyMeasure</span></div>
+ <div className="brand" title={b.info.version?`HappyMeasure ${b.info.version}`:"HappyMeasure"}><div className="mark"><Activity/></div><span>HappyMeasure</span></div>
  <button className="hardware" title="Hardware" aria-label="Hardware" onClick={()=>b.open('Hardware')} disabled={!!b.active||b.busy}>
  {b.device?<PlugZap/>:<Unplug/>}{!b.device?'Connect':b.device.debug?'Simulator':b.config.port}<ChevronDown/></button>
  <button className={'output '+(b.output===true?'on':b.output===null?'unknown':'')} title="Output command status. Verify at the instrument." onClick={()=>b.open('Front panel')}>
