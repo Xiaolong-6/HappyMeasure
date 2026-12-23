@@ -544,7 +544,11 @@ class SettingsPresetMixin(UiMixinTyping):
         name = simpledialog.askstring("Save preset", "Preset name:")
         if not name:
             return
-        data = self._current_preset_snapshot()
+        try:
+            data = self._current_preset_snapshot()
+        except ValueError as exc:
+            messagebox.showerror("Check run setup", str(exc))
+            return
         chosen = self._fast_preset_review(name, data)
         if chosen is not None:
             save_preset(name, chosen)
@@ -559,7 +563,12 @@ class SettingsPresetMixin(UiMixinTyping):
         data = load_presets().get(name, {})
         if not data:
             return
-        if self._apply_preset_snapshot(data):
+        try:
+            applied = self._apply_preset_snapshot(data)
+        except ValueError as exc:
+            messagebox.showerror("Check run setup", str(exc))
+            return
+        if applied:
             self.log_event(f"Hardware/Sweep preset loaded: {name}")
 
     def delete_selected_preset(self):
@@ -598,6 +607,8 @@ class SettingsPresetMixin(UiMixinTyping):
                 "source_write_each_sample": bool(self.source_write_each_sample.get()),
                 "trigger_delay_s": float(self.trigger_delay_s.get()),
             }
+        except ValueError:
+            raise
         except Exception:
             return default_acquisition_state()
 
@@ -605,6 +616,9 @@ class SettingsPresetMixin(UiMixinTyping):
         """Restore a validated acquisition block without rebuilding pages."""
         state = clean_acquisition_state(raw)
         self._ensure_acquisition_vars()
+        # A preset supplies its own timing and controls. A normal profile
+        # transition would restore the previous draft over these saved values.
+        self._reset_profile_memory(state["profile"])
         self.acquisition_profile.set(state["profile"])
         self.zero_refresh_before_run.set(state["zero_refresh_before_run"])
         self.autozero_during_run.set(state["autozero_during_run"])

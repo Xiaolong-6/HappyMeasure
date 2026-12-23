@@ -4,7 +4,7 @@ HappyMeasure is a Windows-friendly Tkinter + Matplotlib measurement application 
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b5**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b6**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
 
 ## Web project hub
 
@@ -35,9 +35,11 @@ Legacy `python -m keith_ivt` remains available for compatibility.
 
 ## Current development highlights
 
-- **Measurement plot** keeps the live run and its completed traces on the same canvas. Select a row to inspect that trace and its **Run settings**. Compare two monotonic sweeps in Linear and Log at matching source values.
-- **Next run** stays visible while you inspect results. **Edit setup** shows Step, Time or Adaptive and a preview of the programmed source. **Done** keeps edits. **Discard edits** restores the draft from when the editor opened.
-- **Start** opens the live plot. **View setup** shows locked parameters during acquisition. Pause holds the source setting. STOP requests output off. The separate **Front panel** remains available on demand or through its startup preference.
+- Connect in **Hardware** and choose **Set up run**. Keep the editor beside the last result, expand it for longer sequences, or hide it for a wider plot. On compact windows the editor uses the full width.
+- **Key changes** compares common settings against the selected trace. The bottom **Next run** strip identifies what Start will execute. Selecting a trace leaves the draft alone. **Discard** restores the fields from when setup opened.
+- Enter base-unit numbers or explicit quantities such as `1 mA`, `-200 mV`, `25 uA` and `50 ms`. Adaptive accepts editable segment rows and the existing base-unit text format.
+- **Start** focuses the live plot. **View setup** shows locked parameters during acquisition. Pause holds the source setting. STOP requests output off. The output indication describes command status. Verify physical output on the instrument.
+- After acquisition, compare monotonic sweeps in Linear and Log at matching sampled source values. **Details** shows the recorded configuration. Use **Fit**, **Save plot** or **Options** above the graph and collapse **Traces** to enlarge the canvas.
 - A lightweight static project hub links the HappyMeasure desktop releases to the independently deployed Map Reconstruction and IV Fitter browser applications.
 - Long-running Time plots support live display-only switching between **All data** and **Last N points** while a measurement is running; authoritative acquired/exported data remain complete.
 - Constant-Time acquisition supports Standard/Fast/Custom profiles while preserving output-off safety and deterministic next-run configuration.

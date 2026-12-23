@@ -5,13 +5,14 @@ from tkinter import messagebox
 
 from keith_ivt.ui.fast_acquisition import PROFILE_FAST
 from keith_ivt.ui.workbench.editor_preview import SourcePreview
+from keith_ivt.ui.workbench.presentation import quantity
+from keith_ivt.ui.workbench.plan_size import step_count, timed_count
 
 from keith_ivt.core.adaptive_logic import MAX_ADAPTIVE_POINTS
 from keith_ivt.models import (
     SweepKind,
     SweepMode,
     estimate_point_seconds,
-    make_constant_time_values,
     make_hysteresis_values,
     make_source_values,
 )
@@ -206,6 +207,7 @@ class SweepConfigMixin(UiMixinTyping):
                 if row and row[0].winfo_exists():
                     row[0].configure(text=label)
                     row[3].configure(text=unit)
+                    row[1].event_generate("<<QuantityUnitChanged>>")
             except Exception:
                 pass
 
@@ -260,7 +262,7 @@ class SweepConfigMixin(UiMixinTyping):
         editor = getattr(self, "adaptive_text", None)
         if editor is None or not editor.winfo_exists():
             return
-        line_count = max(6, text.count("\n") + 1)
+        line_count = max(4, min(12, text.count("\n") + 1))
         if int(editor.cget("height")) != line_count:
             editor.configure(height=line_count)
             self._refresh_content_scrollregion_later()
@@ -283,6 +285,7 @@ class SweepConfigMixin(UiMixinTyping):
 
     def _adaptive_input_changed(self, _event=None) -> None:
         def refresh() -> None:
+            self._adaptive_refresh = None
             text = self._adaptive_segment_text()
             self.adaptive_segments.set(text)
             self._resize_adaptive_editor(text)
@@ -294,15 +297,17 @@ class SweepConfigMixin(UiMixinTyping):
             except ValueError as exc:
                 self.adaptive_validation_text.set(f"Invalid: {exc}")
             else:
+                unit = "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
                 self.adaptive_validation_text.set(
-                    f"Forward: {len(values)} points · First {values[0]:.6g} · Last {values[-1]:.6g}"
+                    f"Forward: {len(values)} points  ·  {quantity(values[0],unit)} → {quantity(values[-1],unit)}"
                 )
                 self.adaptive_logic.set("values = " + repr([float(v) for v in values]))
             self._update_point_count()
 
         root = getattr(self, "root", None)
         if root is not None:
-            root.after_idle(refresh)
+            if getattr(self, "_adaptive_refresh", None) is None:
+                self._adaptive_refresh = root.after_idle(refresh)
         else:
             refresh()
 
@@ -359,11 +364,10 @@ class SweepConfigMixin(UiMixinTyping):
                         text="✓ Auto" if is_auto else "Fixed",
                         style="ToggleOn.TButton" if is_auto else "ToggleOff.TButton",
                     )
-                    for widget in (pair[1], pair[3]):
-                        if is_auto:
-                            widget.grid_remove()
-                        else:
-                            widget.grid()
+                    if is_auto:
+                        pair[1].grid_remove()
+                    else:
+                        pair[1].grid()
             except Exception:
                 setattr(self, attr, None)
 
@@ -393,7 +397,6 @@ class SweepConfigMixin(UiMixinTyping):
                     self.controls_title_text.set(f"Fast · {duration}")
                     return
                 if self.constant_until_stop.get():
-                    values = [float(self.constant_value.get())]
                     per_point = estimate_point_seconds(
                         self.nplc.get(),
                         kind,
@@ -404,9 +407,9 @@ class SweepConfigMixin(UiMixinTyping):
                     self.points_text.set(f"Points: continuous · Interval: {per_point:.2f}s")
                     self.controls_title_text.set(f"Controls (continuous, {per_point:.2f} s/pt)")
                     return
-                values = make_constant_time_values(
-                    self.constant_value.get(), self.duration_s.get(), self.interval_s.get()
-                )
+                # A mistyped SI prefix can temporarily imply billions of samples.
+                # Counting a uniform hold should never allocate a list during editing.
+                count = timed_count(self.duration_s.get(), self.interval_s.get())
                 per_point = estimate_point_seconds(
                     self.nplc.get(),
                     kind,
@@ -425,19 +428,36 @@ class SweepConfigMixin(UiMixinTyping):
                     self.nplc.get(), delay_s=self.delay_s.get(), baud_rate=int(self.baud_rate.get())
                 )
             else:
-                values = make_source_values(self.start.get(), self.stop.get(), self.step.get())
+                start, stop, step = self.start.get(), self.stop.get(), abs(self.step.get())
+                # Keep the draft responsive. The Start path still plans the full run.
+                forward = step_count(start, stop, step)
+                if forward > MAX_ADAPTIVE_POINTS:
+                    size = 2 * forward - 1 if self.hysteresis.get() else forward
+                    unit = "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
+                    end = start + math.copysign((forward - 1) * step, stop - start)
+                    preview = (
+                        SourcePreview([1, forward, size], [start, end, start], unit)
+                        if self.hysteresis.get()
+                        else SourcePreview([1, forward], [start, end], unit)
+                    )
+                    self.points_text.set(f"Approx. {size:,} pts")
+                    self.controls_title_text.set(f"Controls (~{size:,} pts)")
+                    return
+                values = make_source_values(start, stop, step)
                 if self.hysteresis.get():
                     values = make_hysteresis_values(values)
                 per_point = estimate_point_seconds(
                     self.nplc.get(), delay_s=self.delay_s.get(), baud_rate=int(self.baud_rate.get())
                 )
-            if editor is not None and kind != SweepKind.CONSTANT_TIME.value:
-                preview = SourcePreview.sweep(
-                    values, "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
-                )
-            total_s = len(values) * per_point
-            self.points_text.set(f"Points: {len(values)} · Est: {total_s:.1f}s")
-            self.controls_title_text.set(f"Controls ({len(values)} pts, {total_s:.1f} sec)")
+            if kind != SweepKind.CONSTANT_TIME.value:
+                count = len(values)
+                if editor is not None:
+                    preview = SourcePreview.sweep(
+                        values, "V" if self._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
+                    )
+            total_s = count * per_point
+            self.points_text.set(f"Points: {count} · Est: {total_s:.1f}s")
+            self.controls_title_text.set(f"Controls ({count} pts, {total_s:.1f} sec)")
         except Exception:
             self.points_text.set("Points: invalid · Est: --")
             self.controls_title_text.set("Controls (--)")

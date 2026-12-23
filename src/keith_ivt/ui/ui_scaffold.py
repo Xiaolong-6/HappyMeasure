@@ -21,7 +21,7 @@ class UiScaffoldMixin(UiMixinTyping):
         self.page_title.grid(row=0, column=0, sticky="w")
         self.discard_button = ttk.Button(
             header,
-            text="Discard edits",
+            text="Discard",
             style="Quiet.TButton",
             width=0,
             command=self._discard_edits,
@@ -30,12 +30,16 @@ class UiScaffoldMixin(UiMixinTyping):
             self.discard_button,
             "Revert setup fields only. Traces you explicitly cleared stay cleared.",
         )
+        self.expand_button = ttk.Button(
+            header, text="Expand", style="Meter.TButton", width=0, command=self.bench.expand
+        )
+        add_tip(self.expand_button, "Switch between the full editor and the side panel.")
         self.back_button = ttk.Button(
             header,
             text="Back to plot",
             style="Meter.TButton",
             width=0,
-            command=lambda: self._show_nav("Plot"),
+            command=self._return_to_bench,
         )
         self.back_button.grid(row=0, column=3, padx=(8, 0))
         canvas = self.content_canvas = tk.Canvas(
@@ -74,8 +78,15 @@ class UiScaffoldMixin(UiMixinTyping):
     def _mount_page(self, name: str) -> None:
         from keith_ivt.ui.workbench.editor import build_editor
 
-        title = ("Run setup" if self._monitor_active else "Next run") if name == "Sweep" else name
-        self.page_title.configure(text=title)
+        setup = name == "Sweep"
+        title = ("Run setup" if self._monitor_active else "Setup") if setup else name
+        self.page_title.configure(
+            text=title, style="Heading.TLabel" if setup else "Workspace.TLabel"
+        )
+        self.page_header.configure(padding=(16, 11, 12, 4) if setup else (22, 14, 22, 10))
+        self.back_button.configure(
+            text="Back to setup" if self.bench.return_to == "Sweep" else "Back to plot"
+        )
         if name == "Sweep":
             self.back_button.grid_remove()
         else:
@@ -85,7 +96,9 @@ class UiScaffoldMixin(UiMixinTyping):
         else:
             self.discard_button.grid_remove()
         canvas = self.content_canvas
-        body = self.current_content = ttk.Frame(canvas, padding=(14, 0, 14, 10))
+        body = self.current_content = ttk.Frame(
+            canvas, padding=(8, 0, 8, 10) if setup else (14, 0, 14, 10)
+        )
         self._content_window_id = canvas.create_window(
             (0, 0), window=body, anchor="nw", width=max(1, canvas.winfo_width())
         )

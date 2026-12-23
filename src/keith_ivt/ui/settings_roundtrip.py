@@ -9,6 +9,7 @@ back to a dataclass default when the Review Default Settings dialog is used.
 from __future__ import annotations
 
 from dataclasses import replace
+from tkinter import messagebox
 from typing import cast
 
 from keith_ivt.data.settings import AppSettings, load_settings, save_settings
@@ -49,7 +50,11 @@ class SettingsRoundTripMixin(UiMixinTyping):
 
     def review_and_save_settings(self):
         """Review persistent app defaults, including data-safety preferences."""
-        settings = self._current_settings()
+        try:
+            settings = self._current_settings()
+        except ValueError as exc:
+            messagebox.showerror("Check run setup", str(exc))
+            return
         fields = {
             # Logging, cache, and automatic data protection
             "record_log": settings.record_log,

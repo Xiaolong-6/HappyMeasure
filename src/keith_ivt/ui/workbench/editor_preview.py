@@ -86,7 +86,7 @@ class ProgramPreview(tk.Canvas):
 
         ymin, ymax = min(p.y), max(p.y)
         xmin, xmax = p.x[0], p.x[-1]
-        bottom, top, right = height - 38, 17, width - 18
+        bottom, top, right = height - 30, 12, width - 14
         labels = (
             [(ymax, top + 8), (ymin, bottom - 8)] if ymin < ymax else [(ymin, (bottom + top) / 2)]
         )
@@ -118,6 +118,8 @@ class ProgramPreview(tk.Canvas):
         ]
         if len(pts) > 1:
             self.create_line(pts, fill=color, width=2)
+            for x, y in (pts[0], pts[-1]):
+                self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=color, outline="")
         if not p.time and len(pts) < (right - left) / 5:
             for x, y in pts:
                 self.create_oval(x - 2, y - 2, x + 2, y + 2, fill=color, outline="")
@@ -128,5 +130,5 @@ class ProgramPreview(tk.Canvas):
         label(left, baseline, "0 s" if p.time else "1", "w")
         end = "Until Stop" if p.continuous else f"{xmax:g} s" if p.time else f"{int(xmax):,}"
         label(right, baseline, end, "e")
-        if right - left > 340:
+        if right - left > (265 if p.time else 215):
             label((left + right) / 2, baseline, "Time" if p.time else "Point index")

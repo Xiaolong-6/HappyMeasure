@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from dataclasses import replace
-from tkinter import END, filedialog, messagebox, simpledialog, ttk
+from tkinter import END, filedialog, font, messagebox, simpledialog, ttk
 
 from keith_ivt.data.exporters import save_combined_csv, save_csv
 from keith_ivt.data.dataset_store import DeviceTrace
@@ -39,9 +39,14 @@ class TracePanelMixin(UiMixinTyping):
             "points": 70,
             "limit": 86,
         }
-        for col_name, (_title, width) in self._trace_columns.items():
+        if not self._trace_columns:
+            return
+        face = font.nametofont("TkDefaultFont", root=self.root)
+        scale = max(1.0, face.measure("0") / 9)
+        for col_name, (title, width) in self._trace_columns.items():
             if compact:
                 width = widths.get(col_name, width)
+            width = max(face.measure(title) + 10, round(width * scale))
             shown = (
                 self.trace_column_vars.get(col_name).get()
                 if col_name in self.trace_column_vars
@@ -50,7 +55,7 @@ class TracePanelMixin(UiMixinTyping):
             self.trace_tree.column(
                 "#0" if col_name == "color" else col_name,
                 width=width if shown else 0,
-                minwidth=min(width, 90) if shown else 0,
+                minwidth=min(width, round(126 * scale)) if shown else 0,
                 stretch=(shown and col_name in {"name", "start"}),
             )
 

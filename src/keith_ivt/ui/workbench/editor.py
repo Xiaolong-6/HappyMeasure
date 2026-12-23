@@ -1,4 +1,4 @@
-"""Full-width editor for the next run. No instrument or acquisition access."""
+"""Docked or expanded editor for the next run. No instrument or acquisition access."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from keith_ivt.instrument.simulator import debug_model_names
 from keith_ivt.models import SweepKind, SweepMode
 from keith_ivt.ui.fast_acquisition import PROFILE_CUSTOM, PROFILE_FAST
 from keith_ivt.ui.widgets import ToolTip, add_tip
+from keith_ivt.ui.workbench.comparison import Changes
 from keith_ivt.ui.workbench.editor_preview import ProgramPreview
+from keith_ivt.ui.workbench.segments import SegmentTable
 from keith_ivt.ui.workbench.editor_layout import fit_editor, fit_program, fit_tab_bar
 
 
@@ -18,6 +20,7 @@ def build_editor(app, parent) -> None:
     """Mount a fresh editor over the current draft. Widgets live for one page."""
     app._ensure_acquisition_vars()
     editor = SweepEditor(app, parent)
+    editor.changes = Changes(parent)
     app._program_editor = editor
     editor.pack(fill="both", expand=True)
     app._update_units_for_mode()
@@ -27,14 +30,14 @@ def build_editor(app, parent) -> None:
 
 def _field(parent, column, label, row=0, span=1):
     cell = ttk.Frame(parent)
-    cell.grid(row=row, column=column, columnspan=span, padx=8, pady=6, sticky="new")
+    cell.grid(row=row, column=column, columnspan=span, padx=5, pady=4, sticky="new")
     cell.columnconfigure(0, weight=1)
     title = ttk.Label(cell, style="Muted.TLabel")
     if isinstance(label, tk.Variable):
         title.configure(textvariable=label)
     else:
         title.configure(text=label)
-    title.grid(row=0, column=0, sticky="w", pady=(0, 5))
+    title.grid(row=0, column=0, sticky="w", pady=(0, 3))
     return cell, title
 
 
@@ -51,8 +54,10 @@ class SweepEditor(ttk.Frame):
     capability checks, defaults, acquisition policy and config validation.
     """
 
+    changes: Changes
+
     def __init__(self, app, parent) -> None:
-        super().__init__(parent, padding=(0, 6, 0, 16))
+        super().__init__(parent, padding=(0, 1, 0, 7))
         self.app = app
         self.kind_buttons: dict[str, ttk.Button] = {}
         self.tabs: dict[str, ttk.Button] = {}
@@ -79,7 +84,6 @@ class SweepEditor(ttk.Frame):
         self.bind("<Configure>", lambda event: fit_editor(self, event.width))
         for auto in (app.auto_source_range, app.auto_measure_range):
             self._watch(auto, app._update_range_state)
-        self._watch(app.adaptive_segments, self._load_segments)
 
     def _watch(self, var, callback):
         handle = var.trace_add("write", lambda *_: callback())
@@ -88,8 +92,6 @@ class SweepEditor(ttk.Frame):
     def _detach(self, _event):
         for var, handle in self._traces:
             var.trace_remove("write", handle)
-        if self.selector.winfo_exists():
-            self.selector.destroy()
         if getattr(self.app, "_program_editor", None) is self:
             self.app._program_editor = None
 
@@ -115,13 +117,14 @@ class SweepEditor(ttk.Frame):
 
     def _kind_selector(self):
         app = self.app
-        self.selector = app.editor_tabs = ttk.Frame(app.page_header)
-        self.selector.grid(row=0, column=1, sticky="e", padx=8)
+        self.selector = app.editor_tabs = ttk.Frame(self)
+        self.selector.pack(fill="x", padx=5, pady=(0, 6))
         for i, kind in enumerate(app._available_sweep_kinds()):
             button = ttk.Button(
                 self.selector, text=kind.title(), command=partial(app.sweep_kind.set, kind), width=0
             )
-            button.grid(row=0, column=i, padx=2)
+            self.selector.columnconfigure(i, weight=1, uniform="kind")
+            button.grid(row=0, column=i, sticky="ew")
             self.kind_buttons[kind] = button
             self._fields.append(button)
 
@@ -140,27 +143,33 @@ class SweepEditor(ttk.Frame):
         a.measure_quantity = ttk.Label(source)
         a.measure_quantity.grid(row=1, column=1, padx=(8, 0))
         a.compliance_row = self._entry(
-            common, 3, a.compliance_label, a.compliance, tip="Limit for the measured quantity."
+            common,
+            3,
+            a.compliance_label,
+            a.compliance,
+            tip="Limit for the measured quantity. Enter a base-unit number or include units, e.g. 1 mA or 2 V.",
         )
 
     def _group_tabs(self):
         bar = ttk.Frame(self)
         bar.columnconfigure(3, weight=1)
-        bar.pack(fill="x", padx=8, pady=(16, 0))
+        bar.pack(fill="x", padx=5, pady=(7, 0))
         for section, label in (
             ("Sweep", "Sweep"),
             ("Ranges", "Ranges & timing"),
             ("Custom", "Custom"),
         ):
-            button = ttk.Button(bar, text=label, width=0, command=partial(self.select, section))
+            button = ttk.Button(
+                bar, text=label, width=0, padding=(5, 4), command=partial(self.select, section)
+            )
             button.grid(row=0, column=len(self.tabs), padx=(0, 5))
             self.tabs[section] = button
         self.app.advanced_acquisition_button = self.tabs["Custom"]
         self.tabs["Custom"].configure(command=self.app._toggle_advanced_acquisition)
         self.timing = ttk.Label(bar, style="Muted.TLabel")
         self.timing.grid(row=0, column=3, sticky="e")
-        ttk.Frame(self, height=1, style="Rule.TFrame").pack(fill="x", padx=8, pady=(9, 10))
-        self.app.sweep_capability_note = ttk.Label(self, style="Muted.TLabel")
+        ttk.Frame(self, height=1, style="Rule.TFrame").pack(fill="x", padx=5, pady=(1, 5))
+        self.app.sweep_capability_note = ttk.Label(self, style="Muted.TLabel", wraplength=275)
 
     def _sweep_page(self):
         a = self.app
@@ -194,7 +203,7 @@ class SweepEditor(ttk.Frame):
         a.interval_row = self._entry(self.time, 3, "Interval (s)", a.interval_s)
         a.fast_pacing_label = ttk.Label(
             a.interval_row[1].master,
-            text="Fast · No fixed interval",
+            text="No fixed interval",
             style="Muted.TLabel",
             wraplength=140,
         )
@@ -206,14 +215,19 @@ class SweepEditor(ttk.Frame):
         self.program = ttk.Frame(page)
         self.program.columnconfigure(1, weight=1)
         self.preview = ttk.Frame(self.program)
-        self.preview.grid(row=0, column=1, sticky="nsew", padx=8, pady=6)
+        self.preview.grid(row=0, column=1, sticky="nsew", padx=5, pady=4)
         top = ttk.Frame(self.preview)
-        top.pack(fill="x", pady=(0, 8))
-        ttk.Label(top, text="Source program", style="Heading.TLabel").pack(side="left")
-        ttk.Label(top, textvariable=a.points_text, style="Muted.TLabel").pack(side="right")
+        top.pack(fill="x", pady=(0, 5))
+        top.columnconfigure(0, weight=1)
+        self.preview_title = ttk.Label(top, text="Source program", style="Detail.TLabel")
+        self.preview_title.grid(row=0, column=0, sticky="w")
+        self.preview_stats = ttk.Label(top, textvariable=a.points_text, style="Muted.TLabel")
+        self.preview_stats.grid(row=0, column=1, sticky="e")
+        top.bind("<Configure>", lambda _: self._align_summary())
+        self._watch(a.points_text, self._align_summary)
         self.preview_canvas = ProgramPreview(self.preview, a._palette)
         self.preview_canvas.pack(fill="both", expand=True)
-        self._adaptive_fields()
+        self.adaptive = SegmentTable(self.program, a)
         self.options = ttk.Frame(page)
         a.hysteresis_check = ttk.Checkbutton(
             self.options, text="Forward + reverse", variable=a.hysteresis
@@ -224,7 +238,7 @@ class SweepEditor(ttk.Frame):
             "Return through the source sequence without repeating its turning point.",
         )
         self.remove_duplicates = ttk.Checkbutton(
-            self.options, text="Skip duplicate values", variable=a.adaptive_remove_duplicates
+            self.options, text="Skip duplicates", variable=a.adaptive_remove_duplicates
         )
         add_tip(
             self.remove_duplicates,
@@ -232,72 +246,19 @@ class SweepEditor(ttk.Frame):
         )
         self._fields.append(self.remove_duplicates)
 
-    def _adaptive_fields(self):
-        a = self.app
-        self.adaptive = ttk.Frame(self.program)
-        self.adaptive.columnconfigure(0, weight=1)
-        self.syntax = ttk.Label(self.adaptive, style="Muted.TLabel")
-        self.syntax.grid(row=0, column=0, sticky="w", pady=(0, 8))
-        colors = a._palette
-        editor = a.adaptive_text = tk.Text(
-            self.adaptive,
-            width=1,
-            height=6,
-            wrap="none",
-            undo=True,
-            font="TkFixedFont",
-            padx=10,
-            pady=7,
-            background=colors["input"],
-            foreground=colors["fg"],
-            insertbackground=colors["fg"],
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=colors["border"],
-            highlightcolor=colors["accent"],
-        )
-        editor.grid(row=1, column=0, sticky="nsew")
-        self.adaptive.rowconfigure(1, weight=1)
-        scrollbar = ttk.Scrollbar(self.adaptive, orient="horizontal", command=editor.xview)
-        scrollbar.grid(row=2, column=0, sticky="ew")
-        editor.configure(xscrollcommand=scrollbar.set)
-        self._fields.append(editor)
-        self._load_segments()
-        editor.bind("<<Modified>>", self._segments_changed)
-        note = ttk.Label(
-            self.adaptive,
-            textvariable=a.adaptive_validation_text,
-            style="Muted.TLabel",
-            wraplength=295,
-            justify="left",
-        )
-        note.grid(row=3, column=0, sticky="ew", pady=(7, 0))
-        note.bind("<Configure>", lambda e: note.configure(wraplength=max(140, e.width - 4)))
-        add_tip(
-            editor,
-            "One start, stop, step row per line. Direction follows start and stop. Blank lines and # comments are ignored.",
-        )
-
-    def _load_segments(self):
-        editor = self.app.adaptive_text
-        text = self.app.adaptive_segments.get()
-        if editor.get("1.0", "end-1c") == text:
+    def _align_summary(self):
+        width = self.preview.winfo_width()
+        if width <= 1:
             return
-        state = editor.cget("state")
-        editor.configure(state="normal")
-        editor.delete("1.0", "end")
-        editor.insert("1.0", text)
-        editor.edit_reset()
-        editor.edit_modified(False)
-        editor.configure(state=state)
-
-    def _segments_changed(self, _event):
-        editor = self.app.adaptive_text
-        if editor.edit_modified():
-            editor.edit_modified(False)
-            # Do not lose an edit if a new page is mounted before idle validation.
-            self.app.adaptive_segments.set(editor.get("1.0", "end-1c"))
-            self.app._adaptive_input_changed()
+        enough = (
+            self.preview_title.winfo_reqwidth() + self.preview_stats.winfo_reqwidth() + 12 <= width
+        )
+        self.preview_stats.configure(wraplength=max(80, width - 4))
+        self.preview_stats.grid_configure(
+            row=0 if enough else 1,
+            column=1 if enough else 0,
+            sticky="e" if enough else "w",
+        )
 
     def _ranges_page(self):
         a = self.app
@@ -328,13 +289,13 @@ class SweepEditor(ttk.Frame):
         button.grid(row=1, column=0, sticky="w", padx=(0, 8))
         box.columnconfigure(0, weight=0)
         box.columnconfigure(1, weight=1)
-        label.grid_configure(columnspan=3, sticky="ew")
+        label.grid_configure(columnspan=2, sticky="ew")
         label.bind("<Configure>", lambda e: label.configure(wraplength=max(100, e.width - 4)))
         entry = ttk.Entry(box, textvariable=variable, width=8)
         self.app._bind_numeric_entry_fallback(entry, variable)
-        entry.grid(row=1, column=1, sticky="ew")
-        unit = ttk.Label(box)
-        unit.grid(row=1, column=2, sticky="w", padx=(7, 0))
+        entry.grid(row=1, column=1, columnspan=2, sticky="ew")
+        unit = ttk.Label(box, style="Muted.TLabel")
+        unit.grid(row=0, column=2, sticky="e", padx=(6, 0), pady=(0, 3))
         add_tip(button, "Toggle automatic and fixed range.")
         return label, entry, button, unit
 
@@ -406,9 +367,7 @@ class SweepEditor(ttk.Frame):
                 frame.pack(fill="x", pady=(0, 8))
             else:
                 frame.pack_forget()
-            self.tabs[key].configure(
-                style="ToggleOn.TButton" if key == section else "ToggleOff.TButton"
-            )
+            self.tabs[key].configure(style="Meter.TButton" if key == section else "Quiet.TButton")
         self.section = section
         self.app.acquisition_advanced_visible.set(section == "Custom")
         self.app._refresh_content_scrollregion_later()
@@ -436,8 +395,8 @@ class SweepEditor(ttk.Frame):
                 field.grid_remove()
         if adaptive:
             unit = "V" if a._mode_from_ui() is SweepMode.VOLTAGE_SOURCE else "A"
-            self.syntax.configure(text=f"Start, stop, step ({unit}) · One segment per line")
-            self.adaptive.grid(row=0, column=0, sticky="nsew", padx=8, pady=6)
+            self.adaptive.set_unit(unit)
+            self.adaptive.grid(row=0, column=0, sticky="nsew", padx=5, pady=4)
             self.remove_duplicates.grid(row=0, column=0, sticky="w", padx=8)
             a._adaptive_input_changed()
         else:
@@ -448,8 +407,8 @@ class SweepEditor(ttk.Frame):
             self.program.columnconfigure(1, weight=1, uniform="")
         fit_program(self, self.winfo_width())
         if not timed:
-            self.options.pack(fill="x", pady=(6, 5))
-        self.program.pack(fill="both", expand=True, pady=(8, 0))
+            self.options.pack(fill="x", pady=(4, 3))
+        self.program.pack(fill="both", expand=True, pady=(2, 0))
         self.select(self.section if self._kind is kind else "Sweep")
         self._kind = kind
         if timed:
@@ -463,6 +422,7 @@ class SweepEditor(ttk.Frame):
     def sync_controls(self):
         a = self.app
         editable = a.app_state.can_start_sweep()
+        self.adaptive.sync(editable)
         for widget in self._fields:
             if editable:
                 widget.configure(state="readonly" if isinstance(widget, ttk.Combobox) else "normal")
@@ -506,7 +466,7 @@ class SweepEditor(ttk.Frame):
             widget.state(["!disabled"] if custom and a._acquisition_idle() else ["disabled"])
         a._update_filter_count_state()
         try:
-            self.timing.configure(text=f"{a.nplc.get():g} NPLC   ·   {a.delay_s.get():g} s delay")
+            self.timing.configure(text=f"{a.nplc.get():g} NPLC  ·  {a.delay_s.get():g} s")
         except (ValueError, tk.TclError):
             self.timing.configure(text="Check timing")
         fit_tab_bar(self, self.winfo_width())

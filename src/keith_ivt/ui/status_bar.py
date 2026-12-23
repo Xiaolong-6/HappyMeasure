@@ -33,11 +33,11 @@ class StatusBarMixin(UiMixinTyping):
         self._draw_connection_status_icon("disconnected")
         self.status_bar = ttk.Frame(self.review_frame, padding=(20, 4, 20, 7))
         self.status_bar.grid(row=2, column=0, sticky="ew")
-        self.status_bar.columnconfigure(1, weight=1)
+        self.status_bar.columnconfigure(0, weight=1)
         self.status_label = ttk.Label(
-            self.status_bar, textvariable=self.status, style="Muted.TLabel"
+            self.status_bar, textvariable=self.status, style="Muted.TLabel", width=1
         )
-        self.status_label.grid(row=0, column=0, sticky="w", padx=(0, 16))
+        self.status_label.grid(row=0, column=0, sticky="ew", padx=(0, 16))
         live = ttk.Label(
             self.status_bar, textvariable=self.monitor_stats_text, style="Muted.TLabel"
         )

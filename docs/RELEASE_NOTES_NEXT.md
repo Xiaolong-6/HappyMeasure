@@ -2,9 +2,11 @@
 
 ## Desktop measurement workspace
 
-- Rebuilt the main window around the measurement plot. Review recorded traces while keeping the next program and its compliance visible. Open a full-width editor to change or discard draft settings.
-- Preview Step, Time and Adaptive source programs. Check the selected terminal and sense wiring in Hardware. Inspect two monotonic sweeps at common measured source values in Linear and Log.
-- Kept the measurement engine, driver protocol, saved data format and output cleanup paths unchanged. The desktop validation scope is described in [validation status](VALIDATION_STATUS.md).
+- Edit the next run alongside the selected trace on wider screens. Compare changed device and program fields, expand setup or collapse the trace list.
+- Enter SI quantities, edit Adaptive segments as a table or text, and preview the programmed source. Large finite estimates prompt before allocation. CSV and preset quantities still use base units.
+- Bounded the endpoint tolerance for tiny steps to avoid extra setpoints in Step and Adaptive programs. An increment that cannot advance the source value now fails validation.
+- Fixed preset loading after Fast so stale delay and Custom settings cannot override the loaded program. Invalid units stay visible and block Start.
+- Added direct Fit and Save plot actions, acquisition progress and explicit range provenance. See [validation status](VALIDATION_STATUS.md) for the scope of testing.
 
 ## Live measurement display
 

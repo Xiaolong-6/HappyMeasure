@@ -39,6 +39,7 @@ class Program:
     compliance: float
     start: float
     stop: float
+    step: float
     reverse: bool
     level: float
     duration: float
@@ -54,6 +55,7 @@ class Program:
             config.compliance,
             config.start,
             config.stop,
+            config.step,
             config.hysteresis,
             config.constant_value,
             config.duration_s,
@@ -73,7 +75,7 @@ class Program:
             detail = f"{quantity(self.level, source)}   ·   {time}"
         elif self.kind is SweepKind.STEP:
             arrow = "⇄" if self.reverse else "→"
-            detail = f"{self.start:g} {arrow} {self.stop:g} {source}"
+            detail = f"{quantity(self.start,source)} {arrow} {quantity(self.stop,source)}"
         elif self.kind is SweepKind.ADAPTIVE:
             detail = "Forward + reverse" if self.reverse else "Segments"
         else:
@@ -131,3 +133,22 @@ def settings_lines(config: SweepConfig) -> list[tuple[str, str]]:
     if config.debug:
         lines.append(("Simulator load", config.debug_model))
     return lines
+
+
+def range_caption(
+    config: SweepConfig, *, recorded: bool, telemetry: bool = False, snapshot=None
+) -> str:
+    """Only live current measurements can report a range from instrument telemetry."""
+    unit = "A" if config.measure_scpi == "CURR" else "V"
+    setting = "Auto" if config.auto_measure_range else quantity(config.measure_range, unit)
+    if recorded:
+        return f"Initial range   {setting}"
+    if unit == "V" or snapshot is None:
+        return f"Range setting   {setting}"
+    if telemetry and snapshot.actual_range_A is not None:
+        return f"Range   {quantity(snapshot.actual_range_A, unit)}"
+    if snapshot.autorange is False and snapshot.fixed_range_A is not None:
+        return f"Fixed range   {quantity(snapshot.fixed_range_A, unit)}"
+    if snapshot.autorange:
+        return "Auto range" if telemetry else "Auto   ·   Unmonitored"
+    return f"Range setting   {setting}"

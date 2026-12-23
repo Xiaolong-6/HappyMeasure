@@ -129,15 +129,17 @@ def make_source_values(start: float, stop: float, step: float) -> list[float]:
     x = start
     step_magnitude = abs(step)
     directed_step = step_magnitude if start < stop else -step_magnitude
-    eps = step_magnitude * 1e-9 + 1e-15
-    if directed_step > 0:
-        while x <= stop + eps:
-            values.append(float(x))
-            x += directed_step
-    else:
-        while x >= stop - eps:
-            values.append(float(x))
-            x += directed_step
+    # A fixed absolute tolerance can add thousands of unintended setpoints
+    # for very small SI inputs. Bound the allowance by a fraction of a step.
+    eps = min(step_magnitude * 1e-9 + 1e-15, step_magnitude * 1e-6)
+    ascending = directed_step > 0
+    end = stop + eps if ascending else stop - eps
+    while x <= end if ascending else x >= end:
+        values.append(float(x))
+        following = x + directed_step
+        if following == x:
+            raise ValueError("Step is too small to advance the source. Check the units.")
+        x = following
     return values
 
 

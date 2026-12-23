@@ -32,7 +32,7 @@ class NavigationMixin(UiMixinTyping):
 
     def _build_navigation_drawer(self) -> None:
         """Keep frequent actions visible and collapse the rest into one anchored menu."""
-        bar = self.top_bar = ttk.Frame(self.root, style="Bar.TFrame", padding=(18, 9))
+        bar = self.top_bar = ttk.Frame(self.root, style="Bar.TFrame", padding=(16, 6))
         bar.grid(row=0, column=0, sticky="ew")
         bar.columnconfigure(4, weight=1)
         self.brand = ttk.Label(bar, text=APP_NAME, style="Brand.TLabel")
@@ -175,8 +175,15 @@ class NavigationMixin(UiMixinTyping):
         if self._drawer_open:
             self._hide_drawer()
             self.menu_button.focus_set()
-        elif self._active_nav != "Plot":
+        elif self._active_nav == "Sweep" and self.bench.expanded:
+            self.bench.expand()
+        elif self._active_nav == "Sweep":
             self._show_nav("Plot")
+        elif self._active_nav != "Plot":
+            self._return_to_bench()
+
+    def _return_to_bench(self) -> None:
+        self._show_nav(self.bench.return_to)
 
     def _discard_edits(self) -> None:
         session = self._edit_session
@@ -199,20 +206,20 @@ class NavigationMixin(UiMixinTyping):
             self._edit_session = None
             if not self._monitor_active:
                 self._restore_all_numeric_entry_defaults()
-        self._active_nav = name
+        if name not in ("Plot", "Sweep") and previous in ("Plot", "Sweep"):
+            self.bench.return_to = previous
         if name == "Plot":
-            self.content_frame.grid_remove()
-            self.review_frame.grid(row=0, column=0, sticky="nsew")
+            self.bench.expanded = False
+        self._active_nav = name
+        self.bench.arrange()
+        if name == "Plot":
             self._refresh_live_monitor()
-            self._update_operator_bar()
             return
-        self.review_frame.grid_remove()
-        self.content_frame.grid(row=0, column=0, sticky="nsew")
         if name == "Sweep" and not self._monitor_active and self._edit_session is None:
             self._edit_session = EditSession.begin(self)
         self._unmount_page()
         self._mount_page(name)
-        self._update_operator_bar()
+        self._refresh_live_monitor()
         self._sync_tool_actions()
 
     def _sync_tool_actions(self) -> None:

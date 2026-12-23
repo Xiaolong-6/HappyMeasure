@@ -209,3 +209,104 @@ def test_discard_restores_profile_memory_and_plot_choices(editor_app) -> None:
     assert app._make_config().device_name == "Kept"
     assert app._make_config().nplc == 0.5
     assert app._make_config().delay_s == 0.125
+
+
+def test_table_edits_keep_base_unit_text_and_inline_comments():
+    from keith_ivt.ui.workbench.segments import replace_cell, row_indices
+
+    assert row_indices("# first\n\n1,2,1\n3,4,1 # second") == [2, 3]
+    assert row_indices("0, 3, 1\n4, 5") is None
+    assert row_indices("# comment\r1, 2, 1") is None
+    line = "  0.00000, 1.0, 0.005   # fine"
+    assert replace_cell(line, 2, "1 mV", "V") == "  0.00000, 1.0, 0.001   # fine"
+    assert replace_cell(line, 1, "1 mA", "V") == "  0.00000, 1 mA, 0.005   # fine"
+
+
+def test_adaptive_table_text_roundtrip_preserves_config_and_rejects_bad_cells(editor_app):
+    app = editor_app
+    app.sweep_kind.set("ADAPTIVE")
+    editor = app._program_editor
+    table = editor.adaptive
+    original = "# Device\n-0.1, 0, .05 # sweep\n\n0, .2, .1"
+    app.adaptive_segments.set(original)
+    app.root.update()
+    assert len(table.cells) == 2 and table.cells[0][0].get() == "-100 mV"
+    table.toggle.invoke()
+    app.root.update()
+    assert app.adaptive_text.winfo_ismapped()
+    assert app.adaptive_text.get("1.0", "end-1c") == original
+    table.toggle.invoke()
+    app.root.update()
+    assert table.cells[0][0].winfo_ismapped()
+    field = table.cells[0][2]
+    field.delete(0, "end")
+    field.insert(0, "25 mV")
+    # Start may happen in the same Tk turn, before preview validation.
+    config = app._make_config()
+    assert config.adaptive_segments == original.replace(".05", "0.025")
+    app.root.update()
+    assert editor.preview_canvas.program.y == source_values_for_config(config)
+    table.add.invoke()
+    app.root.update()
+    assert len(table.cells) == 3
+    assert editor.preview_canvas.program is None
+    with pytest.raises(ValueError):
+        app._make_config()
+    for entry, val in zip(table.cells[-1], ("0.2", "300 mV", "25 mA"), strict=True):
+        entry.insert(0, val)
+    with pytest.raises(ValueError):
+        app._make_config()
+    assert table.cells[-1][2].instate(["invalid"])
+    table.cells[-1][2].delete(0, "end")
+    table.cells[-1][2].insert(0, "0.025")
+    table.cells[-1][2].event_generate("<FocusOut>")
+    assert table.cells[-1][2].get() == "25 mV"
+    assert table.cells[-1][2].instate(["!invalid"])
+    app.root.update()
+    assert editor.preview_canvas.program.y == source_values_for_config(app._make_config())
+    table.delete_buttons[-1].invoke()
+    app.root.update()
+    assert app._make_config().adaptive_segments == config.adaptive_segments
+
+
+def test_adaptive_table_handles_malformed_text_and_pages_lock_during_run(editor_app):
+    from keith_ivt.ui.app_state import AppAction
+
+    app = editor_app
+    app.sweep_kind.set("ADAPTIVE")
+    table = app._program_editor.adaptive
+    app.adaptive_segments.set("1,2")
+    app.root.update()
+    assert table.toggle.instate(["disabled"]) and app.adaptive_text.winfo_ismapped()
+    app.adaptive_text.delete("1.0", "end")
+    original = "\n".join(f"{i},{i+1},1" for i in range(11))
+    app.adaptive_text.insert("1.0", original)
+    app.root.update()
+    table.toggle.invoke()
+    app.root.update()
+    assert len(table.cells) == table.page_size
+    table.next.invoke()
+    assert table.cells[0][0].get() == "5 V"
+    app.app_state.dispatch(AppAction.PREPARE_SWEEP)
+    app._set_sweep_fields_state()
+    table.next.invoke()
+    for w in (*table.cells[0], table.add, *table.delete_buttons):
+        assert w.instate(["disabled"])
+    assert app.adaptive_text.cget("state") == "disabled"
+    assert app.adaptive_segments.get() == original
+    app.app_state.force_idle()
+
+
+def test_malformed_draft_is_read_only_on_disconnected_mount(editor_app):
+    from keith_ivt.ui.app_state import AppAction
+
+    app = editor_app
+    app.sweep_kind.set("ADAPTIVE")
+    app._show_nav("Hardware")
+    app.app_state.dispatch(AppAction.DISCONNECT)
+    app.adaptive_segments.set("broken")
+    app._show_nav("Sweep")
+    app.root.update()
+    assert app.adaptive_text.winfo_ismapped()
+    assert app.adaptive_text.cget("state") == "disabled"
+    assert app.adaptive_text.get("1.0", "end-1c") == "broken"

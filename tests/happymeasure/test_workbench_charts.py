@@ -149,3 +149,68 @@ def test_compact_export_keeps_identifiers_and_restores_layout(tmp_path):
     assert tuple(figure.get_size_inches()) == (5, 1.4)
     assert tuple(axis.get_xlim()) == (1.2, 1.9)
     assert not legend.get_visible()
+
+
+@pytest.mark.skipif(
+    os.environ.get("HAPPYMEASURE_RUN_TK_SMOKE") != "1", reason="Requires a desktop session"
+)
+def test_dock_keeps_draft_while_inspecting_imported_data(monkeypatch, tmp_path):
+    from keith_ivt.data.settings import AppSettings
+    from keith_ivt.data.exporters import save_csv
+    from keith_ivt.ui import simple_app, data_actions, plot_panel
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        simple_app,
+        "load_settings",
+        lambda: AppSettings(
+            default_debug=True,
+            check_updates_on_startup=False,
+            auto_save_backup=False,
+            ui_theme="Dark",
+        ),
+    )
+    app = simple_app.SimpleKeithIVtApp()
+    errors = []
+    app.root.report_callback_exception = lambda typ, value, tb: errors.append(value)
+    try:
+        app.root.geometry("1360x800")
+        app.root.update()
+        app._show_nav("Sweep")
+        app.device_name.set("Draft device")
+        app.root.update()
+        original_editor = app._program_editor
+        assert original_editor.winfo_ismapped() and app.review_frame.winfo_ismapped()
+        spin = app.time_history_live_points
+        assert app.style.lookup(spin.cget("style"), "fieldbackground") == app._palette["input"]
+
+        points = [SweepPoint(i, i * 1e-6) for i in range(1, 4)]
+        cfg = SweepConfig(SweepMode.VOLTAGE_SOURCE, 1, 3, 1, 0.001, device_name="Imported")
+        path = tmp_path / "import.csv"
+        save_csv(SweepResult(cfg, points), path)
+        monkeypatch.setattr(data_actions.filedialog, "askopenfilename", lambda **kwargs: str(path))
+        assert app.import_csv()
+        app._datasets.add_result(SweepResult(cfg, points), name="Second")
+        app._refresh_and_redraw()
+        app.root.update()
+        table = app.trace_tree
+        table.selection_set(table.get_children()[0])
+        app.root.update()
+        assert app._review_trace().name == "Second"
+        app.toggle_selected_trace_visibility()
+        app.root.update()
+        assert not app._review_trace().visible
+        assert app._active_nav == "Sweep" and app._program_editor is original_editor
+        assert app.device_name.get() == "Draft device"
+        assert app.plot_frame.winfo_width() < app.root.winfo_width()
+        assert app.fit_axes_button.winfo_ismapped() and app.save_plot_button.winfo_ismapped()
+        app._axes[0].set_xlim(1.1, 1.5)
+        app.fit_axes_button.invoke()
+        assert app._axes[0].get_xlim()[1] >= 3
+        image = tmp_path / "view.png"
+        monkeypatch.setattr(plot_panel.filedialog, "asksaveasfilename", lambda **kw: str(image))
+        app.save_plot_button.invoke()
+        assert image.stat().st_size > 1000
+        assert not errors
+    finally:
+        app.root.destroy()

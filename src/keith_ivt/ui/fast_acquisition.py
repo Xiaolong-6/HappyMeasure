@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import messagebox
 from typing import Any
 
 from keith_ivt.acquisition import (
@@ -10,6 +11,7 @@ from keith_ivt.acquisition import (
 )
 from keith_ivt.models import SweepKind
 from keith_ivt.ui.mixin_typing import UiMixinTyping
+from keith_ivt.ui.workbench.unit_input import QuantityVar
 
 PROFILE_STANDARD = "Standard"
 PROFILE_FAST = "Fast"
@@ -46,11 +48,14 @@ class FastAcquisitionMixin(UiMixinTyping):
         self.measurement_only_read = tk.BooleanVar(master=self.root, value=True)
         self.range_telemetry = tk.BooleanVar(master=self.root, value=False)
         self.source_write_each_sample = tk.BooleanVar(master=self.root, value=False)
-        self.trigger_delay_s = tk.DoubleVar(master=self.root, value=0.0)
+        self.trigger_delay_s = QuantityVar(self.root, "Trigger delay", "s", 0.0)
+        self._reset_profile_memory(PROFILE_STANDARD)
+
+    def _reset_profile_memory(self, profile: str) -> None:
         self._pre_fast_nplc: float | None = None
         self._pre_fast_delay_s: float | None = None
         self._custom_acquisition_snapshot: dict[str, object] | None = None
-        self._last_acquisition_profile = PROFILE_STANDARD
+        self._last_acquisition_profile = profile
 
     def _acquisition_profile_config_kwargs(self, sweep_kind: SweepKind) -> dict[str, Any]:
         self._ensure_acquisition_vars()
@@ -100,6 +105,16 @@ class FastAcquisitionMixin(UiMixinTyping):
         if combo is not None and combo.winfo_exists():
             combo.configure(values=values)
         if self.acquisition_profile.get() not in values:
+            if self.acquisition_profile.get() == PROFILE_CUSTOM:
+                # A hardware capability change takes precedence over an unfinished
+                # Custom edit. Preserve its exact text for the next eligible device.
+                self._custom_acquisition_snapshot = {
+                    name: self.root.getvar(str(getattr(self, name)))
+                    for name in self._ADVANCED_VAR_NAMES
+                }
+                self._last_acquisition_profile = PROFILE_STANDARD
+                self.trigger_delay_s.set(0.0)
+                self.digital_filter_count.set(2)
             self.acquisition_profile.set(PROFILE_STANDARD)
             self._on_acquisition_profile_changed()
 
@@ -177,14 +192,24 @@ class FastAcquisitionMixin(UiMixinTyping):
         is_fast = profile == PROFILE_FAST
         is_custom = profile == PROFILE_CUSTOM
 
-        if previous == PROFILE_CUSTOM and profile != PROFILE_CUSTOM:
-            self._custom_acquisition_snapshot = self._advanced_snapshot()
-
+        # Do not hide an invalid timing entry or save partial profile memory.
+        try:
+            custom = (
+                self._advanced_snapshot() if previous == PROFILE_CUSTOM and not is_custom else None
+            )
+            if is_fast:
+                nplc, delay_s = self.nplc.get(), self.delay_s.get()
+        except (ValueError, tk.TclError) as exc:
+            self.acquisition_profile.set(previous)
+            messagebox.showerror("Check timing", str(exc))
+            return
+        if custom is not None:
+            self._custom_acquisition_snapshot = custom
         if is_fast:
             if self._pre_fast_nplc is None:
-                self._pre_fast_nplc = float(self.nplc.get())
+                self._pre_fast_nplc = float(nplc)
             if self._pre_fast_delay_s is None:
-                self._pre_fast_delay_s = float(self.delay_s.get())
+                self._pre_fast_delay_s = float(delay_s)
             self.nplc.set(FAST_NPLC)
             self.delay_s.set(0.0)
             self._set_fast_recommended_vars()

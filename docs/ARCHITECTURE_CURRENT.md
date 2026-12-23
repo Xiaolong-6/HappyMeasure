@@ -51,22 +51,32 @@ The live plot and separate front panel share readout semantics from `measurement
 
 ### Desktop workspace
 
-`simple_app.py` composes the application. `ui/workbench/shell.py` mounts the top bar, a central workspace and the persistent operator bar. The Matplotlib canvas lives for the window lifetime. `navigation.py` can hide the tool viewport without destroying the plot. `ui_scaffold.py` unmounts the previous tool when building another page. Each page must remove its own variable listeners and pending callbacks as it is destroyed.
+`simple_app.py` is the composition root. The root owns the connection bar, central workspace and fixed run controls. `ui/workbench/shell.py` keeps a single Matplotlib canvas mounted. Its `Placement` calculation reserves space for the editor only when both the measured font width and the remaining plot area permit it. Dock, Expand and a resize preserve the actual entry widgets. `navigation.py` routes tools. `ui_scaffold.py` destroys the previous page when another tool is mounted. Variable listeners and pending callbacks belong to the page that created them.
 
-| Display | Authority | Transition |
+| Surface | Authoritative data | Behaviour |
 | --- | --- | --- |
-| Next run | Tk draft fields on the UI thread | Edit setup starts an edit session. Done or leaving the editor keeps changes. |
-| Running, paused, stopping | Validated run configuration and acquired points from the worker queue | Start returns to the plot. View setup locks editing. The trace list is hidden. |
-| Selected result | DatasetStore entry, its configuration and sample list | Completing a run restores the list. Selecting another row updates historical labels and statistics independently of the draft. |
-| Connection and output | AppState and live readout semantics | Disconnect clears live values. A selected recorded trace may still be inspected with Disconnected visible. |
+| Connection and output | AppState and live readout semantics | Disconnect clears live values. A recorded trace may still be inspected with Disconnected visible. |
+| Setup and Next run | UI-thread draft variables | Hide keeps edits. Discard restores this visit's snapshot. A confirmed trace deletion is independent. |
+| Key changes | Selected trace configuration and current draft | Display only changed identity, direction, mode, limit and common program fields. This is a partial comparison. Ranges, NPLC, segment contents and all detailed acquisition settings remain in their own controls. |
+| Acquisition | Validated immutable SweepConfig and queued samples | Start focuses the plot. View setup locks the editor. STOP remains in the root. Progress uses acquired point count or sample elapsed time. Open-ended runs have no progress denominator. |
+| Review | Selected DatasetStore entry | Restore the dock after a run started from setup when both surfaces fit. Changing selection updates recorded labels independently of the next program. |
 
-`workbench/draft.py` snapshots setup fields, view choices and acquisition profile memory. Discard unmounts the editor before restoring them, so widget callbacks cannot write old text into the draft. Hardware connections, saved settings and trace deletion are outside this transaction. The existing save/clear/cancel decision for incompatible sweeps still applies. `presentation.py` formats values without mutating state. The summary is never used as input to the worker.
+`workbench/draft.py` snapshots setup fields, view choices and acquisition profile memory. Discard unmounts the editor before rollback to avoid stale callbacks. It never rewinds hardware, disk settings or data. The existing save/clear/cancel decision still applies to incompatible direction and sweep changes. `presentation.py` and `comparison.py` construct read-only display values. Start never reads the summary or a table label.
 
-`workbench/editor.py` owns the setup fields. `editor_layout.py` reflows them without recreating entries. `sweep_config.py` passes the same sequence it uses for counting points to `editor_preview.py`. Only the preview is reduced to an envelope of at most 1,200 points. A Time hold uses its configured level and duration or an open end. Start still validates and snapshots the full configuration through the existing measurement workflow.
+#### Input and planning
 
-`workbench/charts.py` assembles views and trace controls. The plot and trace controllers retain rendering, file operations and mutations of DatasetStore. `cursor.py` uses monotonic plotted samples with matching source axes. The Linear difference requires two matching finite samples and preserves sign. Repeated and reversing coordinates fall back to point inspection. Transient overlays stay outside the exported figure.
+- `editor.py` owns the setup form. `editor_layout.py` reflows its existing controls. `segments.py` maps five visible rows at a time onto the Adaptive text draft. Edits preserve other rows, blank lines and inline comments. A malformed row remains available in Text mode. The same segment parser validates both representations.
+- `engineering.py` parses finite decimal values with optional explicit SI units. `unit_input.py` binds source and measurement dimensions to direction. An incomplete or dimensionally wrong edit remains in the draft and prevents constructing a usable configuration. Successful values enter the existing settings, presets and SweepConfig in base units. Profile changes during preset load clear stale pre-Fast timing and cached Custom values.
+- `sweep_config.py` passes the counted program to `editor_preview.py`, reduced for display to at most 1,200 points. For a Step draft above 100,000 forward points the preview uses an explicitly approximate count and endpoints. Finite uniform Time holds use arithmetic for the draft count. Fast and open-ended holds never predict a sample count.
+- `plan_size.py` checks large finite Step and interval-based Time estimates before normal validation allocates arrays. More than one million estimated points prompts once per Start with Cancel as the default. This is a warning, with no truncation or new point limit. The validated configuration still goes through the original controller, runner and driver.
 
-`workbench/tools.py` and `tools_hardware.py` present hardware, presets and recovery. Connection, capability checks, CSV and persistence remain in their controllers. The separate front panel follows `show_front_panel_on_start` (off by default). For the layout contract see [UI style guide](UI_STYLE_GUIDE.md).
+#### Display and tools
+
+`meter.py` renders live or recorded samples using `live_monitor.py`. The output indication always follows the connection and command state. A recorded initial range, configured range and live current-range telemetry are distinct. A configured compliance limit never implies a confirmed trip or an instrument query.
+
+`charts.py` and `chart_styles.py` own view controls, the collapsible trace list and the empty grid. Plot and trace controllers retain rendering, file operations and mutations of DatasetStore. `cursor.py` uses monotonic samples with matching source axes. The Linear difference requires two matching finite samples and preserves sign. Repeated and reversing coordinates fall back to point inspection. Transient overlays stay outside the exported figure.
+
+`tools.py` and `tools_hardware.py` present hardware, presets and recovery. Connection, capability checks, CSV and persistence remain in their controllers. The separate front panel follows `show_front_panel_on_start` (off by default). For the layout contract see [UI style guide](UI_STYLE_GUIDE.md).
 
 ### Settings contract
 

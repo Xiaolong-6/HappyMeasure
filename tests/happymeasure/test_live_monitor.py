@@ -102,15 +102,19 @@ def test_monitor_run_pause_review_and_restart(monkeypatch, tmp_path):
         app._handle_complete(SweepResult(app._live_config, points))
         app.root.update_idletasks()
         assert app._run_state == "stopped"
-        assert not app._drawer_open and app._active_nav == "Plot"
+        assert not app._drawer_open and app._active_nav == "Sweep"
         assert app.canvas_widget is canvas
-        assert not app.content_frame.winfo_ismapped()
+        assert app.content_frame.winfo_ismapped() and app.review_frame.winfo_ismapped()
+        assert app.content_frame.winfo_width() < app.review_frame.winfo_width()
+        assert app.device_entry.instate(["!disabled"])
         assert app.trace_panel.winfo_ismapped()
         assert app._datasets.all()[0].result.points == points
         assert app.monitor_stats_text.get().startswith("5 pts")
         assert app._monitor_values[1].cget("text") == "+500.00 mV"
         assert "Simulator" in app.status_label.cget("text")
         assert app._monitor_values[0].cget("text") == "+5.0000 μA"
+        app.monitor_toggle.invoke()
+        assert app._active_nav == "Plot"
         app.root.geometry("760x500")
         app.root.update_idletasks()
         assert app.trace_panel.winfo_height() >= 95

@@ -7,60 +7,98 @@ from keith_ivt.models import SweepKind
 
 def fit_editor(editor, width: int) -> None:
     app = editor.app
-    header = app.page_header
-    siblings = [w for w in header.grid_slaves(row=0) if w is not editor.selector]
-    required = sum(w.winfo_reqwidth() for w in siblings) + editor.selector.winfo_reqwidth() + 85
-    if header.winfo_width() < required:
-        editor.selector.grid_configure(
-            row=1, column=0, columnspan=4, sticky="w", padx=0, pady=(8, 0)
+    # Resize the existing entries to retain focus, selection and pending text.
+    minimum = (
+        max(
+            editor.source_title.winfo_reqwidth(),
+            app.compliance_row[0].winfo_reqwidth(),
+            app.nplc_row[0].winfo_reqwidth(),
         )
-    else:
-        editor.selector.grid_configure(row=0, column=1, columnspan=1, sticky="e", padx=8, pady=0)
-
-    # Reuse the same entry widgets. Rebuilding on resize loses active text,
-    # selection and IME state even if the underlying Tk variable survives.
-    columns = 2 if width < 4 * (editor.source_title.winfo_reqwidth() + 28) else 4
+        + 16
+    )
+    columns = 4 if width >= minimum * 4 else 2 if width >= minimum * 2 else 1
     span = 4 // columns
     for frame, fields in editor._layout_cells.items():
         for i, cell in enumerate(fields):
             cell.grid_configure(row=i // columns, column=(i % columns) * span, columnspan=span)
-    app.constant_until_stop_check.grid_configure(row=4 // columns)
-    app.nplc_row[1].master.grid_configure(columnspan=span)
-    app.delay_row[1].master.grid_configure(column=span, columnspan=span)
+    app.constant_until_stop_check.grid_configure(row=span)
+    for i, row in enumerate((app.nplc_row, app.delay_row)):
+        row[1].master.grid_configure(row=i // columns, column=(i % columns) * span, columnspan=span)
     if app.debug_model_row is not None:
         app.debug_model_row.master.grid_configure(
-            row=span - 1, column=2 if span == 1 else 0, columnspan=2 * span
+            row=2 // columns, column=2 if columns == 4 else 0, columnspan=2 if columns == 4 else 4
         )
-    for row in (app.source_range_row, app.measure_range_row):
-        row[1].master.grid_configure(row=span)
-
+    for i, row in enumerate((app.source_range_row, app.measure_range_row)):
+        row[1].master.grid_configure(
+            row=1 if columns == 4 else (2 // columns) + 1 + i,
+            column=i * 2 if columns == 4 else 0,
+            columnspan=2 if columns == 4 else 4,
+        )
+    vertical = width < 3 * (
+        max(row[0].winfo_reqwidth() for row in (editor.start_row, editor.stop_row, editor.step_row))
+        + 12
+    )
+    for i, row in enumerate((editor.start_row, editor.stop_row, editor.step_row)):
+        row[1].master.grid_configure(
+            row=i if vertical else 0, column=0 if vertical else i, columnspan=3 if vertical else 1
+        )
+    stack = (
+        width
+        < editor.remove_duplicates.winfo_reqwidth() + app.hysteresis_check.winfo_reqwidth() + 34
+    )
+    app.hysteresis_check.grid_configure(
+        row=int(stack and app.sweep_kind.get() == SweepKind.ADAPTIVE.value),
+        column=0 if stack else 1,
+    )
+    if app.sweep_kind.get() == SweepKind.CONSTANT_TIME.value:
+        app.hysteresis_check.grid_remove()
     cell_width = max(b.winfo_reqwidth() for b in editor.custom_checks) + 10
-    count = max(1, min(3, (width - 40) // cell_width))
+    count = max(1, min(3, (width - 24) // cell_width))
     for col in range(3):
         editor.checks.columnconfigure(col, weight=int(col < count))
     for i, button in enumerate(editor.custom_checks):
-        button.grid(row=i // count, column=i % count, padx=(0, 8), pady=8, sticky="w")
+        button.grid(row=i // count, column=i % count, padx=(0, 8), pady=6, sticky="w")
+    for i, entry in enumerate((app.digital_filter_count_entry, app.trigger_delay_entry)):
+        entry.master.grid_configure(
+            row=1 + i if columns == 1 else 1,
+            column=0 if columns == 1 else i,
+            columnspan=2 if columns == 1 else 1,
+        )
     fit_tab_bar(editor, width)
     fit_program(editor, width)
 
 
 def fit_tab_bar(editor, width: int) -> None:
-    occupied = sum(b.winfo_reqwidth() + 5 for b in editor.tabs.values() if b.winfo_manager())
-    if occupied + editor.timing.winfo_reqwidth() + 60 > width:
-        editor.timing.grid_configure(row=1, column=0, columnspan=4, sticky="w", pady=(8, 0))
+    occupied = 0
+    row, column = 0, 0
+    for b in editor.tabs.values():
+        if not b.winfo_manager():
+            continue
+        required = b.winfo_reqwidth() + 5
+        if occupied and occupied + required + 10 > width:
+            row += 1
+            occupied, column = 0, 0
+        b.grid_configure(row=row, column=column, sticky="w")
+        occupied += required
+        column += 1
+    if row == 0 and occupied + editor.timing.winfo_reqwidth() + 16 <= width:
+        editor.timing.grid_configure(row=0, column=3, sticky="e")
     else:
-        editor.timing.grid_configure(row=0, column=3, columnspan=1, sticky="e", pady=0)
+        editor.timing.grid_remove()
 
 
 def fit_program(editor, width: int) -> None:
-    compact = width < max(900, 2 * editor.syntax.winfo_reqwidth() + 100)
-    if editor.app.sweep_kind.get() == SweepKind.ADAPTIVE.value:
+    compact = width < 695
+    adaptive = editor.app.sweep_kind.get() == SweepKind.ADAPTIVE.value
+    if adaptive:
         editor.preview.grid_configure(row=int(compact), column=1)
         editor.adaptive.grid_configure(column=int(compact))
         group = "" if compact else "split"
         editor.program.columnconfigure(0, weight=int(not compact), uniform=group)
         editor.program.columnconfigure(1, weight=1, uniform=group)
     available = editor.app.content_canvas.winfo_height()
-    editor.preview_canvas.configure(
-        height=147 if width < 900 else max(175, min(380, available // 2))
-    )
+    if compact:
+        height = max(94, min(132 if adaptive else 170, available // 4))
+    else:
+        height = max(165, min(315, available // 2))
+    editor.preview_canvas.configure(height=height)

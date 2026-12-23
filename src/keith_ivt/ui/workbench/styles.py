@@ -25,6 +25,8 @@ def install(app) -> None:
         ("Output", navbar, muted, small),
         ("Caution", navbar, palette["danger"], (family, max(size - 1, 9), "bold")),
         ("Heading", paper, ink, (family, size + 2, "bold")),
+        ("Key", paper, ink, (family, max(9, size - 1), "bold")),
+        ("Planned", paper, accent, normal),
         ("Workspace", paper, ink, (family, size + 5, "bold")),
         ("Muted", paper, muted, small),
         ("Detail", paper, ink, normal),
@@ -92,3 +94,23 @@ def install(app) -> None:
             foreground=states(disabled_fg, fg, fg),
         )
     app._readout_mono = tkfont.nametofont("TkFixedFont", root=app.root).actual("family")
+
+    for name, color in (
+        ("MeterNote", muted),
+        ("MeterLabel", muted),
+        ("Eyebrow", accent),
+        ("Reading", accent),
+    ):
+        style.configure(f"{name}.TLabel", background=paper, foreground=color, font=small, padding=0)
+    for name, bg, fg in (
+        ("Output", navbar, ink),
+        ("Powered", tint, accent),
+        ("Caution", "#532D29" if dark else "#FFE9D9", "#FFCA99" if dark else "#943510"),
+    ):
+        style.configure(
+            f"{name}.TLabel",
+            background=bg,
+            foreground=fg,
+            font=(family, max(9, size - 1), "bold"),
+            padding=(8, 5),
+        )

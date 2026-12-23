@@ -19,6 +19,7 @@ from keith_ivt.models import (
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
 from keith_ivt.ui.app_state import AppAction
+from keith_ivt.ui.workbench.plan_size import confirm_large_plan
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -44,6 +45,8 @@ class SweepControllerMixin(UiMixinTyping):
             return
         try:
             config = self._make_config()
+            if not confirm_large_plan(config):
+                return
             validate_config(config)
             if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
                 self._manual_output_interlock(config)

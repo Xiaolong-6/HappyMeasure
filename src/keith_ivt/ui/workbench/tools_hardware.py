@@ -185,7 +185,7 @@ class HardwarePage(ttk.Frame):
         self.footer.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(23, 0))
         self.footer.columnconfigure(0, weight=1)
         ttk.Frame(self.footer, height=1, style="Rule.TFrame").grid(
-            row=0, column=0, columnspan=2, sticky="ew", pady=(0, 13)
+            row=0, column=0, columnspan=3, sticky="ew", pady=(0, 13)
         )
         self.status = ttk.Label(self.footer, style="Heading.TLabel")
         self.status.grid(row=1, column=0, sticky="w")
@@ -200,6 +200,13 @@ class HardwarePage(ttk.Frame):
         self.model.grid(row=2, column=0, sticky="ew", pady=(3, 0))
         app.connect_btn = ttk.Button(self.footer, command=app.connect_or_disconnect, width=13)
         app.connect_btn.grid(row=1, column=1, rowspan=2, padx=(10, 0))
+        self.setup = ttk.Button(
+            self.footer,
+            text="Set up run",
+            style="Accent.TButton",
+            width=12,
+            command=lambda: app._show_nav("Sweep"),
+        )
         self.form.bind(
             "<Configure>", lambda e: self.hint.configure(wraplength=max(100, e.width - 15))
         )
@@ -263,3 +270,7 @@ class HardwarePage(ttk.Frame):
         else:
             self.model.grid()
         app.connect_btn.configure(style="TButton" if connected else "Accent.TButton")
+        if connected and not busy:
+            self.setup.grid(row=1, column=2, rowspan=2, padx=(9, 0))
+        else:
+            self.setup.grid_remove()

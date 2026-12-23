@@ -7,7 +7,6 @@ import threading
 from pathlib import Path
 from tkinter import (
     BooleanVar,
-    DoubleVar,
     IntVar,
     PhotoImage,
     StringVar,
@@ -27,6 +26,7 @@ from keith_ivt.data.logging_utils import AppLog
 from keith_ivt.data.settings import load_settings
 from keith_ivt.models import SenseMode, SweepConfig, SweepKind, SweepPoint, SweepResult, Terminal
 from keith_ivt.ui.plot_views import PlotView
+from keith_ivt.ui.workbench.unit_input import init_quantities
 from keith_ivt.ui.app_mixins import AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin
 from keith_ivt.ui.app_state import AppState
 from keith_ivt.utils.thread_safe import ThreadSafeXYBuffer
@@ -92,16 +92,11 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self.sweep_kind = StringVar(
             value=getattr(self.settings, "default_sweep_kind", SweepKind.STEP.value)
         )
-        self.start = DoubleVar(value=self.settings.default_start)
-        self.stop = DoubleVar(value=self.settings.default_stop)
-        self.step = DoubleVar(value=self.settings.default_step)
+        init_quantities(self)
         self.hysteresis = BooleanVar(value=False)
-        self.constant_value = DoubleVar(value=getattr(self.settings, "default_constant_value", 0.0))
-        self.duration_s = DoubleVar(value=getattr(self.settings, "default_duration_s", 10.0))
         self.constant_until_stop = BooleanVar(
             value=getattr(self.settings, "default_constant_until_stop", False)
         )
-        self.interval_s = DoubleVar(value=getattr(self.settings, "default_interval_s", 0.5))
         self.adaptive_logic = StringVar(
             value=getattr(self.settings, "default_adaptive_logic", DEFAULT_ADAPTIVE_LOGIC)
         )
@@ -112,14 +107,9 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
             value=getattr(self.settings, "default_adaptive_remove_duplicates", True)
         )
         self.adaptive_validation_text = StringVar(value="")
-        self.compliance = DoubleVar(value=self.settings.default_compliance)
-        self.nplc = DoubleVar(value=self.settings.default_nplc)
-        self.delay_s = DoubleVar(value=getattr(self.settings, "default_delay_s", 0.0))
         self.autorange = BooleanVar(value=self.settings.default_autorange)
         self.auto_source_range = BooleanVar(value=self.settings.default_autorange)
         self.auto_measure_range = BooleanVar(value=self.settings.default_autorange)
-        self.source_range = DoubleVar(value=self.settings.default_source_range)
-        self.measure_range = DoubleVar(value=self.settings.default_measure_range)
         self.range_settle_delay_ms = IntVar(value=300)
         self.discard_after_range_change = IntVar(value=2)
         self.device_name = StringVar(value=self.settings.default_device_name)

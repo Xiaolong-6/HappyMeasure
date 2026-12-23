@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from tkinter import ttk
 from keith_ivt.ui.widgets import add_tip
+from keith_ivt.ui.workbench.unit_input import QuantityVar, bind_quantity
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -84,6 +85,9 @@ class WidgetHelperMixin(UiMixinTyping):
                 continue
 
     def _restore_numeric_entry_default(self, var) -> bool:
+        if isinstance(var, QuantityVar):
+            # Keep invalid user-entered quantities visible. Start must reject them.
+            return False
         fallback = getattr(self, "_numeric_entry_defaults", {}).get(str(var))
         if fallback is None:
             return False
@@ -103,6 +107,9 @@ class WidgetHelperMixin(UiMixinTyping):
                 self._restore_numeric_entry_default(var)
 
     def _bind_numeric_entry_fallback(self, entry, var) -> None:
+        if isinstance(var, QuantityVar):
+            bind_quantity(self, entry, var)
+            return
         entry.bind(
             "<FocusOut>",
             lambda _event, var=var: self._restore_numeric_entry_default(var),

@@ -194,7 +194,7 @@ class RestorePage(ttk.Frame):
     def _import(self, callback) -> None:
         try:
             if callback():
-                self.app._show_nav("Plot")
+                self.app._return_to_bench()
         except (OSError, ValueError) as exc:
             messagebox.showerror("Cannot import measurement", str(exc), parent=self)
 

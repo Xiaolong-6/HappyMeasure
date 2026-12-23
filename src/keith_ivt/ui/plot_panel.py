@@ -73,8 +73,14 @@ class PlotPanelMixin(UiMixinTyping):
         height = pane.winfo_height()
         if height < 110:
             return
-        preferred = getattr(self, "_trace_height", self.trace_panel.winfo_reqheight() + 8)
-        tray = min(max(112, preferred), height - max(min(148, height - 108), int(height * 0.25)))
+        # Leave room for at least one real data row below the header, even
+        # when a large font and a horizontal scrollbar consume extra height.
+        row = int(self.style.lookup("Traces.Treeview", "rowheight"))
+        requested = self.trace_panel.winfo_reqheight() + 8
+        minimum = max(108, requested - row)
+        preferred = getattr(self, "_trace_height", requested)
+        plot_min = max(min(148, height - minimum), int(height * 0.25))
+        tray = min(max(minimum, preferred), height - plot_min)
         pane.sashpos(0, height - tray)
 
     def _ensure_plot_trace_panes(self, show_plot: bool = True, show_trace: bool = True) -> None:
@@ -106,7 +112,6 @@ class PlotPanelMixin(UiMixinTyping):
         for view, button in getattr(self, "plot_view_buttons", {}).items():
             style = "CurrentView" if self.plot_view_vars[view].get() else "View"
             button.configure(style=f"{style}.TButton")
-            self.view_underlines[view].configure(style=f"{style}.TFrame")
 
     def _on_plot_view_changed(self) -> None:
         self._refresh_plot_view_buttons()
@@ -326,7 +331,14 @@ class PlotPanelMixin(UiMixinTyping):
         history_combo.grid(row=3, column=1, sticky="ew", pady=3)
 
         ttk.Label(frame, text="Points").grid(row=4, column=0, sticky="w", padx=(0, 12), pady=3)
-        points_spin = ttk.Spinbox(frame, from_=1, to=10_000_000, textvariable=points_var, width=18)
+        points_spin = ttk.Spinbox(
+            frame,
+            from_=1,
+            to=10_000_000,
+            textvariable=points_var,
+            width=18,
+            style="History.TSpinbox",
+        )
         points_spin.grid(row=4, column=1, sticky="ew", pady=3)
 
         ttk.Label(frame, text="Refresh interval").grid(

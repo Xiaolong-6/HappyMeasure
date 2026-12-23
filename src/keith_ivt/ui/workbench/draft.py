@@ -19,6 +19,7 @@ def read_program(app) -> Program | None:
             app.compliance.get(),
             app.start.get(),
             app.stop.get(),
+            app.step.get(),
             app.hysteresis.get(),
             app.constant_value.get(),
             app.duration_s.get(),

@@ -36,7 +36,9 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
             from_=1,
             to=10_000_000,
             textvariable=self.time_history_live_points_text,
-            width=7,
+            width=8,
+            style="History.TSpinbox",
+            command=self._on_live_time_history_points_changed,
         )
         self.time_history_live_points.grid(row=0, column=2, sticky="e", padx=(5, 0))
 
@@ -71,9 +73,9 @@ class TimePlotLiveControlsMixin(UiMixinTyping):
             )
             if time_visible:
                 frame.grid()
-                layout_tools(self)
             else:
                 frame.grid_remove()
+            layout_tools(self)
             points = getattr(self, "time_history_live_points", None)
             if points is not None:
                 points.configure(

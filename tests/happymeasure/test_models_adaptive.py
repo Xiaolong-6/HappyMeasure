@@ -34,6 +34,16 @@ def test_make_source_values_rejects_zero_step() -> None:
         make_source_values(0, 1, 0)
 
 
+@pytest.mark.parametrize("step", [1e-15, 1e-18, -1e-18])
+def test_small_steps_never_turn_the_endpoint_tolerance_into_extra_points(step: float) -> None:
+    assert make_source_values(0, 2 * step, step) == [0, step, 2 * step]
+
+
+def test_unrepresentable_step_fails_instead_of_repeating_the_same_point() -> None:
+    with pytest.raises(ValueError, match="too small to advance"):
+        make_source_values(1, 1.0000000000000002, 1e-18)
+
+
 @pytest.mark.parametrize(
     ("start", "stop", "step"),
     [

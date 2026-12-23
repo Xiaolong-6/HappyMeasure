@@ -15,5 +15,7 @@ Run this manually on Windows before handing the release candidate to another use
 11. Check that Columns affects only the trace table. Select Linear and Log together and verify readable axes and matching cursor positions at a common sample.
 12. Open `Log`; controls remain at the top and log text fills the available panel with its own scrollbar.
 13. Open the HappyMeasure Pages hub at desktop and mobile widths; the primary actions remain visible, cards do not overflow, and both browser analysis links are clear.
+14. At 1360 × 820, verify that Setup and the selected trace share the screen. Edit step and compliance and compare the two columns under Key changes. Expand, Dock, Hide setup and resize to 760 × 500. Check the draft, axes and STOP location.
+15. Check the Time history input in Dark mode and verify that the range readout distinguishes unmonitored, configured and recorded values. Open Details and check the settings identify the displayed result.
 
 For automated gates, follow `RELEASE_CHECKLIST.md`; do not treat this visual checklist as a substitute for CI or hardware validation.

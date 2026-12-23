@@ -8,7 +8,8 @@ from tkinter import ttk
 from keith_ivt.models import SweepKind
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 from keith_ivt.ui.plot_views import PlotView
-from keith_ivt.ui.workbench.presentation import Program, settings_lines, statistics
+from keith_ivt.ui.workbench import meter
+from keith_ivt.ui.workbench.presentation import Program, range_caption, settings_lines, statistics
 
 
 class LiveMonitorMixin(UiMixinTyping):
@@ -19,72 +20,20 @@ class LiveMonitorMixin(UiMixinTyping):
 
     def _build_live_monitor(self) -> None:
         self.monitor_stats_text = tk.StringVar(master=self.root)
-        header = self.monitor = ttk.Frame(self.review_frame, padding=(22, 16, 22, 9))
-        header.grid(row=0, column=0, sticky="ew")
-        header.columnconfigure(0, weight=1)
-        title = ttk.Frame(header)
-        title.grid(row=0, column=0, sticky="ew")
-        self.trace_name = ttk.Label(title, style="Workspace.TLabel", anchor="w")
-        self.trace_name.grid(row=0, column=0, sticky="w")
-        self.trace_id_label = ttk.Label(title, style="Muted.TLabel")
-        self.trace_id_label.grid(row=0, column=1, padx=10)
-        self.trace_state = ttk.Label(title, style="State.TLabel")
-        self.trace_state.grid(row=0, column=2)
-        title.columnconfigure(3, weight=1)
-        title.columnconfigure(0, weight=0)
-        self.trace_summary = ttk.Label(header, style="Muted.TLabel", width=1)
-        self.trace_summary.grid(row=1, column=0, sticky="ew", pady=(4, 0))
-        self._monitor_values: list[ttk.Label] = []
-        self._monitor_labels: list[ttk.Label] = []
-        for column in (3, 1):
-            label = ttk.Label(header, style="Muted.TLabel")
-            value = ttk.Label(header, style="Detail.TLabel", width=13, anchor="w")
-            label.grid(row=0, column=column, sticky="sw", padx=(14, 0))
-            value.grid(row=1, column=column, sticky="w", padx=(14, 0))
-            self._monitor_labels.append(label)
-            self._monitor_values.append(value)
-        ttk.Separator(header, orient="vertical").grid(
-            row=0, column=2, rowspan=2, sticky="ns", padx=(4, 0)
-        )
-        self.details_button = ttk.Button(
-            header,
-            text="Run settings",
-            style="Quiet.TButton",
-            width=0,
-            command=self._show_run_settings,
-        )
-        self.details_button.grid(row=0, column=4, rowspan=2, padx=(8, 0))
-        self.monitor_setup = ttk.Frame(header, padding=(0, 12, 0, 0))
-        self._details_config = None
-        header.bind("<Configure>", self._size_monitor)
+        meter.build(self)
 
     def _apply_monitor_theme(self) -> None:
         from keith_ivt.ui.workbench.charts import style_charts
         from keith_ivt.ui.workbench.styles import install
 
         install(self)
+        self.bench.arrange()
         self._size_monitor()
         self._size_strip()
         style_charts(self)
 
     def _size_monitor(self, _event=None) -> None:
-        width = self.monitor.winfo_width()
-        if width <= 1:
-            return
-        size = min(28, max(16, (width - 285) // 38))
-        for value in self._monitor_values:
-            value.configure(font=(self._readout_mono, -size))
-        wide = width >= 980
-        self.monitor.configure(padding=(22, 16, 22, 9) if wide else (12, 6, 12, 5))
-        self.details_button.configure(
-            text="Close" if self._details_config else ("Run settings" if wide else "Details")
-        )
-        self.trace_name.configure(
-            font=(self.settings.ui_font_family, -(23 if wide else 17), "bold")
-        )
-        self.trace_summary.configure(
-            wraplength=max(200, width - (size * 17 + (202 if wide else 150)))
-        )
+        meter.fit(self)
 
     def _review_trace(self):
         if self._monitor_active:
@@ -110,7 +59,7 @@ class LiveMonitorMixin(UiMixinTyping):
         frame = self.monitor_setup
         for widget in frame.winfo_children():
             widget.destroy()
-        frame.grid(row=2, column=0, columnspan=5, sticky="ew")
+        frame.grid(row=1, column=0, columnspan=6, sticky="ew")
         self.details_button.configure(text="Close")
         for i, (name, value) in enumerate(settings_lines(config)):
             row, col = divmod(i, 2)
@@ -128,9 +77,7 @@ class LiveMonitorMixin(UiMixinTyping):
     def _close_run_settings(self) -> None:
         self._details_config = None
         self.monitor_setup.grid_remove()
-        self.details_button.configure(
-            text="Run settings" if self.monitor.winfo_width() >= 980 else "Details"
-        )
+        self.details_button.configure(text="Details")
 
     def _refresh_live_monitor(self, *_args) -> None:
         if not hasattr(self, "monitor"):
@@ -145,20 +92,24 @@ class LiveMonitorMixin(UiMixinTyping):
                 if self._connected
                 else "Disconnected"
             ),
-            style="Caution.TLabel" if reading.warning else "Output.TLabel",
+            style=(
+                "Caution.TLabel"
+                if reading.warning
+                else "Powered.TLabel" if self._monitor_active else "Output.TLabel"
+            ),
         )
         measured_label, measured = reading.measured_label, reading.measured
         source_label, source = reading.source_label, reading.source
         badge = ""
         if config is None:
             name = "Measurement plot"
-            summary = "Run a measurement or restore a saved trace."
+            summary = "Ready for data" if self._connected else "Connect or import a trace"
             measured = source = "—"
             source_label, measured_label = "Source", "Reading"
         else:
             p = Program.from_config(config)
             name = trace.name if trace else p.name
-            summary = f"{p.description}   ·   {p.limit}"
+            summary = p.description
             if trace:
                 src, unit = p.units
                 timed = p.kind is SweepKind.CONSTANT_TIME
@@ -182,21 +133,35 @@ class LiveMonitorMixin(UiMixinTyping):
             else:
                 badge = self._run_state.capitalize()
         self.trace_name.configure(text=name[:32] + "…" if len(name) > 33 else name)
+        if config is not None:
+            current_live = not trace and config.measure_scpi == "CURR"
+            self.range_caption.configure(
+                text=range_caption(
+                    config,
+                    recorded=bool(trace),
+                    telemetry=current_live and self._effective_range_telemetry_enabled(),
+                    snapshot=self._current_range_snapshot() if current_live else None,
+                )
+            )
+            self.compliance_caption.configure(text=f"Compliance   {p.limit.removeprefix('Limit ')}")
+        else:
+            self.range_caption.configure(text="Range   —")
+            self.compliance_caption.configure(text="Compliance   —")
         if hasattr(self, "status_label"):
-            if trace:
-                # A prior job may be selected just after another job completed.
-                # Never place that other job's status under this dataset.
-                origin = "Simulator" if config.debug else "Trace"
+            if config is not None:
+                origin = "Simulator" if config.debug else "Serial"
                 label = f"{origin}   ·   {self._display_terminal(config.terminal.value).title()}   ·   {self._display_sense(config.sense_mode.value)}"
                 self.status_label.configure(textvariable="", text=label)
             else:
                 self.status_label.configure(textvariable=self.status)
-        self.trace_id_label.configure(text=f"Trace {trace.trace_id:02d}" if trace else "")
+        self.trace_id_label.configure(
+            text=f"TRACE  {trace.trace_id:02d}" if trace else "MEASUREMENT"
+        )
         self.trace_state.configure(text=badge, style="Review.TLabel" if trace else "State.TLabel")
-        if badge:
-            self.trace_state.grid()
-        else:
-            self.trace_state.grid_remove()
+        if badge and not self.trace_state.winfo_manager():
+            self.trace_state.pack(side="left", padx=(8, 0))
+        elif not badge and self.trace_state.winfo_manager():
+            self.trace_state.pack_forget()
         self.trace_summary.configure(text=summary)
         self.details_button.configure(state="normal" if config is not None else "disabled")
         for idx, (title, value) in enumerate(((measured_label, measured), (source_label, source))):
@@ -238,7 +203,7 @@ class LiveMonitorMixin(UiMixinTyping):
         if active != self._monitor_active:
             self._monitor_active = active
             self._close_run_settings()
-            self._show_nav("Plot")
+            self.bench.acquisition(active)
             sync_charts(self, active)
             self._refresh_time_history_live_controls()
         self._sync_tool_actions()

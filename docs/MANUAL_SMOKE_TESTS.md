@@ -25,11 +25,19 @@ Expected:
 
 1. Choose Simulator in Hardware. Change sense between two and four wires, confirm the diagram follows, then Connect.
 2. Open Edit setup. Run Step, then repeat with a second device name and the same source coordinates. Confirm the last source and measured value match the last CSV row for each selected trace.
-3. Edit the next device name and choose Done. Select the earlier result. Run settings must describe the recorded run and Next run must keep the new name. Disconnect and verify the live indicator changes while recorded data remains identifiable.
+3. Edit the next device name and change the step using an explicit unit. Verify Key changes against the selected trace. Select the earlier result. Details must describe the recorded run and Next run must keep the new name. Disconnect and verify the live indicator changes while recorded data remains identifiable.
 4. Reconnect. Enable Linear and Log and hover on Linear. Check the source coordinate on both, the signed difference against the two saved samples and the absence of a difference for unmatched coordinates. Check that the hover label is absent from exported images.
 5. Attempt a change of kind and cancel the existing-trace prompt. Verify the traces remain. Save or clear explicitly before changing to Adaptive. Enter two segments, enable Forward + reverse and check the total against the forward count with a single turning point.
-6. Open Time, change the acquisition profile, then Discard edits. Reopen and verify the earlier kind, timing and draft fields. An explicitly cleared trace stays cleared.
-7. Run Time and open View setup. Check fields are locked, STOP stays accessible and Back to plot preserves the live run. Confirm a fresh start clears stale live readings.
+6. Open Time, change the acquisition profile, then Discard. Reopen and verify the earlier kind, timing and draft fields. An explicitly cleared trace stays cleared.
+7. Run Time and open View setup. Check fields are locked, STOP stays accessible and Hide setup preserves the live run. After Stop check the draft is editable again. A wide window restores the previously open setup dock. A compact window shows the completed result. Confirm a fresh start clears stale live readings.
+
+## Editor boundaries
+
+1. While editing Step, enter `1 mA` for current compliance and `10 mV` for voltage step. Resize from a wide to a compact window and back, then Expand and Dock. Check all values and trace selections survive.
+2. Paste a voltage into the current compliance field. Immediately press Start. Check for an error, no new run, and the original invalid text still available for repair. Correct it and verify a valid simulator measurement. Cancel a large finite plan before allocation.
+3. In Adaptive add and remove rows, switch to Text, add an inline comment and return to Table. Edit a single cell, check the forward count and preview, and verify untouched lines and comments survive. Try more than five segments and use the paging controls.
+4. Save a Custom preset with known delay and trigger delay. Change both, switch to Fast, load the preset and verify the saved values reach the next configuration.
+5. Collapse Traces, fit the axes and export the plot. Reopen Traces, inspect View data and verify the full CSV count. Check compact Actions still exposes the same commands.
 
 ## Constant-Time / Time plot
 
