@@ -16,6 +16,9 @@ export interface Series {
   x: Float64Array;
   y: Float64Array;
   monotone: boolean;
+  view: PlotView;
+  useIndex: boolean;
+  limits: { xl: number; xh: number; yl: number; yh: number };
 }
 
 // Changing selection may switch source dimensions, but it must not reorder a
@@ -99,23 +102,78 @@ function resistance(points: XYPoint[], j: number, v: number, a: number) {
   );
 }
 
+// A held Time view has a fixed domain while the live Last N window advances.
+// Keep one neighbour on each side so clipped line segments remain continuous.
+export function timeWindow(
+  points: XYPoint[],
+  lastN: number,
+  useIndex: boolean,
+  held?: Range,
+) {
+  const end = points.length;
+  if (!held)
+    return { start: lastN > 0 ? Math.max(0, end - Math.floor(lastN)) : 0, end };
+  function lower(target: number) {
+    if (useIndex) return Math.max(0, Math.min(end, Math.ceil(target) - 1));
+    let lo = 0,
+      hi = end;
+    while (lo < hi) {
+      const i = (lo + hi) >>> 1;
+      if (points[i][2] < target) lo = i + 1;
+      else hi = i;
+    }
+    return lo;
+  }
+  return {
+    start: Math.max(0, lower(held.lo) - 1),
+    end: Math.min(end, lower(held.hi) + 2),
+  };
+}
+
+// Extend a displayed time history without reallocating and rescanning the
+// entire trace on every poll. Older views retain their original length.
+function extend(previous: Float64Array | undefined, length: number) {
+  if (!previous) return new Float64Array(length);
+  if (previous.buffer.byteLength >= length * Float64Array.BYTES_PER_ELEMENT)
+    return new Float64Array(previous.buffer, 0, length);
+  const buffer = new Float64Array(
+    length + Math.min(65536, Math.ceil(length / 4)),
+  );
+  buffer.set(previous);
+  return buffer.subarray(0, length);
+}
+
 export function project(
   trace: PlotTrace,
   view: PlotView,
   lastN: number,
   useIndex = false,
+  held?: Range,
+  previous?: Series,
 ): Series {
   const { points, mode } = trace;
-  const start =
-    view === "Time" && lastN > 0
-      ? Math.max(0, points.length - Math.floor(lastN))
-      : 0;
-  const x = new Float64Array(points.length - start);
-  const y = new Float64Array(x.length);
+  const { start, end } =
+    view === "Time"
+      ? timeWindow(points, lastN, useIndex, held)
+      : { start: 0, end: points.length };
+  const prefix =
+    view === "Time" &&
+    previous?.view === "Time" &&
+    previous.useIndex === useIndex &&
+    previous.trace.points === points &&
+    previous.start === start &&
+    previous.x.length < end - start
+      ? previous
+      : undefined;
+  const x = extend(prefix?.x, end - start);
+  const y = extend(prefix?.y, x.length);
+  const limits = prefix
+    ? { ...prefix.limits }
+    : { xl: Infinity, xh: -Infinity, yl: Infinity, yh: -Infinity };
   const v = mode === "VOLT" ? 0 : 1;
   const a = 1 - v;
-  let monotone = true;
-  for (let i = 0; i < x.length; ++i) {
+  let monotone = prefix?.monotone ?? true;
+  for (let i = prefix?.x.length ?? 0; i < x.length; ++i) {
     const j = i + start;
     const point = points[j];
     x[i] = view === "Time" ? (useIndex ? j + 1 : point[2]) : point[0];
@@ -126,8 +184,15 @@ export function project(
     else if (view === "V/I") y[i] = point[a] === 0 ? NaN : point[v] / point[a];
     else if (view === "dV/dI") y[i] = resistance(points, j, v, a);
     else y[i] = point[1];
+    // Retain the source range even across undefined derivative or V/I values.
+    if (!Number.isFinite(x[i])) continue;
+    limits.xl = Math.min(limits.xl, x[i]);
+    limits.xh = Math.max(limits.xh, x[i]);
+    if (!Number.isFinite(y[i])) continue;
+    limits.yl = Math.min(limits.yl, y[i]);
+    limits.yh = Math.max(limits.yh, y[i]);
   }
-  return { trace, x, y, start, monotone };
+  return { trace, x, y, start, monotone, limits, view, useIndex };
 }
 
 export interface Range {
@@ -158,17 +223,11 @@ export function bounds(series: Series[], view: PlotView): Extent | null {
     xh = -Infinity,
     yl = Infinity,
     yh = -Infinity;
-  for (const { x, y } of series) {
-    for (let i = 0; i < x.length; i++) {
-      if (!Number.isFinite(x[i])) continue;
-      // Retain the full applied source range even if dV/dI is undefined at
-      // the turning point or V/I is undefined at an endpoint.
-      xl = Math.min(xl, x[i]);
-      xh = Math.max(xh, x[i]);
-      if (!Number.isFinite(y[i])) continue;
-      yl = Math.min(yl, y[i]);
-      yh = Math.max(yh, y[i]);
-    }
+  for (const { limits } of series) {
+    xl = Math.min(xl, limits.xl);
+    xh = Math.max(xh, limits.xh);
+    yl = Math.min(yl, limits.yl);
+    yh = Math.max(yh, limits.yh);
   }
   return yl === Infinity
     ? null
@@ -234,7 +293,7 @@ export function units(unit: string, value: number) {
 }
 
 export function valueText(v: number, base: string) {
-  const { unit, scale } = units(base, v);
+  const { unit, scale } = units(base, Number(v.toPrecision(6)));
   return (
     String(Number((v / scale).toPrecision(6))).replace("-", "−") +
     (unit ? " " + unit : "")
@@ -305,4 +364,91 @@ export function axis(
       ticks.push({ value, label });
   }
   return { unit, ticks };
+}
+
+export type CursorPins = { id: string; a: number; b?: number };
+const finite = (n: number) => (Number.isFinite(n) ? n : null);
+
+export function cursorValues(trace: PlotTrace, index: number) {
+  const p = trace.points[index];
+  if (!p) return;
+  const v = finite(p[trace.mode === "VOLT" ? 0 : 1]);
+  const i = finite(p[trace.mode === "VOLT" ? 1 : 0]);
+  return {
+    v,
+    i,
+    r: i === null || i === 0 || v === null ? null : finite(v / i),
+    t: timingIssue(trace.points) ? null : finite(p[2]),
+  };
+}
+
+// A/B refers to the same trace in every view. Return signed electrical values
+// even in the log view, and distinguish a change of V/I from a local dV/dI.
+export function cursorDelta(trace: PlotTrace, a: number, b: number) {
+  const A = cursorValues(trace, a),
+    B = cursorValues(trace, b);
+  if (!A || !B) return;
+  const diff = (x: number | null, y: number | null) =>
+    x === null || y === null ? null : finite(y - x);
+  return {
+    v: diff(A.v, B.v),
+    i: diff(A.i, B.i),
+    t: diff(A.t, B.t),
+    r: diff(A.r, B.r),
+  };
+}
+
+// A single screen pixel may contain many real samples. Search across the
+// line width to hit narrow peaks and troughs without interpolating readings.
+// A linked chart has an exact x coordinate and no local pointer ordinate.
+export function sampleAt(
+  { x, y, monotone }: Series,
+  extent: Extent,
+  targetX: number,
+  targetY: number | undefined,
+  dx: number,
+  dy: number,
+) {
+  let first = monotone ? nearest(x, targetX) : 0,
+    end = monotone ? first + 1 : x.length;
+  if (monotone && targetY !== undefined) {
+    while (first > 0 && Math.abs(x[first - 1] - targetX) <= 3 * dx) first--;
+    while (end < x.length && Math.abs(x[end] - targetX) <= 3 * dx) end++;
+  }
+  let distance = Infinity,
+    best = -1;
+  for (let i = first; i < end; i++) {
+    if (
+      x[i] < extent.x.lo ||
+      x[i] > extent.x.hi ||
+      y[i] < extent.y.lo ||
+      y[i] > extent.y.hi ||
+      !Number.isFinite(y[i])
+    )
+      continue;
+    const d =
+      ((targetX - x[i]) / dx) ** 2 +
+      (targetY === undefined ? 0 : ((targetY - y[i]) / dy) ** 2);
+    if (d < distance) {
+      distance = d;
+      best = i;
+    }
+  }
+  return best < 0 ? undefined : { i: best, distance };
+}
+
+// V/I is a derived quantity. Avoid claiming pico-ohm changes caused by
+// rounding two ratios of an ideal resistor. Raw deltas remain untouched.
+export function resistanceDeltaText(
+  delta: number | null,
+  a: number | null,
+  b: number | null,
+) {
+  if (delta === null || a === null || b === null) return "—";
+  if (
+    delta !== 0 &&
+    Math.abs(delta) <= 2 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b))
+  )
+    return "≈0 Ω";
+  return valueText(delta, "Ω");
 }

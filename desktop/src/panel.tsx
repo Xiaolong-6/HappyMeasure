@@ -8,6 +8,9 @@ import {
   num,
   outputLabel,
   parts,
+  sourceLabel,
+  readLabel,
+  atLimit,
   shownSettings,
   source,
   statusLabel,
@@ -50,6 +53,10 @@ function snapshot(b: Bench) {
     route,
     output: outputLabel(b.output, b.verified, !!b.device?.debug),
     on: b.output,
+    sourceLabel: sourceLabel(c, t),
+    readLabel: readLabel(c, t),
+    atLimit: t && atLimit(t),
+    noTrip: t && !t.configIssue && !c.debug,
     source: parts(last?.[0] ?? NaN, source(c), true),
     read: parts(last?.[1] ?? NaN, measure(c), true),
     limit,
@@ -61,7 +68,7 @@ function snapshot(b: Bench) {
     time: (last?.[2] ?? 0).toFixed(2),
     n: num(t?.points.length ?? 0),
     no: t?.no,
-    problem: b.problem || t?.range?.warning,
+    problem: b.recovery.outputAlert || b.problem || t?.range?.warning,
   };
 }
 type View = ReturnType<typeof snapshot>;
@@ -94,7 +101,15 @@ export function usePanel(b: Bench) {
   }, []);
   useEffect(() => {
     channel?.postMessage(snapshot(b));
-  }, [b.current, b.output, b.active, b.verified, b.device, b.problem]);
+  }, [
+    b.current,
+    b.output,
+    b.active,
+    b.verified,
+    b.device,
+    b.problem,
+    b.outputFault,
+  ]);
   useEffect(() => {
     if (b.active && b.settings.openPanel) void openPanel().catch(b.error);
   }, [b.active]);
@@ -157,14 +172,19 @@ export function DetachedPanel() {
             {[v.source, v.read].map(([value, u], i) => (
               <div key={i}>
                 <label>
-                  {stale || !v.run ? "Last " : ""}
-                  {i ? "measurement" : "source"}
+                  {v.no && (stale || !v.run) ? "Last " : ""}
+                  {i ? v.readLabel : v.sourceLabel}
                 </label>
                 <div className="digits">
                   <span>{value}</span>
                   <small>{u}</small>
                 </div>
-                <p>{i ? v.range.join(" · ") : "Compliance · " + v.limit}</p>
+                <p>
+                  {i
+                    ? (v.atLimit ? "Reading ≥ limit" : v.range.join(" · ")) +
+                      (v.noTrip ? " · Trip unknown" : "")
+                    : "Limit set · " + v.limit}
+                </p>
               </div>
             ))}
           </div>

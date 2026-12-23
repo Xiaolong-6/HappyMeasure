@@ -8,6 +8,8 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { exactQuantity } from "./comparison";
+import { DraftChanges } from "./CompareSettings";
 import type { Bench } from "./useBench";
 import {
   defaults,
@@ -18,9 +20,6 @@ import {
   num,
   parse,
   programEnd,
-  shownSettings,
-  hasSettings,
-  type Trace,
   source,
   type Config,
   type Kind,
@@ -119,7 +118,7 @@ function Quantity({
     buffer && buffer.unit === unit && Object.is(value, buffer.parsed)
       ? buffer.raw
       : valid
-        ? fmt(value, unit)
+        ? exactQuantity(value, unit)
         : "";
   return (
     <Field label={label}>
@@ -132,7 +131,10 @@ function Quantity({
         style={!valid ? { borderColor: "#d34d48" } : undefined}
         title={
           unit
-            ? "Base unit " + unit + " · SI prefixes accepted with unit"
+            ? (valid ? raw + " · " : "") +
+              "Base unit " +
+              unit +
+              " · SI prefixes accepted with unit"
             : undefined
         }
         disabled={disabled}
@@ -612,75 +614,6 @@ export const currentProgram: Partial<Config> = {
   adaptive_remove_duplicates: defaults.adaptive_remove_duplicates,
 };
 
-function changes(c: Config, t?: Trace): Record<string, string> {
-  const { limit, route, nplc, shown } = shownSettings(c, t);
-  const u = source(c);
-  const result: Record<string, string> = {
-    Device: c.device_name,
-    Operator: c.operator || "—",
-    Source: u + " → " + measure(c),
-    Mode: shown(kinds[c.sweep_kind], "sweep_kind"),
-    Limit: limit,
-    Wiring: route,
-    NPLC: nplc,
-  };
-  if (!hasSettings(t, "sweep_kind")) return result;
-  if (c.sweep_kind === "STEP")
-    Object.assign(result, {
-      Start: shown(fmt(c.start, u), "start"),
-      Stop: shown(fmt(c.stop, u), "stop"),
-      Step: shown(fmt(c.step, u), "step"),
-    });
-  if (c.sweep_kind === "TIME")
-    Object.assign(result, {
-      Bias: shown(fmt(c.constant_value, u), "constant_value"),
-      Duration: shown(
-        c.continuous_time ? "Continuous" : fmt(c.duration_s, "s"),
-        "continuous_time",
-        "duration_s",
-      ),
-      Interval: shown(
-        c.fast_acquisition ? "Fast" : fmt(c.interval_s, "s"),
-        "fast_acquisition",
-        "interval_s",
-      ),
-    });
-  else result.Reverse = shown(c.hysteresis ? "Yes" : "No", "hysteresis");
-  return result;
-}
-
-function Diff({ b }: { b: Bench }) {
-  if (!b.current || b.active) return null;
-  const a = changes(b.current.config, b.current),
-    z = changes(b.config);
-  const keys = [...new Set([...Object.keys(a), ...Object.keys(z)])].filter(
-    (k) => a[k] !== z[k],
-  );
-  if (!keys.length) return null;
-  return (
-    <div className="diff">
-      <table style={{ tableLayout: "fixed", width: "100%" }}>
-        <thead>
-          <tr>
-            <th>Key changes</th>
-            <th>Trace {b.current.no}</th>
-            <th>Next run</th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((k) => (
-            <tr key={k}>
-              <td>{k}</td>
-              <td title={a[k]}>{a[k] ?? "—"}</td>
-              <td title={z[k]}>{z[k] ?? "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function Preview({ b }: { b: Bench }) {
   const { config: c, preview } = b;
   const [expanded, toggle] = useState(c.sweep_kind === "ADAPTIVE");
@@ -791,101 +724,103 @@ export function Setup({
           </button>
         </div>
       </div>
-      <fieldset
-        className="stack"
-        disabled={locked}
-        style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}
-      >
-        <div className="modes">
-          <Seg
-            labels={names.map((k) => kinds[k])}
-            value={kinds[c.sweep_kind]}
-            set={(s) =>
-              patch({ sweep_kind: names.find((k) => kinds[k] === s)! })
-            }
-          />
-        </div>
-        <div className="pair">
-          <Field label="Device">
-            <input
-              value={draft.device_name}
-              onChange={(e) => patch({ device_name: e.target.value })}
-            />
-          </Field>
-          <Field label="Operator">
-            <input
-              value={draft.operator}
-              placeholder="Optional"
-              onChange={(e) => patch({ operator: e.target.value })}
-            />
-          </Field>
-        </div>
-        <div className="pair">
-          <Field label="Source → Measure">
-            <select
-              value={c.mode}
-              onChange={(e) => switchMode(e.target.value as Config["mode"])}
-            >
-              <option value="VOLT">Voltage → A</option>
-              <option value="CURR">Current → V</option>
-            </select>
-          </Field>
-          <Quantity
-            label="Compliance"
-            unit={measure(c)}
-            value={draft.compliance}
-            set={(v) => patch({ compliance: v })}
-          />
-        </div>
-        <div className="rule" />
-        {c.sweep_kind === "STEP" && (
-          <div className="triple">
-            <Quantity
-              label="Start"
-              unit={source(c)}
-              value={c.start}
-              set={(v) => patch({ start: v })}
-            />
-            <Quantity
-              label="Stop"
-              unit={source(c)}
-              value={c.stop}
-              set={(v) => patch({ stop: v })}
-            />
-            <Quantity
-              label="Step"
-              unit={source(c)}
-              value={c.step}
-              set={(v) => patch({ step: v })}
+      <div className="setupBody">
+        <fieldset
+          className="stack"
+          disabled={locked}
+          style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}
+        >
+          <div className="modes">
+            <Seg
+              labels={names.map((k) => kinds[k])}
+              value={kinds[c.sweep_kind]}
+              set={(s) =>
+                patch({ sweep_kind: names.find((k) => kinds[k] === s)! })
+              }
             />
           </div>
-        )}
-        {c.sweep_kind === "TIME" && (
-          <Time
-            c={{
-              ...c,
-              duration_s: draft.duration_s,
-              interval_s: draft.interval_s,
-            }}
-            patch={patch}
-            canFast={canFast}
-          />
-        )}
-        {c.sweep_kind === "ADAPTIVE" && <Adaptive key={c.mode} b={b} />}
-        {c.sweep_kind !== "TIME" && (
-          <Check
-            label="Forward + reverse"
-            on={c.hysteresis}
-            set={(v) => patch({ hysteresis: v })}
-          />
-        )}
-        {!canFast && (c.custom_acquisition || c.fast_acquisition) && (
-          <div className="warning">Choose Standard for this instrument.</div>
-        )}
-        <Preview key={c.sweep_kind} b={b} />
-        <Ranges c={c} patch={patch} />
-      </fieldset>
-      <Diff b={b} />
+          <div className="pair">
+            <Field label="Device">
+              <input
+                value={draft.device_name}
+                onChange={(e) => patch({ device_name: e.target.value })}
+              />
+            </Field>
+            <Field label="Operator">
+              <input
+                value={draft.operator}
+                placeholder="Optional"
+                onChange={(e) => patch({ operator: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="pair">
+            <Field label="Source → Measure">
+              <select
+                value={c.mode}
+                onChange={(e) => switchMode(e.target.value as Config["mode"])}
+              >
+                <option value="VOLT">Voltage → A</option>
+                <option value="CURR">Current → V</option>
+              </select>
+            </Field>
+            <Quantity
+              label="Compliance"
+              unit={measure(c)}
+              value={draft.compliance}
+              set={(v) => patch({ compliance: v })}
+            />
+          </div>
+          <div className="rule" />
+          {c.sweep_kind === "STEP" && (
+            <div className="triple">
+              <Quantity
+                label="Start"
+                unit={source(c)}
+                value={c.start}
+                set={(v) => patch({ start: v })}
+              />
+              <Quantity
+                label="Stop"
+                unit={source(c)}
+                value={c.stop}
+                set={(v) => patch({ stop: v })}
+              />
+              <Quantity
+                label="Step"
+                unit={source(c)}
+                value={c.step}
+                set={(v) => patch({ step: v })}
+              />
+            </div>
+          )}
+          {c.sweep_kind === "TIME" && (
+            <Time
+              c={{
+                ...c,
+                duration_s: draft.duration_s,
+                interval_s: draft.interval_s,
+              }}
+              patch={patch}
+              canFast={canFast}
+            />
+          )}
+          {c.sweep_kind === "ADAPTIVE" && <Adaptive key={c.mode} b={b} />}
+          {c.sweep_kind !== "TIME" && (
+            <Check
+              label="Forward + reverse"
+              on={c.hysteresis}
+              set={(v) => patch({ hysteresis: v })}
+            />
+          )}
+          {!canFast && (c.custom_acquisition || c.fast_acquisition) && (
+            <div className="warning">Choose Standard for this instrument.</div>
+          )}
+          <Preview key={c.sweep_kind} b={b} />
+          <Ranges c={c} patch={patch} />
+        </fieldset>
+      </div>
+      <DraftChanges b={b} />
     </aside>
   );
 }

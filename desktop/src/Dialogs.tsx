@@ -6,6 +6,7 @@ import {
   Recovery,
   Updates,
 } from "./DeskTools";
+import { CompareSettings } from "./CompareSettings";
 import { openPanel } from "./panel";
 import { statusLabel, type Plan } from "./model";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +29,11 @@ import { columnNames, FileInput } from "./Workspace";
 import { call } from "./bridge";
 import {
   connectionFields,
+  sourceLabel,
+  readLabel,
+  storageState,
+  outputLabel,
+  atLimit,
   shownSettings,
   hasSettings,
   fmt,
@@ -220,6 +226,15 @@ function Details({
         : source(c) + " → " + measure(c),
     ],
     ["Compliance", limit],
+    ...(trace
+      ? [
+          ["Source column", sourceLabel(c, trace)],
+          ["Reading", readLabel(c, trace)],
+          ["Compliance trip", "Not reported"],
+          ["Storage", storageState(trace)],
+          ...(trace.origin ? [["Setup based on", trace.origin]] : []),
+        ]
+      : []),
     ["Terminals", route],
     ["Integration", hasSettings(trace, "nplc") ? nplc + " NPLC" : "Unknown"],
     ["Delay", shown(fmt(c.delay_s, "s"), "delay_s")],
@@ -352,10 +367,13 @@ function Presets({ b }: Props) {
             <button
               className="outline"
               onClick={() => {
-                b.replaceDraft({
-                  ...item.config,
-                  ...connectionFields(b.draft),
-                });
+                b.replaceDraft(
+                  {
+                    ...item.config,
+                    ...connectionFields(b.draft),
+                  },
+                  "Preset · " + item.name,
+                );
                 b.setSetup(true);
                 b.open("");
               }}
@@ -491,7 +509,7 @@ function TraceActions({ b }: Props) {
       </button>
       <button
         className="outline"
-        disabled={!t.points.length}
+        disabled={!t.points.length || !!t.recovering}
         onClick={async () => {
           await b.retryBackup(t.id);
         }}
@@ -501,19 +519,19 @@ function TraceActions({ b }: Props) {
       {t.configIssue && <div className="warning">{t.configIssue}</div>}
       <button
         className="outline"
-        disabled={!!t.configIssue}
-        onClick={() => {
-          if (t.configIssue) return;
-          b.replaceDraft({ ...t.config, ...connectionFields(b.draft) });
-          b.setSetup(true);
-          b.open("");
-        }}
+        disabled={b.outputFault || !!t.configIssue || !!t.recovering}
+        onClick={() => b.reuse(t)}
       >
         Copy settings to next run
       </button>
+      {storageState(t) === "In memory" && (
+        <div className="warning">
+          No saved copy. Removing this trace discards its readings.
+        </div>
+      )}
       <button
         className="danger"
-        disabled={!!t.backupError}
+        disabled={!!t.backupError || !!t.recovering}
         onClick={() => (confirm ? void b.remove(t.id) : set(true))}
       >
         <Trash2 />
@@ -530,7 +548,8 @@ function FrontPanel({ b }: Props) {
       <div className="between">
         <b>{b.device?.label ?? "Disconnected"}</b>
         <span>
-          Output {b.output === null ? "unknown" : b.output ? "on" : "off"}
+          Output{" "}
+          {outputLabel(b.output, b.verified, !!b.device?.debug).toLowerCase()}
         </span>
       </div>
       <p>Verify physical output on the instrument.</p>
@@ -609,12 +628,14 @@ function Body({ b }: Props) {
   switch (b.modal) {
     case "Classic import":
       return <Classic b={b} />;
+    case "Compare settings":
+      return <CompareSettings b={b} />;
     case "Recovery":
       return <Recovery b={b} />;
     case "Import review":
       return <Duplicates b={b} />;
     case "Hardware":
-      return <Hardware b={b} />;
+      return b.outputFault ? <Recovery b={b} /> : <Hardware b={b} />;
     case "Details":
       return (
         <>
@@ -647,6 +668,12 @@ function Body({ b }: Props) {
               {t.error && <div className="warning">{t.error}</div>}
             </>
           )}
+          {t && atLimit(t) && (
+            <div className="warning">
+              The last reading is at or above the set limit. No trip flag is
+              reported.
+            </div>
+          )}
           {t?.warning && <div className="warning">{t.warning}</div>}
         </>
       );
@@ -665,7 +692,7 @@ function Body({ b }: Props) {
             </button>
             <button
               className="danger"
-              disabled={b.busy || !b.preview}
+              disabled={b.busy || !b.preview || b.outputFault || !!b.incomplete}
               onClick={() => b.start(true)}
             >
               Enable output and start
@@ -852,6 +879,7 @@ export function Dialogs({ b }: Props) {
           </div>
           <div className="stack content">
             <Body b={b} />
+            {b.loading && <strong role="status">{b.loading}</strong>}
             {b.problem && <div className="warning">{b.problem}</div>}
           </div>
           {b.active && (

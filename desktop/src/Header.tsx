@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
+  ShieldAlert,
+  RefreshCcw,
   BookOpen,
   ChartSpline,
   CheckCircle2,
@@ -24,6 +26,9 @@ import {
 } from "lucide-react";
 import {
   estimate,
+  atLimit,
+  readLabel,
+  sourceLabel,
   programEnd,
   shownSettings,
   outputLabel,
@@ -168,11 +173,17 @@ export function Header({ b }: { b: Bench }) {
         className="hardware"
         title="Hardware"
         aria-label="Hardware"
-        onClick={() => b.open("Hardware")}
-        disabled={!!b.active || b.busy}
+        onClick={() => b.open(b.outputFault ? "Recovery" : "Hardware")}
+        disabled={!!b.active || b.busy || !!b.incomplete || b.outputFault}
       >
         {b.device ? <PlugZap /> : <Unplug />}
-        {!b.device ? "Connect" : b.device.debug ? "Simulator" : b.config.port}
+        {b.outputFault
+          ? "Disconnected"
+          : !b.device
+            ? "Connect"
+            : b.device.debug
+              ? "Simulator"
+              : b.config.port}
         <ChevronDown />
       </button>
       <button
@@ -181,7 +192,7 @@ export function Header({ b }: { b: Bench }) {
           (b.output === true ? "on" : b.output === null ? "unknown" : "")
         }
         title="Output command status. Verify at the instrument."
-        onClick={() => b.open("Front panel")}
+        onClick={() => b.open(b.outputFault ? "Recovery" : "Front panel")}
       >
         <Power />
         Output{" "}
@@ -213,9 +224,10 @@ export function Meter({
     c = t?.config ?? b.config,
     pt = t?.points.at(-1),
     state = t?.state ?? "idle";
-  const live = !!b.active,
-    what = measure(c) === "A" ? "current" : "voltage";
-  const prefix = live ? "" : pt ? "Last " : "";
+  const live = !!b.active;
+  const prefix = live ? "" : t && pt ? "Last " : "";
+  const first = !t && b.preview?.values[0];
+  const lastAtLimit = t && atLimit(t);
   const {
     range: [rangeName, rangeValue],
     route,
@@ -223,16 +235,25 @@ export function Meter({
     limit,
   } = shownSettings(c, t);
   return (
-    <section className={"meter " + (enlarge ? "large" : "")}>
+    <section
+      className={
+        "meter " + (enlarge ? "large" : "") + (b.outputFault ? " fault" : "")
+      }
+    >
       <div className="identity">
         <div className="row tagLine">
-          <span>{t ? "Trace " + t.no : "Next run"}</span>
+          <span>
+            {t ? "Trace " + t.no : "Next run"}
+            {t && !t.visible ? " · hidden" : ""}
+          </span>
           <em className={state}>
             {state === "completed" ? <CheckCircle2 /> : <i />}
             {t?.pausePending ? "Pausing" : statusLabel[state]}
           </em>
         </div>
-        <h1 title={c.device_name}>{c.device_name}</h1>
+        <h1 title={t ? t.name + " · " + c.device_name : c.device_name}>
+          {t?.name || c.device_name}
+        </h1>
         <div className="subMeter">
           <span>{program}</span>
           <i />
@@ -244,20 +265,40 @@ export function Meter({
         </div>
       </div>
       <div className="readout">
-        <label>{prefix}source</label>
-        <Digits n={pt?.[0]} u={source(c)} />
+        <label>
+          {prefix}
+          {sourceLabel(c, t)}
+        </label>
+        <Digits
+          n={pt?.[0] ?? (typeof first === "number" ? first : undefined)}
+          u={source(c)}
+        />
         <div className="subMeter">
-          Compliance <b>{limit}</b>
+          Limit set <b>{limit}</b>
         </div>
       </div>
       <div className="readout measured">
         <label>
           {prefix}
-          {what}
+          {readLabel(c, t)}
         </label>
         <Digits n={pt?.[1]} u={measure(c)} />
         <div className="subMeter">
-          {rangeName} <b>{rangeValue}</b>
+          {lastAtLimit ? (
+            <b
+              className="threshold"
+              title="The reading is at or above the setting. No trip flag is reported."
+            >
+              Reading ≥ limit
+            </b>
+          ) : (
+            <>
+              {rangeName} <b>{rangeValue}</b>
+            </>
+          )}
+          {t && !c.debug && !t.configIssue && (
+            <span className="tripStatus">· Trip unknown</span>
+          )}
         </div>
       </div>
       {!enlarge && (
@@ -295,6 +336,36 @@ export function Footer({ b }: { b: Bench }) {
         ? (t.activeElapsedS ?? t.points.at(-1)?.[2] ?? 0) / c.duration_s
         : 0
     : 0;
+  if (!live && (b.outputFault || b.incomplete)) {
+    const fault = b.outputFault;
+    return (
+      <footer className="blockedFooter" role="alert">
+        <ShieldAlert />
+        <div className="summary">
+          <b>
+            {fault
+              ? "Output unconfirmed"
+              : "Incomplete trace · " + b.incomplete?.no}
+          </b>
+          <span>
+            {fault
+              ? "Check the instrument before reconnecting."
+              : "Verify output and recover remaining readings before reconnecting."}
+          </span>
+        </div>
+        <div className="runActions">
+          <button
+            className="danger reviewAction"
+            disabled={b.busy}
+            onClick={() => (fault ? b.open("Recovery") : void b.retrySync())}
+          >
+            {fault ? <ShieldAlert /> : <RefreshCcw />}
+            {fault ? "Review shutdown" : "Recover trace"}
+          </button>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer>
       {live && (
@@ -352,7 +423,7 @@ export function Footer({ b }: { b: Bench }) {
           onClick={() => (b.device ? void b.start() : b.open("Hardware"))}
           disabled={live || b.busy || !!(b.device && (!b.preview || b.invalid))}
         >
-          <Play fill="currentColor" />
+          {b.device ? <Play fill="currentColor" /> : <PlugZap />}
           {b.device ? "Start" : "Connect"}
         </button>
         <button

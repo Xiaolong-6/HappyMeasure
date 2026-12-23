@@ -4,9 +4,12 @@ import {
   difference,
   envelope,
   nearest,
+  sampleAt,
   project,
   needsPointIndex,
   timingIssue,
+  timeWindow,
+  type CursorPins,
   valueText,
 } from "./plotMath";
 import type { PlotView, PlotTrace, Extent, Series } from "./plotMath";
@@ -18,6 +21,10 @@ export interface ChartOptions {
   markers: boolean;
   lastN: number;
   sourceMode?: PlotTrace["mode"];
+  selectedId?: string;
+  highlightId?: string;
+  emptyState?: { title: string; hint: string };
+  cursors?: { active: boolean; pair?: CursorPins };
 }
 
 const light = {
@@ -117,6 +124,45 @@ function quantities(view: PlotView, mode: PlotTrace["mode"], index: boolean) {
   return { xLabel, xUnit, yLabel, yUnit };
 }
 
+// Samples are immutable triples appended to the same array through a run.
+// Reuse completed geometry on hover, selection and updates of other traces.
+// The canvas owns the cache so closing a view releases its projected arrays.
+type Layers = {
+  key: string;
+  data: Series;
+  indices?: number[] | null;
+  pixels?: string;
+};
+const projectionCache = new WeakMap<
+  HTMLCanvasElement,
+  WeakMap<PlotTrace["points"], Layers>
+>();
+function projection(
+  canvas: HTMLCanvasElement,
+  trace: PlotTrace,
+  view: PlotView,
+  lastN: number,
+  index: boolean,
+  held?: Extent["x"],
+) {
+  let cache = projectionCache.get(canvas);
+  if (!cache) projectionCache.set(canvas, (cache = new WeakMap()));
+  const { start, end } =
+    view === "Time"
+      ? timeWindow(trace.points, lastN, index, held)
+      : { start: 0, end: trace.points.length };
+  const key = [trace.mode, view, index, start, end].join("/");
+  let layer = cache.get(trace.points);
+  if (!layer || layer.key !== key) {
+    layer = {
+      key,
+      data: project(trace, view, lastN, index, held, layer?.data),
+    };
+    cache.set(trace.points, layer);
+  }
+  return layer;
+}
+
 export function paint(
   canvas: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
@@ -135,7 +181,10 @@ export function paint(
   const index = view === "Time" && needsPointIndex(matching, mode);
   const reason =
     index && matching.map((t) => timingIssue(t.points)).find(Boolean);
-  const series = matching.map((t) => project(t, view, lastN, index));
+  const layers = matching.map((t) =>
+    projection(canvas, t, view, lastN, index, zoom?.x),
+  );
+  const series = layers.map(({ data }, i) => ({ ...data, trace: matching[i] }));
   const { xLabel, xUnit, yLabel, yUnit } = quantities(view, mode, index);
   const log = view === "Log";
   const data = bounds(series, view);
@@ -215,16 +264,26 @@ export function paint(
   else c.fillText(yAxis.unit, 0, 0);
   c.restore();
 
-  c.save();
-  c.beginPath();
-  c.rect(left, top, width, height);
-  c.clip();
-  c.lineWidth = 1.95;
-  c.lineJoin = "round";
-  c.lineCap = "round";
-  for (const s of series) {
+  const pixelKey = [left, dx, extent.x.lo, width].join("/");
+  const samples = new Map<Series, number[] | null>();
+  for (const [j, s] of series.entries()) {
+    const layer = layers[j];
+    if (layer.pixels !== pixelKey) {
+      layer.indices = s.x.length > width * 2 ? envelope(s, X) : null;
+      layer.pixels = pixelKey;
+    }
+    samples.set(s, layer.indices ?? null);
+  }
+  function drawSeries(c: Context, s: Series, weight: number) {
+    c.save();
+    c.beginPath();
+    c.rect(left, top, width, height);
+    c.clip();
+    c.lineWidth = weight;
+    c.lineJoin = "round";
+    c.lineCap = "round";
     const { x, y, trace } = s;
-    const indices = x.length > width * 2 ? envelope(s, X) : null;
+    const indices = samples.get(s);
     const length = indices?.length ?? x.length;
     c.beginPath();
     c.strokeStyle = trace.color;
@@ -251,19 +310,28 @@ export function paint(
       const px = X(x[i]),
         py = Y(y[i]);
       if (inside({ x: px, y: py }))
-        dot(c, px, py, length < width / 10 ? 2.8 : 1.9, trace.color);
+        dot(
+          c,
+          px,
+          py,
+          (length < width / 10 ? 2.8 : 1.9) * (weight / 1.95),
+          trace.color,
+        );
     }
+
+    c.restore();
   }
-  c.restore();
+  for (const s of series) drawSeries(c, s, 1.95);
   if (!data) {
     const xx = left + width / 2,
       yy = top + height / 2;
     const title = series.length
       ? "No finite values in this view"
-      : "Ready to plot";
+      : (options.emptyState?.title ?? "Ready to plot");
     const hint = series.length
       ? "Choose another view or acquire more points."
-      : "Start a measurement or import a CSV trace.";
+      : (options.emptyState?.hint ??
+        "Start a measurement or import a CSV trace.");
     const tall = height > 100 && width > 250;
     const box = Math.min(width - 8, tall ? 306 : 210);
     const hh = tall ? 72 : 30;
@@ -292,29 +360,126 @@ export function paint(
     );
   }
 
-  function cursor(point: Point | null, linked?: number) {
-    o.clearRect(0, 0, w, h);
+  // Hit testing for selecting curves follows the displayed polyline, including
+  // sparse segments. Measurements always snap to original samples below.
+  function pickCurve(point: Point) {
+    if (!inside(point)) return;
+    let id: string | undefined;
+    let best = 9 ** 2;
+    for (const s of series) {
+      const indices = samples.get(s);
+      let prev: Point | undefined;
+      for (let j = 0; j < (indices?.length ?? s.x.length); j++) {
+        const i = indices ? indices[j] : j,
+          x = X(s.x[i]),
+          y = Y(s.y[i]);
+        if (!Number.isFinite(x + y)) {
+          prev = undefined;
+          continue;
+        }
+        const vx = (prev?.x ?? x) - x,
+          vy = (prev?.y ?? y) - y;
+        const u = Math.max(
+          0,
+          Math.min(
+            1,
+            ((point.x - x) * vx + (point.y - y) * vy) /
+              (vx * vx + vy * vy || 1),
+          ),
+        );
+        const score = (x + u * vx - point.x) ** 2 + (y + u * vy - point.y) ** 2;
+        if (score < best) {
+          best = score;
+          id = s.trace.id;
+        }
+        prev = { x, y };
+      }
+    }
+    return id;
+  }
+
+  function pickSample(point: Point | null, linked?: number) {
     if (!data || (linked == null && (!point || !inside(point)))) return;
     const target = linked ?? extent.x.lo + (point!.x - left) * dx;
     let selected: { s: Series; i: number } | undefined;
     let distance = Infinity;
+    const lock = options.cursors?.pair?.id;
     for (const s of series) {
-      const { x, y, monotone } = s;
-      const first = monotone ? nearest(x, target) : 0;
-      const end = monotone ? first + 1 : x.length;
-      for (let i = first; i < end; i++) {
-        const px = X(x[i]),
-          py = Y(y[i]);
-        if (!inside({ x: px, y: py })) continue;
-        const score =
-          Math.abs(target - x[i]) / dx +
-          (point && !monotone ? Math.abs(point.y - py) : 0);
-        if (score < distance) {
-          distance = score;
-          selected = { s, i };
-        }
+      if (lock && lock !== s.trace.id) continue;
+      const hit = sampleAt(
+        s,
+        extent,
+        target,
+        point ? extent.y.lo + (bottom - point.y) * dy : undefined,
+        dx,
+        dy,
+      );
+      if (hit && hit.distance < distance) {
+        distance = hit.distance;
+        selected = { s, i: hit.i };
       }
     }
+    return selected;
+  }
+
+  function drawPins(pair: CursorPins) {
+    const s = series.find((t) => t.trace.id === pair.id);
+    if (!s) return;
+    const colors = dark ? ["#53e1c4", "#ffb776"] : ["#007871", "#af520f"];
+    const placed: Point[] = [];
+    o.save();
+    o.font = "650 11px " + ui;
+    o.textAlign = "center";
+    for (const [j, n] of [pair.a, pair.b].entries()) {
+      if (n === undefined) continue;
+      const i = n - s.start,
+        x = X(s.x[i]),
+        y = Y(s.y[i]);
+      if (!inside({ x, y })) continue;
+      const color = colors[j];
+      const labelX = Math.max(left + 10, Math.min(right - 10, x));
+      const other = placed.find((p) => Math.abs(labelX - p.x) < 22);
+      const lower = other
+        ? other.y === top + 12
+        : y - top < 30 || (zoom && right - labelX < 132);
+      const labelY = lower ? bottom - 12 : top + 12;
+      placed.push({ x: labelX, y: labelY });
+      o.lineWidth = 1.2;
+      o.setLineDash([5, 3]);
+      line(o, x, top, x, bottom, color);
+      o.setLineDash([]);
+      dot(o, x, y, 5, color, ink.bg);
+      o.fillStyle = color;
+      o.beginPath();
+      o.roundRect(labelX - 9, labelY - 9, 18, 18, 4);
+      o.fill();
+      o.fillStyle = ink.bg;
+      o.fillText(j ? "B" : "A", labelX, labelY);
+    }
+    o.restore();
+  }
+
+  function cursor(point: Point | null, linked?: number) {
+    o.clearRect(0, 0, w, h);
+    const pair = options.cursors?.pair;
+    // Keep persistent emphasis on the overlay only, so PNG exports always
+    // show every trace at normal opacity regardless of hover or selection.
+    const active = series.find(
+      (s) =>
+        s.trace.id === (options.highlightId ?? pair?.id ?? options.selectedId),
+    );
+    if (active && series.length > 1) {
+      if (options.highlightId) {
+        o.save();
+        o.fillStyle = ink.bg;
+        o.globalAlpha = 0.5;
+        o.fillRect(left, top, width, height);
+        o.restore();
+      }
+      drawSeries(o, active, 2.7);
+    }
+    if (pair) drawPins(pair);
+    const selected = pickSample(point, linked);
     if (!selected) return;
     const { s, i } = selected;
     const source = s.x[i];
@@ -329,6 +494,11 @@ export function paint(
     line(o, posX, top, posX, bottom, ink.cross);
     if (point) line(o, left, posY, right, posY, ink.cross);
     o.setLineDash([]);
+    if (options.cursors?.active) {
+      dot(o, posX, posY, 4.7, s.trace.color, ink.bg);
+      o.restore();
+      return s.monotone ? source : undefined;
+    }
     const hits: { no: string; name: string; color: string; value: number }[] =
       [];
     for (const t of series) {
@@ -425,5 +595,5 @@ export function paint(
       return null;
     return { x: { lo: loX, hi: hiX }, y: { lo: loY, hi: hiY } };
   }
-  return { cursor, zoomAt, inside };
+  return { cursor, zoomAt, inside, pickCurve, pickSample };
 }

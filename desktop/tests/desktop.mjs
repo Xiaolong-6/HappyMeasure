@@ -18,6 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { inspectTraces, inspectLive } from "./bench-workflows.mjs";
 import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -397,6 +398,7 @@ async function timed(kind, seconds) {
     await plot.waitFor({ state: "hidden" });
   }
   if (kind === "visible") {
+    await inspectLive(page);
     await until(
       () => run.points.length >= 5001,
       "over 5,000 live points",
@@ -512,6 +514,11 @@ async function workflows() {
   await finished();
   check(run.count === 21, "SI point count");
   await exportAndCompare();
+  await until(
+    async () =>
+      (await ui(".trace-table tbody .storage").innerText()) === "Exported",
+    "saved marker",
+  );
   stage = "Import CSV";
   await ui(".traceBar input[type=file]").setInputFiles(saved);
   await button("dialog", /Skip duplicates/).click();
@@ -521,12 +528,20 @@ async function workflows() {
   await button("dialog", /Keep copies/).click();
   await checkRows(2);
   check((await count()) === 21, "Wrong import count");
+  check(
+    (await ui(".trace-table tbody .storage").innerText()) === "Imported",
+    "Missing import source",
+  );
   stage = "Restore backup";
   await nav("Restore");
   await ui("dialog[open] button.listItem").click();
   await button("dialog", /Keep copies/).click();
   await checkRows(3);
   check((await count()) === 21, "Wrong restore count");
+  check(
+    (await ui(".trace-table tbody .storage").innerText()) === "Restored",
+    "Missing restore source",
+  );
   stage = "Presets";
   await nav("Presets");
   await ui("dialog input").fill("Short sweep");
@@ -591,8 +606,12 @@ async function workflows() {
   await exportAndCompare();
   await ui(".toast").waitFor({ state: "hidden" });
   stage = "Resize";
-  for (const width of [800, 940, 1024, 1200, 1280, 1440, 1600]) {
-    await page.setViewportSize({ width, height: width < 1050 ? 640 : 860 });
+  for (const width of [800, 940, 1024, 1200, 1280, 1366, 1440, 1600, 3840]) {
+    await page.setViewportSize({
+      width,
+      height:
+        width < 1050 ? 640 : width === 1366 ? 768 : width === 3840 ? 2160 : 860,
+    });
     await sleep(100);
     const result = await page.evaluate(() =>
       ["header", ".plotBar", "footer", ".commands", ".meter", ".workspace"].map(
@@ -888,6 +907,8 @@ async function exercise() {
     (await page.locator(".trace-table tbody tr").count()) >= 2,
     "Missing comparison trace",
   );
+  stage = "Linked trace review";
+  await inspectTraces(page, capture);
   await ui(".view-log").click();
   await capture("Step-Comparison");
   const frame = await ui(".plotArea canvas").boundingBox();

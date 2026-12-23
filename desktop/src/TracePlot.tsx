@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { RotateCcw } from "lucide-react";
+import type { PlotCursors } from "./plotCursors";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { paint, type ChartOptions } from "./plotCanvas";
 import { needsPointIndex, type Extent } from "./plotMath";
 
@@ -9,6 +11,9 @@ interface PlotProps extends ChartOptions {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   cursorGroup?: string;
   scrollable?: boolean;
+  cursors?: PlotCursors;
+  onSelectTrace?: (id: string) => void;
+  onManualChange?: (held: boolean) => void;
 }
 type Pointer = { x: number; y: number };
 
@@ -23,12 +28,29 @@ function mount(
   base: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
   initial: PlotProps,
+  setManual: (manual: boolean) => void,
 ) {
   let options = initial;
   let axis = axisKey(initial);
   let zoom: Extent | null = null;
+  let linked: number | undefined;
+  function setZoom(next: Extent | null) {
+    const changed = !!next !== !!zoom;
+    zoom = next;
+    if (changed) {
+      setManual(!!zoom);
+      options.onManualChange?.(!!zoom);
+    }
+  }
   let chart: ReturnType<typeof paint>;
-  let drag: { from: Pointer; original: NonNullable<typeof chart> } | undefined;
+  let drag:
+    | {
+        id: number;
+        moved: boolean;
+        from: Pointer;
+        original: NonNullable<typeof chart>;
+      }
+    | undefined;
   let pointer: Pointer | null = null;
   let frame = 0;
   let repaint = false;
@@ -46,8 +68,10 @@ function mount(
   }
   function receive(event: Event) {
     const { origin, group: key, value } = (event as CustomEvent).detail;
-    if (origin !== overlay && group() === key && !drag && !pointer)
+    if (origin !== overlay && group() === key && !drag && !pointer) {
+      linked = value;
       chart?.cursor(null, value);
+    }
   }
 
   // At most one paint per animation frame. Cursor-only changes touch the
@@ -59,8 +83,9 @@ function mount(
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (repaint) chart = paint(base, overlay, options, zoom);
-      repaint = false;
       if (pointer) broadcast(chart?.cursor(pointer));
+      else if (repaint) chart?.cursor(null, linked);
+      repaint = false;
     });
   }
   function position(event: MouseEvent) {
@@ -69,30 +94,54 @@ function mount(
   }
   function leave() {
     pointer = null;
+    linked = undefined;
     chart?.cursor(null);
     broadcast();
   }
   function down(event: PointerEvent) {
-    if (!chart || event.button !== 0) return;
+    if (!chart || event.button !== 0 || drag) return;
     if (options.scrollable && event.pointerType === "touch") return;
     const from = position(event);
     if (!chart.inside(from)) return;
     leave();
-    drag = { from, original: chart };
+    drag = { id: event.pointerId, moved: false, from, original: chart };
     overlay.setPointerCapture(event.pointerId);
     overlay.style.cursor = "grabbing";
   }
   function move(event: PointerEvent) {
     const p = position(event);
     if (drag) {
-      zoom = drag.original.zoomAt(drag.from, 1, {
+      if (event.pointerId !== drag.id) return;
+      if (!drag.moved && Math.hypot(p.x - drag.from.x, p.y - drag.from.y) < 4)
+        return;
+      drag.moved = true;
+      const next = drag.original.zoomAt(drag.from, 1, {
         x: p.x - drag.from.x,
         y: p.y - drag.from.y,
       });
+      if (next) setZoom(next);
       request(true);
     } else {
+      linked = undefined;
       pointer = p;
       request();
+    }
+  }
+  function up(event: PointerEvent) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { moved, original } = drag;
+    release();
+    if (moved) return;
+    const p = position(event);
+    if (options.cursors?.active) {
+      const hit = original.pickSample(p);
+      if (hit) {
+        options.cursors.pin(hit.s.trace.id, hit.s.start + hit.i);
+        options.onSelectTrace?.(hit.s.trace.id);
+      }
+    } else if (options.onSelectTrace) {
+      const id = original.pickCurve(p);
+      if (id) options.onSelectTrace(id);
     }
   }
   function release() {
@@ -106,12 +155,12 @@ function mount(
     const next = chart.zoomAt(p, event.deltaY > 0 ? 1.25 : 0.8);
     if (!next) return;
     event.preventDefault();
-    zoom = next;
+    setZoom(next);
     pointer = p;
     request(true);
   }
   function fit() {
-    zoom = null;
+    setZoom(null);
     release();
     request(true);
   }
@@ -123,12 +172,14 @@ function mount(
   window.addEventListener("hm-plot-cursor", receive);
   overlay.addEventListener("pointermove", move);
   overlay.addEventListener("pointerdown", down);
+  overlay.addEventListener("pointerup", up);
   overlay.addEventListener("pointerleave", leave);
   overlay.addEventListener("lostpointercapture", release);
   overlay.addEventListener("dblclick", fit);
   overlay.addEventListener("wheel", wheel, { passive: false });
   void document.fonts.ready.then(resize);
   return {
+    fit,
     refresh(next: PlotProps) {
       const nextAxis = axisKey(next);
       const reset =
@@ -136,6 +187,10 @@ function mount(
         next.view !== options.view ||
         next.lastN !== options.lastN ||
         nextAxis !== axis;
+      if (nextAxis !== axis) {
+        broadcast();
+        linked = undefined;
+      }
       options = next;
       axis = nextAxis;
       if (reset) fit();
@@ -143,12 +198,14 @@ function mount(
     },
     destroy() {
       disposed = true;
+      if (zoom) options.onManualChange?.(false);
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("hm-plot-cursor", receive);
       overlay.removeEventListener("pointermove", move);
       overlay.removeEventListener("pointerdown", down);
+      overlay.removeEventListener("pointerup", up);
       overlay.removeEventListener("pointerleave", leave);
       overlay.removeEventListener("lostpointercapture", release);
       overlay.removeEventListener("dblclick", fit);
@@ -168,9 +225,15 @@ const fill = {
 export function TracePlot(props: PlotProps) {
   const { canvasRef, view, traces } = props;
   const overlay = useRef<HTMLCanvasElement>(null);
+  const [manual, setManual] = useState(false);
   const chart = useRef<ReturnType<typeof mount> | undefined>(undefined);
   useLayoutEffect(() => {
-    const controller = mount(canvasRef.current!, overlay.current!, props);
+    const controller = mount(
+      canvasRef.current!,
+      overlay.current!,
+      props,
+      setManual,
+    );
     chart.current = controller;
     return () => controller.destroy();
   }, [canvasRef]);
@@ -198,6 +261,16 @@ export function TracePlot(props: PlotProps) {
           touchAction: props.scrollable ? "pan-y" : "none",
         }}
       />
+      {manual && (
+        <button
+          className="resumeFit"
+          title="Resume auto-fit"
+          onClick={() => chart.current?.fit()}
+        >
+          <RotateCcw />
+          {view === "Time" ? "Time held" : "Zoomed"} · Fit
+        </button>
+      )}
     </>
   );
 }

@@ -6,12 +6,13 @@ import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { saveCsv } from "./bridge";
 import { Dialogs } from "./Dialogs";
 import { Header, Meter, Footer } from "./Header";
-import { Setup } from "./Setup";
+import { SetupSlot } from "./Monitor";
 import { useBench } from "./useBench";
 import { Workspace } from "./Workspace";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
+import "./bench.css";
 
 function App() {
   const b = useBench();
@@ -126,36 +127,39 @@ function App() {
           Trace {b.incomplete.no} incomplete · Retry stop and recover readings
         </button>
       )}
-      {(b.recovery.pending.length > 0 || b.recovery.outputAlert) && (
+      {b.recovery.pending.length > 0 && (
         <button className="rescue" onClick={() => b.open("Recovery")}>
           <AlertCircle />
-          {b.recovery.outputAlert
-            ? "Output unconfirmed · Check the instrument"
-            : "Unsaved measurements"}
+          Unsaved measurements
           <u>Review</u>
         </button>
       )}
       <Header b={b} />
       <Meter b={b} enlarge={large} toggle={() => enlarge(!large)} />
       <main>
-        {b.setup && <Setup b={b} wide={wide} toggle={() => expand(!wide)} />}
+        {b.setup && (
+          <SetupSlot b={b} wide={wide} toggle={() => expand(!wide)} />
+        )}
         <Workspace b={b} />
       </main>
       <Footer b={b} />
-      {(b.problem || b.notice) && !b.modal && (
-        <div
-          role={b.problem ? "alert" : "status"}
-          className={"toast " + (b.problem ? "warning" : "")}
-        >
-          {b.problem && <AlertCircle />}
-          {b.problem || b.notice}
-          {b.problem && (
-            <button title="Dismiss" onClick={() => b.setProblem("")}>
-              <X />
-            </button>
-          )}
-        </div>
-      )}
+      {(b.problem || b.notice) &&
+        !b.modal &&
+        !b.outputFault &&
+        !b.incomplete && (
+          <div
+            role={b.problem ? "alert" : "status"}
+            className={"toast " + (b.problem ? "warning" : "")}
+          >
+            {b.problem && <AlertCircle />}
+            {b.problem || b.notice}
+            {b.problem && (
+              <button title="Dismiss" onClick={() => b.setProblem("")}>
+                <X />
+              </button>
+            )}
+          </div>
+        )}
       <Dialogs b={b} />
     </div>
   );

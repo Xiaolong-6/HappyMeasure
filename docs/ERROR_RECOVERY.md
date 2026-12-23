@@ -4,6 +4,8 @@
 
 The measurement process owns the full trace until it is removed or the process exits. An acquisition failure preserves accepted readings and the original error. The worker retries output-off cleanup on an exception. A failed cleanup is reported alongside the measurement error. **Check the physical instrument immediately if the link fails or output is uncertain.** A software Stop waits for the current transaction to return.
 
+If shutdown is unconfirmed after a disconnect, choose **Review shutdown** in the footer. The warning remains available while reviewing the trace. A late serial reply cannot resolve an out-of-sequence shutdown check. Record a manual check only after confirming the state on the instrument.
+
 ### When closing is blocked
 
 Closing the main window asks the engine to stop and join the worker, disconnect and check for unresolved problems. A negative acknowledgement leaves the engine pipe open. The main window returns to recovery review. Closing the separate front panel has no effect on acquisition.

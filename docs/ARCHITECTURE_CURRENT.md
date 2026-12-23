@@ -13,7 +13,9 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
 | `Setup.tsx`, `model.ts` | Keep draft values distinct from normalized base-unit snapshots and reject a stale preview after an edit. |
-| `Workspace.tsx`, `TracePlot.tsx`, `plotMath.ts`, `plotCanvas.ts` | Select compatible axes, project and reduce for display, render on animation frames and separate cursor overlays from PNG export. |
+| `Monitor.tsx`, `Header.tsx` | Present active timing, source provenance and output state from existing snapshots. Scan appended time intervals incrementally without serial queries. |
+| `comparison.ts`, `CompareSettings.tsx` | Compare recorded initial configurations and active draft values in base units. Preserve missing fields and keep reference selection separate from draft origin. |
+| `Workspace.tsx`, `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts` | Select compatible axes, project and reduce for display, render on animation frames and separate cursor overlays from PNG export. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
 | `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |

@@ -9,8 +9,8 @@ try {
     & npm.cmd run build
     if ($LASTEXITCODE) { throw "Desktop type check or frontend build failed." }
 
-    & node --experimental-strip-types --test tests/plot.test.mjs
-    if ($LASTEXITCODE) { throw "Plot correctness tests failed." }
+    & node --experimental-strip-types --test tests/plot.test.mjs tests/comparison.test.mjs tests/readouts.test.mjs
+    if ($LASTEXITCODE) { throw "Plot, settings or readout tests failed." }
 
     $env:PYTHONPATH = Join-Path $Root "src"
     $env:PYTHON = (Get-Command python).Source

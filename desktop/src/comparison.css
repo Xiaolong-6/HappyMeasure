@@ -1,0 +1,178 @@
+aside.editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.setupBody {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  min-height: 0;
+  padding: 3px;
+  margin: -3px;
+  flex: 1;
+}
+.setupBody .preview {
+  overflow-wrap: anywhere;
+}
+.setupBody .stack > .rule {
+  flex-shrink: 0;
+}
+.setupBody input.quantity:not([type="checkbox"]) {
+  padding-inline: 6px;
+}
+@media (max-width: 1180px) {
+  .setupBody input.quantity:not([type="checkbox"]) {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 840px) {
+  aside.editor {
+    padding-block: 10px;
+  }
+  .editor .sectionTitle {
+    margin-bottom: 9px;
+  }
+  .setupBody fieldset.stack {
+    gap: 9px;
+  }
+  .setupBody .field {
+    gap: 4px;
+  }
+  .setupBody input:not([type="checkbox"], [type="file"]),
+  .setupBody select {
+    height: 31px;
+  }
+  .setupBody summary {
+    padding: 10px 0;
+  }
+  .setupBody .modes .seg button {
+    height: 28px;
+  }
+}
+.editor .draftChanges,
+.editor .draftOrigin {
+  border-top: 1px solid var(--edge);
+  margin-top: 10px;
+  padding-top: 5px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.draftOrigin,
+.draftChanges button.between > span:first-child,
+.draftChanges button.between small,
+.draftChanges button.between strong {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.draftChanges button.between {
+  width: 100%;
+  height: 46px;
+  padding-inline: 1px;
+  text-align: left;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.draftChanges button.between small {
+  color: var(--mid);
+  font-size: 11.5px;
+}
+.draftChanges button.between b {
+  color: var(--green);
+}
+.draftChanges button.between svg {
+  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+}
+.draftChanges button.between > span:last-child {
+  color: var(--green);
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 42%;
+  text-align: right;
+  flex-shrink: 0;
+}
+.draftChanges button.between > span:last-child span {
+  min-width: 0;
+}
+.draftChanges button.between > span:last-child small {
+  color: var(--muted);
+  font-weight: 450;
+}
+.settingsScroll {
+  max-height: 40vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+table.settingsTable {
+  table-layout: fixed;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.settingsTable th,
+.settingsTable td {
+  padding: 6px 10px;
+  height: auto;
+}
+.settingsTable [data-setting="changed"] td {
+  background: var(--tint);
+}
+.settingsTable [data-setting="changed"] td:last-child {
+  font-weight: 650;
+  color: var(--green);
+}
+.settingsTable [data-setting="unknown"] td {
+  color: var(--muted);
+}
+.settingsTable td:first-child {
+  font-weight: 550;
+}
+.draftChanges .settingsScroll {
+  max-height: 24vh;
+}
+.draftChanges .settingsTable :is(th, td) {
+  font-size: 11.5px;
+  padding: 5px 3px;
+}
+.draftChanges .settingsScroll p {
+  font-size: 11.5px;
+  margin-top: 7px;
+}
+dialog[aria-label="Compare settings"] {
+  width: min(685px, 92vw);
+}
+.compareSettings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.compareSettings .pair {
+  gap: 16px;
+}
+.comparePicker i {
+  display: inline-block;
+  vertical-align: middle;
+  width: 16px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.comparePicker small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.compareSettings strong,
+.compareSettings button[aria-pressed="true"] {
+  color: var(--green);
+}

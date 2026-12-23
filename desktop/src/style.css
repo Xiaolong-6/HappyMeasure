@@ -621,22 +621,6 @@ summary {
 summary::marker {
   color: var(--muted);
 }
-.diff {
-  margin-top: 11px;
-  padding-top: 10px;
-  border-top: 1px solid var(--edge);
-}
-.diff td,
-.diff th {
-  font-size: 11.5px;
-  padding: 5px 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.diff td:last-child {
-  color: var(--teal);
-  font-weight: 600;
-}
 .warning {
   background: var(--redbg);
   color: var(--error);
@@ -1264,8 +1248,8 @@ header:has(.menu) {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  position: fixed;
-  top: 57px;
+  position: absolute;
+  top: 100%;
   right: 0;
   left: 0;
   padding: 5px 14px;
@@ -1298,9 +1282,6 @@ header:has(.menu) {
   }
 }
 @media (max-height: 760px) {
-  .commands .menu {
-    top: 48px;
-  }
   .traces:not(.fold) {
     height: 128px;
   }

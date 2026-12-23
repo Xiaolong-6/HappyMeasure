@@ -97,6 +97,11 @@ export type Trace = PlotTrace & {
   pausePending?: boolean;
   activeElapsedS?: number;
   backupError?: string;
+  backedUp?: boolean;
+  exported?: boolean;
+  loadedFrom?: "CSV" | "Backup";
+  origin?: string;
+  recovering?: boolean;
   started?: string;
   error?: string;
   rangeEvents?: RangeEvent[];
@@ -149,7 +154,12 @@ export function parse(text: string, unit: string) {
       /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([pnµμumkM]?)([AVs]?)$/,
     );
   if (!m || (m[3] && m[3] !== unit) || (m[2] && !m[3])) return NaN;
-  return Number(m[1]) * scales[m[2]];
+  // Shift decimal digits before parsing. Multiplying parsed floats makes
+  // equivalent entries such as "5 µA" and "5e-6 A" compare unequal.
+  const [mantissa, exponent = "0"] = m[1].toLowerCase().split("e");
+  const shift = Math.round(Math.log10(scales[m[2]]));
+  const result = Number(mantissa + "e" + (Number(exponent) + shift));
+  return result === 0 && /[1-9]/.test(mantissa) ? NaN : result;
 }
 export function parts(n: number, unit: string, digits = false) {
   if (!Number.isFinite(n)) return ["—", unit];
@@ -270,6 +280,10 @@ export function rangeLabel(
   c: Config,
 ): [string, string] {
   if (r?.provenance === "unknown") return ["Range", "Unknown"];
+  // A cached pre-run autorange value can be far below a later reading.
+  // Never present it as the active scale when telemetry is suppressed.
+  if (r?.autorange && (!r.telemetry || r.provenance === "cached"))
+    return ["Auto range", "No live data"];
   if (r?.actual_range_A) {
     const tag =
       r.provenance === "configured"
@@ -312,6 +326,57 @@ export function shownSettings(c: Config, t?: Trace) {
   };
 }
 
+// The serial measurement-only path echoes the commanded source. The
+// simulator instead returns its model's source, including clipping.
+export function sourceLabel(c: Config, t?: Trace) {
+  if (!t) return c.sweep_kind === "TIME" ? "Bias set" : "First setpoint";
+  if (t.configIssue || !hasSettings(t, "sweep_kind", "debug"))
+    return "Recorded source";
+  if (c.debug) return "Simulated source";
+  if (c.sweep_kind === "TIME") {
+    if (
+      !hasSettings(
+        t,
+        "fast_acquisition",
+        "custom_acquisition",
+        "measurement_only_read",
+      )
+    )
+      return "Recorded source";
+    if (c.fast_acquisition || (c.custom_acquisition && c.measurement_only_read))
+      return "Source set";
+  }
+  return "Source readback";
+}
+
+export function readLabel(c: Config, t?: Trace) {
+  const name = c.mode === "VOLT" ? "current" : "voltage";
+  if (!t) return "Measure " + name;
+  if (t.configIssue || !hasSettings(t, "debug")) return "Recorded " + name;
+  return (c.debug ? "Simulated " : "Measured ") + name;
+}
+
+// A value at the programmed threshold is an observation, not a trip bit.
+export function atLimit(t: Trace) {
+  const last = t.points.at(-1),
+    limit = t.config.compliance;
+  return (
+    !!last &&
+    !t.configIssue &&
+    hasSettings(t, "compliance") &&
+    limit > 0 &&
+    Math.abs(last[1]) >= limit
+  );
+}
+export function storageState(t: Trace) {
+  if (t.recovering) return "Incomplete";
+  if (["running", "paused", "stopping"].includes(t.state)) return "Recording";
+  if (t.backupError) return "Save needed";
+  if (t.exported) return "Exported";
+  if (t.backedUp) return "Backed up";
+  if (t.loadedFrom) return t.loadedFrom === "CSV" ? "Imported" : "Restored";
+  return t.points.length ? "In memory" : "No data";
+}
 export function programEnd(c: Config, plan?: Plan) {
   return c.sweep_kind === "STEP" &&
     plan?.last != null &&
@@ -327,7 +392,9 @@ export function outputLabel(
   return value === null
     ? "Unknown"
     : value
-      ? "On"
+      ? sim
+        ? "On"
+        : "On · command"
       : verified
         ? "Off · verified"
         : sim

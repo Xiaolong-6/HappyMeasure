@@ -8,6 +8,7 @@ import {
   type Imported,
 } from "./bridge";
 import {
+  connectionFields,
   defaults,
   load,
   normalize,
@@ -44,11 +45,17 @@ export function useBench() {
   const [draft, setDraft] = useState<Config>(defaults);
   const rememberAdaptive = (editor: AdaptiveEditor) =>
     setEditors((old) => ({ ...old, [draft.mode]: editor }));
-  function replaceDraft(next: Config) {
+  const [origin, setOrigin] = useState<string>();
+  const [baselineOrigin, setBaselineOrigin] = useState<string>();
+  const [referenceId, setReference] = useState("");
+  const inputSource = useRef<Trace["loadedFrom"]>("CSV");
+  function replaceDraft(next: Config, from?: string) {
+    setOrigin(next === baseline ? baselineOrigin : from);
     programs.current = {};
     setEditors({});
     setDraft(next);
   }
+  const [loading, setLoading] = useState("");
   const [duplicates, setDuplicates] = useState(0);
   const [verified, setVerified] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>({
@@ -81,7 +88,15 @@ export function useBench() {
     locked = useRef(false),
     refresh = useRef(settings.refresh);
   const current = runs.find((r) => r.id === (active || selected)) ?? runs[0];
+  const reference = runs.find((r) => r.id === referenceId);
+  const outputFault = !!recovery.outputAlert;
   const config = normalize(draft);
+  function reuse(t: Trace) {
+    if (busy || active || outputFault || t.configIssue || t.recovering) return;
+    replaceDraft({ ...t.config, ...connectionFields(draft) }, "Trace " + t.no);
+    setSetup(true);
+    open("");
+  }
   const patch = (u: Partial<Config>) => setDraft((c) => ({ ...c, ...u }));
   const record = (s: string) =>
     setLog((l) =>
@@ -127,6 +142,7 @@ export function useBench() {
         void reviewRecovery(true).catch(error);
     } finally {
       setBusy(false);
+      setLoading("");
       locked.current = false;
     }
   };
@@ -154,6 +170,10 @@ export function useBench() {
   const connect = (cfg: Config) =>
     guard(async () => {
       if (active) return;
+      if (outputFault) {
+        open("Recovery");
+        return;
+      }
       if (incomplete)
         throw Error("Recover the interrupted trace before reconnecting.");
       if (device) {
@@ -166,6 +186,7 @@ export function useBench() {
       });
       setDraft(cfg);
       setBaseline(cfg);
+      setBaselineOrigin(origin);
       setDevice(conn);
       setOutput(false);
       setVerified(!conn.debug);
@@ -291,6 +312,8 @@ export function useBench() {
           activeElapsedS: b.activeElapsedS,
           error: b.error,
           backupError: b.backupError,
+          backedUp: b.backupSaved,
+          recovering: recovering && !(final && !more),
           ...(final
             ? {
                 started: b.started,
@@ -368,7 +391,7 @@ export function useBench() {
         if (recovering && faults >= 3) {
           const message =
             "Incomplete display. Check output and retry trace recovery.";
-          change(runId, { state: "error", error: message });
+          change(runId, { state: "error", error: message, recovering: true });
           setIncomplete(run);
           setActive("");
           error(message);
@@ -388,7 +411,11 @@ export function useBench() {
     });
   const start = (confirmHardware = false) =>
     guard(async () => {
-      if (active || !device || !preview || invalid) return;
+      if (active || !device || !preview || invalid || incomplete) return;
+      if (outputFault) {
+        open("Recovery");
+        return;
+      }
       if (!device.debug && !confirmHardware) {
         open("Review output");
         return;
@@ -399,6 +426,9 @@ export function useBench() {
       }>("start", { config, confirmHardware, autoBackup: settings.autoBackup });
       const run = trace(runId, config, total);
       run.plan = preview;
+      run.origin = origin;
+      setBaselineOrigin("Trace " + run.no);
+      setOrigin("Trace " + run.no);
       setVerified(false);
       open("");
       setActive(runId);
@@ -436,6 +466,9 @@ export function useBench() {
   ) =>
     guard(async () => {
       if (active) return;
+      if (op !== "resolve_import")
+        inputSource.current = op === "restore" ? "Backup" : "CSV";
+      setLoading("Checking CSV…");
       const { runs: list, duplicates } = await call<Imported>(op, {
         ...args,
         review: true,
@@ -451,6 +484,9 @@ export function useBench() {
         return;
       }
       const received: Trace[] = [];
+      const totalRows = list.reduce((n, x) => n + x.count, 0);
+      let loaded = 0,
+        shown = -1;
       for (const item of list) {
         const t = trace(
           item.runId,
@@ -465,8 +501,19 @@ export function useBench() {
           if (b.count !== item.count)
             throw Error("Imported trace length changed.");
           append(t.points, t.id, b);
+          loaded += b.points.length;
+          // Changing the label on every 2,048-point slice can cost more
+          // time than decoding the slice on a densely populated workspace.
+          const step = Math.floor((loaded * 50) / totalRows);
+          if (step !== shown && totalRows > 8192) {
+            shown = step;
+            setLoading(
+              "Loading " + num(loaded) + " / " + num(totalRows) + " points",
+            );
+          }
         }
         t.state = item.state || "unknown";
+        t.loadedFrom = inputSource.current;
         t.knownSettings = item.knownSettings;
         t.configIssue = item.configIssue;
         t.warning = item.warning;
@@ -494,6 +541,7 @@ export function useBench() {
         throw Error("Retry trace recovery before removing this record.");
       await call("remove", { runId });
       await reviewRecovery();
+      if (referenceId === runId) setReference("");
       setRuns((old) => old.filter((r) => r.id !== runId));
       open("");
     });
@@ -510,11 +558,18 @@ export function useBench() {
   const csv = (items: Trace[]) =>
     guard(async () => {
       if (active || !items.length) return;
+      if (items.some((t) => t.recovering))
+        throw Error("Recover the interrupted trace before exporting it.");
       const runIds = items.map((t) => t.id);
       const name =
         "HappyMeasure-" + (items.length > 1 ? "traces" : items[0].no) + ".csv";
       if (await saveCsv(name, runIds)) {
         say("Saved " + name);
+        setRuns((list) =>
+          list.map((t) =>
+            runIds.includes(t.id) ? { ...t, exported: true } : t,
+          ),
+        );
         if (
           items.some(
             (t) =>
@@ -530,17 +585,25 @@ export function useBench() {
   const retryBackup = (runId: string) =>
     guard(async () => {
       await call("backup", { runId });
-      change(runId, { backupError: "" });
+      change(runId, { backupError: "", backedUp: true });
       await reviewRecovery();
       say("Recovery copy saved");
     });
   const acknowledgeOff = () =>
     guard(async () => {
       await call("verified_by_operator", { confirmed: true });
+      record("Operator recorded output OFF at instrument");
+      setProblem("");
       await reviewRecovery();
     });
   return {
     programs,
+    loading,
+    origin,
+    reference,
+    setReference,
+    reuse,
+    outputFault,
     incomplete,
     retrySync,
     adaptiveEditor: editors[draft.mode],

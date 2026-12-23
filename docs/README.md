@@ -9,6 +9,7 @@ This index is the documentation source of truth. Current behavior belongs in an 
 - `../README.md` — product overview, launch instructions, project-hub links and release screenshots
 - `../AGENTS.md` — machine/developer change discipline and safety invariants
 - `../CONTRIBUTING.md` — contribution, versioning and validation rules
+- [Engine endurance checks](ENGINE_ENDURANCE.md) — simulated repeat runs, large imports and timed acquisition
 - `VALIDATION_STATUS.md` — current validation scope and release readiness definitions
 - `TROUBLESHOOTING.md` — operator troubleshooting
 

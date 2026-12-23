@@ -15,20 +15,26 @@ The instrument strip follows the active run or selected record. **Last** identif
 3. Check the preview and limits. **Step** counts a decimal grid before generating the indexed values. It includes a reachable stop once per forward sweep. Check the last planned value when the stop falls between grid points. **Adaptive** accepts segment rows, base-unit text or restricted logic. The table and text draft survives a switch to Logic and reopening Setup. Replacing the draft or choosing Discard clears inactive edits. The overview keeps the extrema of each sampled interval. **Time** holds a constant source.
 4. Start the simulator. The editor locks while acquiring. A physical measurement also requires explicit review of the target and program.
 
+For a repeat run, select a trace and choose **Reuse setup**. This copies a complete program into the draft and keeps the current connection. Check the draft origin and expand **Next run vs Trace** for changes relative to the selected trace. Selection can change the comparison without replacing the draft. Equivalent SI values compare equally. Review the target and use Start separately.
+
 Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The serial driver checks the programmed protection limit and the instrument error queue before enabling output. A failed check blocks output. A matching limit cannot establish whether the instrument reached compliance during a reading.
 
 ## Monitor and stop
 
+- **Monitor** replaces the editor while acquiring. Use **View setup** to inspect locked fields and return to the monitor without interrupting the run. Stop remains in the footer. The mean rate and longest interval use recorded timestamps and include pauses. A long interval alone cannot identify a lost reading.
+- Before a run the meter distinguishes the draft setpoint from recorded data. **Source set** identifies commanded source values. **Source readback** identifies an instrument reading. **Reading ≥ limit** compares magnitudes with the programmed limit. The hardware trip state remains unknown without separate telemetry.
 - **Front panel** opens a separate window. To open it automatically, enable **Open separate front panel on Start** in Settings. It follows the main window and can request Pause, Resume, Stop and supported current-range changes. Closing the panel leaves the run active. If its link goes stale, treat readings as historical and verify the instrument directly.
 - **Pausing** means the worker has yet to acknowledge the request. **Paused** can hold bias. A pause accepted before enabling output keeps it off until resume. Check the output indication. Resume restarts scheduled timing without replaying missed intervals. Sample times include pauses. Finite Fast progress uses active acquisition time.
 - **Stop** requests output off. Escape in the main view requests Stop during a run. With More or a dialog open, Escape dismisses that surface first. A serial transaction in progress can delay cleanup. For immediate physical shutoff use the instrument's own controls.
 - **Off · verified** records the last successful serial output-state check. **On** and **Off · command** represent command feedback. **Unknown** requires a check at the instrument. A previous check cannot guarantee the present physical state.
-- The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires available range telemetry. Fast avoids per-reading range queries.
+- The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires available range telemetry. Fast avoids per-reading range queries. With automatic ranging and a cached value, **No live data** indicates that the current scale is unavailable.
 
 ## Plot and compare
 
 Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and double-click to fit. Use the wheel to zoom. If the plots exceed the available height, scroll through them and use **Shift + wheel** to zoom. Each plot keeps at least 200 CSS pixels of height. **Save plot** includes all selected views and their legend, including panels outside the viewport. The transient cursor is excluded.
 
+- Click a curve to select its row. Hover over a row to identify its curve. Pin a reference for the **vs** column or choose **Compare** and select two records. The difference count covers the initial active program and model. Device labels, identifiers, readings and live adjustments are outside that count. Compare Adaptive logic as text. Review partial metadata and check Details for events during acquisition.
+- Enable the A/B cursor tool and click two samples on the same trace. Click a chip to reposition it. A click on a different trace starts a new pair. Positions use original one-based sample numbers even on a reduced plot. Deltas use B minus A. ΔR is the change in V/I, distinct from the local dV/dI curve. Missing time or undefined resistance produces a dash. Zoom holds the displayed region while new samples arrive. Use **Resume auto-fit** or double-click to follow the data again. Cursor overlays stay out of Save plot.
 - The chart compares visible traces of one source mode at a time. Select a visible trace to change mode. The shared cursor compares matching points on monotone sweeps. With two such Linear traces, Δ uses the higher trace number minus the lower one. Selecting another row leaves the sign unchanged.
 - Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes. Auto-fit gives nearly constant values a minimum display span so rounding noise does not fill the plot. Manual zoom and exported values are unchanged.
 - If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Negative, missing, repeated or reversing sample times invalidate the rate. The whole trace is checked, including samples outside Last N. The footer identifies a visible trace. The average includes pauses.
@@ -37,6 +43,8 @@ Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and doub
 ## Keep and recover data
 
 Use the eye to control visibility, **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
+
+Read storage separately from the measurement outcome. **Recording** and **In memory** carry no promise of a saved copy. **Backed up** and **Exported** track successful writes. Canceling a file dialog leaves the status unchanged. **Imported** and **Restored** identify the input. **Save needed** and **Incomplete** take priority over other storage labels. Recover an incomplete transfer before reusing or exporting it.
 
 Choose **Export selected** for the current trace even if hidden, **Export visible** for all traces with the eye enabled, or **Export all** for the whole list. CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. Incomplete or inconsistent settings prevent copying a program to the next run. You can still inspect or export its readings. When an existing record matches, choose **Skip duplicates**, **Keep copies** or **Cancel**.
 
@@ -85,16 +93,18 @@ Use a supported Python environment with this project installed, Node 22.13 or la
 ```sh
 npm ci
 npm run build
-node --experimental-strip-types --test tests/plot.test.mjs
+node --experimental-strip-types --test tests/plot.test.mjs tests/comparison.test.mjs tests/readouts.test.mjs
 npx playwright-core install chromium
 npm test
 ```
 
 The supported test target is the TIME Fast timing (simulated serial) model. Compare 90 seconds of visible and hidden plotting with Last N at 5,000. Force a two-second UI stall during a separate ten-second run. Check strictly increasing times, finite readings, exported rows at CSV precision and counts across the engine and UI. Report median, P99, maximum and counts over 25, 50 and 100 ms separately from missing rows. Exercise pause, resume, stop, restart and close. Fast is best effort. A large time gap alone cannot establish CSV loss.
 
-The short workflow pass also drops three poll replies, tests a second outage with three failed Stop attempts and verifies complete CSV contents after recovery. It covers empty current-source Logic on restore, unknown metadata, reversed timestamps, hidden traces, invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at seven window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
+The short workflow pass also drops three poll replies, tests a second outage with three failed Stop attempts and verifies complete CSV contents after recovery. It covers empty current-source Logic on restore, unknown metadata, reversed timestamps, hidden traces, invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at nine window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
 
 Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, invokes the production CSV export with a fixed destination inside the isolated directory, checks both files and closes within one minute. Real hardware and native file-picker behavior require separate validation.
+
+The instrument workflow also checks the draft origin, pinned comparison, cursor deltas, retained zoom and locked setup while running. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
 
 ## Migration and limits
 
