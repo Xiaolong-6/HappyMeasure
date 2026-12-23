@@ -45,11 +45,13 @@ Optional device-level validation may cover low-risk IV, current-source mode, com
 
 Use only after the preceding safety/communication checks appropriate to the measurement risk. Start with conservative limits.
 
-## Current release-line evidence
+## Hardware evidence scope
 
-The current development line has already completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification.
+The published baseline completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification.
 
 No passive-load quantitative test was performed in that session. Therefore the release claim must remain **2401 no-DUT communication/control verified**, not quantitative analog accuracy or arbitrary-DUT verified.
+
+The new desktop TIME Fast process requires a separate no-DUT check after operator confirmation. Exercise fixed range and Auto, live range changes, Pause/Resume, Stop during startup and acquisition, immediate restart and safe close. Check final output state and compare the resulting CSV with the recorded readings. The command-line smoke runner alone does not exercise the desktop process boundary.
 
 A new bench session is required before release only if subsequent source changes materially affect serial I/O, source-output safety, acquisition sequencing, compliance/range programming or cleanup behavior. Pure documentation/UI-display/package changes do not automatically invalidate the existing no-DUT evidence.
 

@@ -35,6 +35,8 @@ If a measurement fails after one or more points have already been acquired, Happ
 
 A failure to register or back up the partial dataset is logged separately and must not hide the original measurement/cleanup error.
 
+For desktop TIME Fast, the meter owner closes the instrument before waiting for outstanding data transfers. A handled measurement or cleanup error carries the acquired points and any overflow warning through the normal partial-data path, even if Tk has yet to display a point. Losing the controller or the data pipe triggers cleanup at the next runner checkpoint. A missing terminal record, sequence mismatch or abnormal child exit is an error. After abrupt process loss only the received prefix can be recovered. Check physical OUTPUT OFF before proceeding.
+
 ## UI recovery states
 
 Normal completion, STOP and Abort/Error are distinct outcomes. After cleanup, the application must permit another run from the documented ready states without stale stop/pause flags.

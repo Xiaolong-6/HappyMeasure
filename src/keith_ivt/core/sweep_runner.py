@@ -118,6 +118,8 @@ class SweepRunner:
         should_stop: StopCallback | None = None,
         should_pause: PauseCallback | None = None,
         current_range_control: CurrentRangeControl | None = None,
+        *,
+        result_buffer: SweepResult | None = None,
     ) -> SweepResult:
         validate_config(config)
         if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
@@ -132,7 +134,12 @@ class SweepRunner:
             if config.sweep_kind is SweepKind.CONSTANT_TIME and acquisition.as_fast_as_possible
             else source_values_for_config(config)
         )
-        points: list[SweepPoint] = []
+        # A process owner can retain the exact prefix even if I/O or output-off
+        # raises. Only the runner writes the buffer, always in acquisition order.
+        result = result_buffer if result_buffer is not None else SweepResult(config, [])
+        if result.config != config or result.points or result.warnings:
+            raise ValueError("A sweep needs a fresh result buffer for its configuration.")
+        points = result.points
         t0_ns: int | None = None
         stopped_by_operator = False
         discard_remaining = 0
@@ -157,17 +164,17 @@ class SweepRunner:
             # loaded. This avoids a transient at a reset/default setpoint and
             # makes Stop-before-first-point a true no-output path.
             if _should_stop():
-                return SweepResult(config=config, points=[])
+                return result
             initial_source: float | None
             if config.sweep_kind is SweepKind.CONSTANT_TIME:
                 initial_source = float(config.constant_value)
             else:
                 initial_source = float(values[0]) if values else None
             if initial_source is None:
-                return SweepResult(config=config, points=[])
+                return result
             self.instrument.set_source(config.source_scpi, initial_source)
             if _should_stop():
-                return SweepResult(config=config, points=[])
+                return result
             self.instrument.output_on()
 
             is_continuous_time = (
@@ -302,15 +309,16 @@ class SweepRunner:
                         on_point(point, index, total)
         finally:
             run_failed = sys.exc_info()[1] is not None
-            if config.output_off_after_run or stopped_by_operator or run_failed:
-                self._safe_output_off_preserving_error()
+            try:
+                if config.output_off_after_run or stopped_by_operator or run_failed:
+                    self._safe_output_off_preserving_error()
+            finally:
+                if overflow_count:
+                    result.warnings.append(
+                        f"Skipped {overflow_count} Keithley overflow measurement(s)."
+                    )
 
-        warnings = (
-            [f"Skipped {overflow_count} Keithley overflow measurement(s)."]
-            if overflow_count
-            else []
-        )
-        return SweepResult(config=config, points=points, warnings=warnings)
+        return result
 
     def _read_stable_at_source(
         self,

@@ -119,13 +119,16 @@ class CurrentRangeControl:
             return self._state
 
     def request_autorange(self, enabled: bool) -> None:
-        self._pending.put(CurrentRangeAction("autorange", bool(enabled)))
+        self.enqueue(CurrentRangeAction("autorange", bool(enabled)))
 
     def request_fixed_range(self, range_A: float) -> None:
-        self._pending.put(CurrentRangeAction("fixed_range", float(range_A)))
+        self.enqueue(CurrentRangeAction("fixed_range", float(range_A)))
 
     def request_lock_current(self) -> None:
-        self._pending.put(CurrentRangeAction("lock_current", None))
+        self.enqueue(CurrentRangeAction("lock_current", None))
+
+    def enqueue(self, action: CurrentRangeAction) -> None:
+        self._pending.put(action)
 
     def drain_actions(self) -> list[CurrentRangeAction]:
         actions: list[CurrentRangeAction] = []

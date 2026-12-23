@@ -4,7 +4,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b4** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b5** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 
@@ -21,7 +21,22 @@ Required on current development commits and again for any future release candida
 
 A green source gate validates source behavior only. Package readiness additionally requires the package job below.
 
+## TIME Fast acquisition process
+
+The 1.2b5 desktop changes meter ownership and control delivery. Its current evidence is limited to simulation. Before release, repeat the relevant [no-DUT checks](HARDWARE_VALIDATION_PROTOCOL.md) through the desktop process path with an operator-confirmed setup.
+
+One Windows Python 3.12 [timing simulator](TIME_FAST_TIMING.md) comparison used 90 seconds per case, 0 V, 0.1 NPLC, Auto markers, a 5,000-point window and 250 ms refresh. All CSV rows matched the result at export precision with strictly increasing elapsed times.
+
+| Case | CSV rows | Live frames | Median interval | P99 interval | Maximum interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Live plot | 10,497 | 284 | 8.513 ms | 9.194 ms | 31.221 ms |
+| Hidden plot | 10,516 | 0 | 8.512 ms | 9.094 ms | 19.799 ms |
+
+During a separate two-second Tk stall the monitor received 233 readings. The simulator also exercised Pause, Resume, Stop, immediate restart and safe close. These observations describe one host and do not establish timing thresholds.
+
 ## TIME Fast preview bench scope
+
+The following measurements cover the earlier 1.2b4 rendering change with threaded acquisition.
 
 A Windows source comparison on one open-terminal MODEL 2401 used 0 V, 10 mA compliance, 0.1 NPLC, autorange and 57,600 baud. The default live Time view used Last N points 5,000, Auto markers and 250 ms refresh. Each 90 s run used continuous TIME Fast with a bounded stop. All recorded readings matched the resulting CSV rows. The display window did not limit the saved trace.
 

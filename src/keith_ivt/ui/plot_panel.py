@@ -438,16 +438,12 @@ class PlotPanelMixin(UiMixinTyping):
         config = self._live_config
         if config is None:
             return None
-        if view is PlotView.SIGNAL_TIME:
-            count = self._time_history_count()
-            if count is not None:
-                points = (
-                    self._live_points[-count:]
-                    if len(self._live_points) > count
-                    else self._live_points
-                )
-                return SweepResult(config, points)
-        return SweepResult(config, list(self._live_points))
+        # A stalled Tk loop can skip readout batches. Draw from a stable slice
+        # of the full received trace so rewinding to All data never shows gaps.
+        run = getattr(self, "_fast_run", None)
+        points = run.result.points if run is not None else self._live_points
+        count = self._time_history_count() if view is PlotView.SIGNAL_TIME else None
+        return SweepResult(config, points[-count:] if count is not None else points[:])
 
     def _prepare_view_data(self, result, view, *, live: bool = False):
         """Return (x, y, xlabel, ylabel, title, y_is_log, swapped) with unit scaling applied."""

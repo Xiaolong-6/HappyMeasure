@@ -2,6 +2,8 @@
 
 ## Live measurement display
 
+- TIME Fast now runs acquisition and live rendering in separate processes. The live display can skip delayed updates while saved traces retain all acquired readings and their original times.
+
 - Fixed alternating blank and visible Time plots when Auto hides markers or Markers is Off.
 - Refresh the readouts once per UI batch while retaining every sample. Pause failed live rendering until an explicit redraw so repeated errors do not keep clearing the plot.
 

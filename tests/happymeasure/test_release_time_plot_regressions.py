@@ -153,6 +153,20 @@ def test_live_result_does_not_copy_full_history_when_only_last_n_is_needed() -> 
     assert len(panel._live_points) == 76_677
 
 
+def test_process_preview_can_skip_readouts_without_gaps_in_live_history() -> None:
+    panel = _live_panel()
+    result = _large_time_result(6_001)
+    panel._fast_run = Mock(result=result)
+    panel._live_points = result.points[-8:]
+    recent = panel._live_result_for_view(PlotView.SIGNAL_TIME)
+    assert recent.points == result.points[-5_000:]
+    panel.time_plot_history_mode = _Value("All data")
+    all_data = panel._live_result_for_view(PlotView.SIGNAL_TIME)
+    assert all_data.points == result.points
+    result.points.append(SweepPoint(1, 2, 6_001))
+    assert len(all_data.points) == 6_001
+
+
 def test_completed_time_trace_ignores_live_last_n_setting() -> None:
     result = _large_time_result(70_000)
     completed = _panel()._prepare_view_data(result, PlotView.SIGNAL_TIME, live=False)

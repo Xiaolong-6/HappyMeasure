@@ -3,8 +3,9 @@ from __future__ import annotations
 from tkinter import messagebox
 
 from keith_ivt.data.backup import autosave_result
-from keith_ivt.models import SweepResult
+from keith_ivt.models import SweepConfig, SweepResult
 from keith_ivt.ui.mixin_typing import UiMixinTyping
+from keith_ivt.ui.time_fast_process import FastRunError
 
 
 class ShutdownSafetyMixin(UiMixinTyping):
@@ -79,8 +80,15 @@ class ShutdownSafetyMixin(UiMixinTyping):
             self.root.destroy()
 
     def _rescue_partial_result(self, exc: Exception) -> SweepResult | None:
-        config = getattr(self, "_live_config", None)
-        points = list(getattr(self, "_live_points", []) or [])
+        config: SweepConfig | None
+        if isinstance(exc, FastRunError):
+            config = exc.partial.config
+            points = exc.partial.points
+            warnings = exc.partial.warnings
+        else:
+            config = getattr(self, "_live_config", None)
+            points = list(getattr(self, "_live_points", []) or [])
+            warnings = []
         if config is None or not points:
             return None
 
@@ -88,7 +96,7 @@ class ShutdownSafetyMixin(UiMixinTyping):
         result = SweepResult(
             config=config,
             points=points,
-            warnings=[f"Partial data recovered after measurement error: {first_line}"],
+            warnings=[f"Partial data recovered after measurement error: {first_line}", *warnings],
         )
         setattr(self, "_last_result", result)
 

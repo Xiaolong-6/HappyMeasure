@@ -23,7 +23,7 @@ This index is the documentation source of truth. Current behavior belongs in an 
 ## Hardware and safety
 
 - `HARDWARE_PREFLIGHT.md` — safe serial preflight and COM/baud behavior
-- [TIME Fast timing](TIME_FAST_TIMING.md) — hardware-free UI benchmark, scope and acquisition-isolation handoff
+- [TIME Fast timing](TIME_FAST_TIMING.md) — simulated acquisition, rendering and control checks
 - `HARDWARE_DRY_RUN_GUIDE.md` — disconnected/no-DUT dry-run guidance
 - `HARDWARE_VALIDATION_PROTOCOL.md` — staged real-hardware validation and evidence scope
 

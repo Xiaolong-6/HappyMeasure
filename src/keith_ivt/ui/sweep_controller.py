@@ -12,12 +12,14 @@ from keith_ivt.data.backup import autosave_result
 from keith_ivt.models import (
     SweepConfig,
     SweepKind,
+    SweepPoint,
     SweepResult,
     validate_config,
 )
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
 from keith_ivt.ui.app_state import AppAction
+from keith_ivt.ui.time_fast_process import FastRun, FastRunError
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -27,6 +29,11 @@ class SweepControllerMixin(UiMixinTyping):
     _last_result: SweepResult | None
     _last_backup_path: Path | None
     _last_live_plot_refresh_at: float | None
+    _fast_run: FastRun | None = None
+
+    @staticmethod
+    def _use_fast_process(config: SweepConfig) -> bool:
+        return config.sweep_kind is SweepKind.CONSTANT_TIME and config.fast_acquisition
 
     def start_sweep(self) -> None:
         if not self._connected:
@@ -91,8 +98,21 @@ class SweepControllerMixin(UiMixinTyping):
         self._open_front_panel_for_sweep_start()
         self._redraw_all_plots(live_only=True, force=True)
         self.log_event(f"Sweep started: {config.mode.value} / {config.sweep_kind.value}.")
-        t = threading.Thread(target=self._run_sweep_thread, args=(config,), daemon=True)
-        t.start()
+        try:
+            if self._use_fast_process(config):
+                self._fast_run = FastRun(
+                    config,
+                    self._active_capabilities,
+                    self._stop_event,
+                    self._pause_event,
+                    self._current_range_control,
+                )
+            threading.Thread(
+                target=self._run_sweep_thread, args=(config, self._fast_run), daemon=True
+            ).start()
+        except Exception as exc:
+            self._fast_run = None
+            self._handle_error(exc)
 
     def _open_front_panel_for_sweep_start(self) -> None:
         try:
@@ -102,9 +122,12 @@ class SweepControllerMixin(UiMixinTyping):
         if enabled:
             self._open_front_panel_popup(auto_open=True)
 
-    def _run_sweep_thread(self, config: SweepConfig) -> None:
+    def _run_sweep_thread(self, config: SweepConfig, fast_run: FastRun | None = None) -> None:
         try:
             with prevent_system_sleep(logger=lambda message: self._queue.put(("log", message))):
+                if fast_run is not None:
+                    self._queue.put(("complete", fast_run.run()))
+                    return
                 with self._make_instrument(config) as inst:
                     stop_event = getattr(self, "_stop_event", None)
                     pause_event = getattr(self, "_pause_event", None)
@@ -131,12 +154,25 @@ class SweepControllerMixin(UiMixinTyping):
                         current_range_control=current_range_control,
                     )
             self._queue.put(("complete", result))
+        except FastRunError as exc:
+            self._queue.put(("error", exc))
         except Exception as exc:
             detail = traceback.format_exc()
             self._queue.put(("error", RuntimeError(f"{exc}\n{detail}")))
 
     def _on_point_thread(self, point, index: int, total: int) -> None:
         self._queue.put(("point", (point, index, total)))
+
+    def _display_point(self, point: SweepPoint, index: int, total: int) -> None:
+        self._live_points.append(point)
+        self._x_data.append(point.source_value)
+        self._y_data.append(point.measured_value)
+        try:
+            self._measurement_xy.append(point.source_value, point.measured_value)
+            self.app_state.point_count = index
+            self.app_state.estimated_total = max(0, int(total))
+        except Exception:
+            pass
 
     def toggle_pause(self) -> None:
         if self._run_state not in {"running", "paused"}:
@@ -223,26 +259,32 @@ class SweepControllerMixin(UiMixinTyping):
         redraw_live = False
         processed = 0
         max_messages = 40
+        if self._fast_run is not None:
+            start, block = self._fast_run.preview()
+            if block:
+                # The plot reads history from the monitor's complete prefix.
+                # Keep only the newest batch for the live readouts.
+                self._live_points.clear()
+                self._x_data.clear()
+                self._y_data.clear()
+            for index, point in enumerate(block, start=start + 1):
+                self._display_point(point, index, 0)
+            redraw_live = bool(block)
         try:
             while processed < max_messages:
                 kind, payload = self._queue.get_nowait()
                 processed += 1
                 if kind == "point":
-                    point, index, total = payload
-                    self._live_points.append(point)
-                    self._x_data.append(point.source_value)
-                    self._y_data.append(point.measured_value)
-                    try:
-                        self._measurement_xy.append(point.source_value, point.measured_value)
-                        self.app_state.point_count = index
-                        self.app_state.estimated_total = max(0, int(total))
-                    except Exception:
-                        pass
+                    self._display_point(*payload)
                     redraw_live = True
                 elif kind == "complete":
+                    if self._fast_run is not None:
+                        self.app_state.point_count = len(payload.points)
+                        self._fast_run = None
                     self._handle_complete(payload)
                     redraw_live = False
                 elif kind == "error":
+                    self._fast_run = None
                     self._handle_error(payload)
                     redraw_live = False
                 elif kind == "update_check":
@@ -262,7 +304,8 @@ class SweepControllerMixin(UiMixinTyping):
             self._refresh_run_status_from_state()
             if self._live_plot_refresh_due():
                 self._redraw_all_plots(live_only=True)
-        self.root.after(35 if processed >= max_messages else 100, self._process_queue)
+        if not getattr(self, "_app_closing", False):
+            self.root.after(35 if processed >= max_messages else 100, self._process_queue)
 
     def _handle_complete(self, result: SweepResult) -> None:
         was_stopping = self._run_state == "stopping" or self._stop_requested
