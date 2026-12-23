@@ -7,6 +7,7 @@ def test_pyinstaller_entry_exists_and_imports_main():
     text = (ROOT / "packaging" / "happymeasure_entry.py").read_text(encoding="utf-8")
     assert "from happymeasure.__main__ import run" in text
     assert "run()" in text
+    assert text.index("freeze_support()") < text.index("from happymeasure.__main__ import run")
 
 
 def test_windows_build_scripts_are_space_path_safe():

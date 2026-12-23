@@ -6,12 +6,13 @@ from typing import Any
 import warnings
 from tkinter import StringVar, Toplevel, filedialog, ttk
 
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import EngFormatter, ScalarFormatter
 
 from keith_ivt.models import SweepKind, SweepResult
 from keith_ivt.ui.export_naming import suggested_figure_name
+from keith_ivt.ui.live_plot_canvas import LivePlotCanvas
 from keith_ivt.ui.plot_views import PlotView, layout_grid, xy_for_view
 from keith_ivt.ui.plot_optimizer import extrema_envelope
 from keith_ivt.ui.time_plot_settings import (
@@ -100,7 +101,7 @@ class PlotPanelMixin(UiMixinTyping):
         self.plot_body.bind("<Configure>", lambda _e: self._update_plot_body_layout(), add="+")
 
         self.figure = Figure(figsize=(7, 5), dpi=100, facecolor=self._palette["plot_bg"])
-        self.canvas = FigureCanvasTkAgg(self.figure, master=self.plot_body)
+        self.canvas = LivePlotCanvas(self.figure, master=self.plot_body)
         self.canvas_widget = self.canvas.get_tk_widget()
         self.canvas_widget.configure(background=self._palette["plot_bg"], highlightthickness=0)
         self.canvas_widget.grid(row=0, column=0, sticky="nsew", padx=(0, 8), pady=0)
@@ -911,8 +912,24 @@ class PlotPanelMixin(UiMixinTyping):
             self._live_plot_failed = False
         elif self._live_plot_failed:
             return
+        if isinstance(self.canvas, LivePlotCanvas):
+            config = getattr(self, "_live_config", None)
+            self.canvas.set_fast_preview(
+                bool(
+                    live_only
+                    and config is not None
+                    and config.sweep_kind is SweepKind.CONSTANT_TIME
+                    and config.fast_acquisition
+                ),
+                reset=force,
+                preparing=live_only and not self._live_points,
+            )
         self._plot_live_only = bool(live_only)
-        self._plot_hover_annotation = None
+        annotation = getattr(self, "_plot_hover_annotation", None)
+        if live_only and self._live_points and annotation is not None:
+            annotation.set_visible(False)
+        else:
+            self._plot_hover_annotation = None
         self._plot_pan_state = None
 
         # Use incremental update for live-only plots (much faster)
@@ -1034,27 +1051,24 @@ class PlotPanelMixin(UiMixinTyping):
             if not line.get_visible():
                 continue
             try:
-                xdata = list(line.get_xdata(orig=False))
-                ydata = list(line.get_ydata(orig=False))
+                xy = line.get_xydata()
+                if not len(xy):
+                    continue
+                # One vectorized display transform keeps pointer movement
+                # from monopolizing the interpreter during acquisition.
+                samples = xy[:: max(1, len(xy) // 2000)]
+                pixels = ax.transData.transform(samples)
+                delta = pixels - (event.x, event.y)
+                distances = (delta * delta).sum(axis=1)
+                distances[~np.isfinite(distances)] = np.inf
+                # Prefer the last point when distances tie, as before.
+                index = len(samples) - 1 - int(np.argmin(distances[::-1]))
+                if distances[index] <= best_d2:
+                    best_d2 = distances[index]
+                    x, y = samples[index]
+                    best = (ax, line, float(x), float(y))
             except Exception:
                 continue
-            n = min(len(xdata), len(ydata))
-            if n <= 0:
-                continue
-            step = max(1, n // 2000)
-            for idx in range(0, n, step):
-                try:
-                    x = float(xdata[idx])
-                    y = float(ydata[idx])
-                    px, py = ax.transData.transform((x, y))
-                except Exception:
-                    continue
-                dx = px - float(event.x)
-                dy = py - float(event.y)
-                d2 = dx * dx + dy * dy
-                if d2 <= best_d2:
-                    best_d2 = d2
-                    best = (ax, line, x, y)
         return best
 
     def _update_plot_hover_annotation(self, event) -> None:

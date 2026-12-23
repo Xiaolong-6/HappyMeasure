@@ -4,7 +4,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b3** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b4** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 
@@ -20,6 +20,18 @@ Required on current development commits and again for any future release candida
 - static project-hub validation for Pages-related changes.
 
 A green source gate validates source behavior only. Package readiness additionally requires the package job below.
+
+## TIME Fast preview bench scope
+
+A Windows source comparison on one open-terminal MODEL 2401 used 0 V, 10 mA compliance, 0.1 NPLC, autorange and 57,600 baud. The default live Time view used Last N points 5,000, Auto markers and 250 ms refresh. Each 90 s run used continuous TIME Fast with a bounded stop. All recorded readings matched the resulting CSV rows. The display window did not limit the saved trace.
+
+| Case | CSV rows | P99 interval | Maximum interval | Intervals over 100 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1.2b3 live plot | 5,443 | 137.20 ms | 450.91 ms | 119 |
+| Background rendering | 10,913 | 17.95 ms | 42.84 ms | 0 |
+| Hidden plot control | 11,111 | 9.66 ms | 14.71 ms | 0 |
+
+A separate default 10 s run with background rendering recorded 1,252 points and 19 live frames. A separate Pause, Resume and Stop exercise confirmed output-off by instrument readback. The intentional pause is excluded from the continuous timing comparison. These observations cover the source preview change on a single setup. They cannot establish deterministic sampling or validate the packaged executable. [TIME Fast timing](TIME_FAST_TIMING.md) describes the simulation and remaining work.
 
 ## Real-hardware evidence retained from the v1.2b baseline
 

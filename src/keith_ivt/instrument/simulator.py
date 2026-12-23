@@ -46,12 +46,16 @@ class DebugDeviceModel:
     kind: str = "linear"
 
 
+TIMING_MODEL = "TIME Fast timing (simulated serial)"
+
+
 DEBUG_DEVICE_MODELS: dict[str, DebugDeviceModel] = {
     "Linear resistor 10 kΩ": DebugDeviceModel("Linear resistor 10 kΩ", 10_000.0, 0.002, "linear"),
     "Low resistance 100 Ω": DebugDeviceModel("Low resistance 100 Ω", 100.0, 0.003, "linear"),
     "High resistance 10 MΩ": DebugDeviceModel(
         "High resistance 10 MΩ", 10_000_000.0, 0.01, "linear"
     ),
+    TIMING_MODEL: DebugDeviceModel(TIMING_MODEL),
     "Noisy photodetector": DebugDeviceModel(
         "Noisy photodetector", 250_000.0, 0.05, "photodetector"
     ),
@@ -146,7 +150,17 @@ class SimulatedKeithley(SourceMeter):
         nplc_delay = 0.03
         if self._config is not None:
             nplc_delay = min(0.25, max(0.005, float(self._config.nplc) / 50.0))
-        time.sleep(nplc_delay)
+        if self.model.name == TIMING_MODEL:
+            # Approximate the repeated waits of a short 57,600 baud ASCII
+            # read. A single sleep misses the interpreter contention between
+            # successive byte reads. OS scheduling affects the actual delay.
+            response_ready = time.perf_counter() + nplc_delay + 0.003
+            time.sleep(nplc_delay)
+            for _ in range(14):
+                remaining = response_ready - time.perf_counter()
+                time.sleep(max(0.0, min(10 / 57_600, remaining)))
+        else:
+            time.sleep(nplc_delay)
         if self._config is None:
             raise RuntimeError("Simulator not configured.")
         self._maybe_update_autorange_current_range()

@@ -218,3 +218,49 @@ def test_force_refresh_bypasses_renderer_rate_limit() -> None:
     fig.canvas.draw_idle = Mock()
     renderer.draw_incremental(axes, series, force=True)
     assert fig.canvas.draw_idle.called
+
+
+def test_only_time_fast_uses_background_rendering() -> None:
+    from dataclasses import replace
+    from keith_ivt.ui.live_plot_canvas import LivePlotCanvas
+
+    panel = _live_panel()
+    panel.canvas = Mock(spec=LivePlotCanvas)
+    panel._live_config = replace(panel._live_config, fast_acquisition=True)
+    panel._redraw_all_plots(live_only=True, force=True)
+    mode = panel.canvas.set_fast_preview
+    mode.assert_called_with(True, reset=True, preparing=True)
+    panel._live_points = _large_time_result(4).points
+    panel._redraw_all_plots(live_only=True)
+    mode.assert_called_with(True, reset=False, preparing=False)
+    panel._live_config = replace(panel._live_config, fast_acquisition=False)
+    panel._redraw_all_plots(live_only=True)
+    mode.assert_called_with(False, reset=False, preparing=False)
+    panel._plot_data_on_figure = Mock(return_value=[])
+    panel._update_plot_body_layout = Mock()
+    panel._redraw_all_plots()
+    mode.assert_called_with(False, reset=False, preparing=False)
+
+
+def test_live_hover_uses_display_coordinates_and_reuses_one_annotation() -> None:
+    from types import SimpleNamespace
+
+    panel = _live_panel()
+    panel._live_points = _large_time_result(30).points
+    panel._redraw_all_plots(live_only=True, force=True)
+    (ax,) = panel.figure.axes
+    (line,) = ax.lines
+    x, y = line.get_xydata()[10]
+    px, py = ax.transData.transform((x, y))
+    event = SimpleNamespace(inaxes=ax, x=px, y=py)
+    assert panel._nearest_visible_plot_point(event) == (ax, line, x, y)
+    panel._update_plot_hover_annotation(event)
+    original = panel._plot_hover_annotation
+    assert original.get_visible()
+    panel._redraw_all_plots(live_only=True, force=True)
+    assert not original.get_visible()
+    panel._update_plot_hover_annotation(event)
+    assert panel._plot_hover_annotation is original
+    assert len(ax.texts) == 1
+    line.set_visible(False)
+    assert panel._nearest_visible_plot_point(event) is None

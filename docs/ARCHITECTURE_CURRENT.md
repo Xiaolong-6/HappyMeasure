@@ -27,6 +27,7 @@ src/keith_ivt/
   ui/simple_app.py              Tk composition root
   ui/*_controller.py            hardware/run/update workflows
   ui/plot_*.py                  plot rendering/interaction
+  ui/live_plot_canvas.py        TIME Fast preview worker and Tk frame presentation
   ui/trace_*.py                 trace table/actions
   ui/settings_*.py              settings review/round-trip
 ```
@@ -40,6 +41,10 @@ Validation should complete before source output can be enabled. Success, Stop, a
 ### Queue/rendering contract
 
 Queue draining is bounded and live plotting is throttled independently of acquisition timing.
+
+During TIME Fast acquisition, `LivePlotCanvas` delegates Matplotlib rasterization to one spawned process. Tk owns the live figure and presents completed frames. A single render can be in flight. Updates that arrive while it runs trigger one redraw with the latest visible data. A stable single-line view reuses its layout and sends a copy of the displayed coordinates and limits. Changing the view, restarting or finishing a run invalidates pending previews. The worker has no instrument or acquisition responsibilities.
+
+If the worker fails, the canvas logs the failure and resumes local drawing. Local rendering may increase the time between reads. Completed traces, exports and other acquisition modes keep the existing drawing path. Fast measures elapsed time on the host and provides no fixed-interval guarantee.
 
 Time-plot controls are display-only. During an active run the operator may switch between `All data` and `Last N points` and change N. Those changes must affect only rendered data; authoritative acquisition buffers/results/exports remain complete.
 

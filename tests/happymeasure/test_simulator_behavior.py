@@ -127,3 +127,31 @@ def test_higher_nplc_reduces_simulated_noise(monkeypatch):
         return (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5
 
     assert sample_std(10.0) < sample_std(0.01) * 0.25
+
+
+def test_simulated_serial_timing_is_opt_in_and_waits_for_each_byte(monkeypatch):
+    from keith_ivt.instrument import simulator
+
+    config = SweepConfig(
+        mode=SweepMode.VOLTAGE_SOURCE,
+        start=0.0,
+        stop=1.0,
+        step=0.1,
+        compliance=0.01,
+        nplc=0.1,
+        sweep_kind=SweepKind.CONSTANT_TIME,
+        fast_acquisition=True,
+        debug=True,
+    )
+    delays = []
+    monkeypatch.setattr(simulator.time, "sleep", delays.append)
+    monkeypatch.setattr(simulator.time, "perf_counter", lambda: 1.0)
+    for model in (None, simulator.TIMING_MODEL):
+        delays.clear()
+        with SimulatedKeithley(model_name=model) as meter:
+            meter.configure_for_sweep(config)
+            meter.read_source_and_measure()
+        expected = [0.005]
+        if model == simulator.TIMING_MODEL:
+            expected.extend([10 / 57_600] * 14)
+        assert delays == expected
