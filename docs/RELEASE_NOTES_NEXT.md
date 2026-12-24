@@ -1,4 +1,8 @@
-# HappyMeasure 1.2b25
+# HappyMeasure 1.2b26
+
+Windows CI runs independent checks in parallel and reuses the tested installer for signing. The desktop interface and measurement engine are unchanged from 1.2b25.
+
+## Changes in 1.2b25
 
 The Windows app blocks accidental reloads in both windows. Open the separate meter beside Enlarge and adjust the current range directly under the live reading. About now links to the project repository, IV Fitter and Map Reconstruction. Set wiring once in Instrument setup. Loading presets and reusing traces keep that wiring. Device and Comment now have separate rows, with older Operator values preserved.
 

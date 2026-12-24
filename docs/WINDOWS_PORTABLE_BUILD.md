@@ -85,7 +85,13 @@ The audit checks:
 
 ## CI package gate
 
-On pushes to `main` or `test/windows/**`, the `Windows portable package smoke (Python 3.12)` job runs after the source gates pass. It builds HappyMeasure, runs the artifact audit, smoke-launches the desktop executable, and uploads the ZIP plus `release-artifacts.json` as a short-lived workflow artifact.
+Pushes to `main` and `test/windows/**` run the version check, Python matrix, React/Tauri build and two simulator suites concurrently on separate Windows runners. The local build still performs all phases on one machine. Pull requests retain the source checks.
+
+- The shell job rebuilds the UI, checks every desktop unit test, compiles the embedded application and prepares the Rust test executable. The cache key covers the toolchain, dependency versions and Cargo configuration. The application version alone does not invalidate the cache. Cargo removes the application and its tests from the build directory before the dependency cache is saved.
+- The two simulator runners use independent sessions. One exercises the workflows and the other runs the acquisition tests, including the complete visible, hidden and stalled timing windows. The packaging runner checks the merged screenshots and timing results against this version.
+- Only after every required job succeeds does **Windows portable package smoke (Python 3.12)** consume this run’s shell and evidence. It freezes the engine, runs native recovery and data checks, audits the ZIP, exercises installation and verifies a disposable signature using the compiled Rust tests. Only the application and evidence enter the ZIP. CI records the installer name, size and SHA-256 in `release-artifacts.json` alongside the portable audit before uploading either candidate.
+
+Intermediate artifacts expire after two days. The two candidate artifacts are retained for 14 days. Rerun all jobs if an intermediate artifact has expired. See [manual signing](WINDOWS_INSTALLER.md#prepare-a-signed-update) for reusing an approved build.
 
 For release evidence, use the package job from the **exact final commit**. A green package job from an older commit does not validate a newer source tree.
 

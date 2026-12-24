@@ -10,12 +10,16 @@ on:
         description: Prepare signed files for review on main (no publication)
         type: boolean
         default: false
+      verify_reuse_only:
+        description: Check signing inputs only (overrides signing, no production key)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ inputs.prepare_signed_update }}-${{ inputs.verify_reuse_only }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +45,7 @@ jobs:
         run: python tools/release/check_version_sequence.py --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
 
   test:
+    if: github.event_name != 'workflow_dispatch' || !(inputs.prepare_signed_update || inputs.verify_reuse_only)
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -54,6 +59,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+          cache-dependency-path: requirements-dev.txt
       - name: Install project and developer tools
         run: python -m pip install -e ".[dev]"
       - name: Compile sources and tests
@@ -65,31 +71,122 @@ jobs:
       - name: Type check core HappyMeasure
         run: python -m mypy src/keith_ivt src/happymeasure
       - name: Run core test suite
+        if: matrix.python-version != '3.12' && matrix.python-version != '3.14'
         run: python -m pytest -q tests/common tests/happymeasure
-      - name: Enforce core coverage
+      - name: Run core tests with desktop branch coverage
+        if: matrix.python-version == '3.12'
+        run: .\desktop\test-coverage.ps1
+      - name: Run core tests with core coverage
         if: matrix.python-version == '3.14'
         run: python -m pytest tests/common tests/happymeasure --cov=keith_ivt --cov-report=term -q
 
-  package-smoke:
-    name: Windows portable package smoke (Python 3.12)
+  shell:
+    name: React and Tauri
     if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/test/windows/')) ||
-      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
-    needs: [version-policy, test]
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      !inputs.prepare_signed_update && !inputs.verify_reuse_only)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Identify Rust dependencies independently of the app beta
+        id: rust
+        run: |
+          $key = python tools/release/cargo_cache_key.py
+          if ($LASTEXITCODE -or $key -notmatch '^[a-f0-9]{64}$') { throw 'Invalid dependency key' }
+          "key=$key" >> $env:GITHUB_OUTPUT
+      - name: Cache registry and compiled dependencies
+        uses: actions/cache@v5
+        with:
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.key }}
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/src-tauri/target/release
+      - run: npm.cmd ci --no-fund --no-audit
+        working-directory: desktop
+      - name: Build and test the desktop UI, compile shell and native tests
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+        run: .\desktop\build-shell.ps1 -StageForCI
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-native
+          path: desktop/test-results/native/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
 
+  simulator:
+    name: Simulator (${{ matrix.suite }})
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      !inputs.prepare_signed_update && !inputs.verify_reuse_only)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workflows, acquisition]
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-      - name: Build HappyMeasure portable
-        env:
-          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
-        shell: pwsh
-        run: .\tools\build\Build_Portable_Windows_App.ps1
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -e ".[dev]"
+      - run: npm.cmd ci --no-fund --no-audit
+        working-directory: desktop
+      - run: npx.cmd --no-install playwright-core install --only-shell chromium
+        working-directory: desktop
+      - name: Exercise desktop workflows
+        if: matrix.suite == 'workflows'
+        working-directory: desktop
+        run: node tests/desktop.mjs --workflows
+      - name: Exercise acquisition, full timing windows and blocked renderer
+        if: matrix.suite == 'acquisition'
+        working-directory: desktop
+        run: node tests/desktop.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: evidence-${{ matrix.suite }}
+          path: desktop/test-results/screenshots/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+          compression-level: 0
+
+  package-smoke:
+    name: Windows portable package smoke (Python 3.12)
+    needs: [version-policy, test, shell, simulator]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - uses: actions/download-artifact@v7
+        with:
+          name: desktop-native
+          path: desktop/test-results/native
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: evidence-*
+          merge-multiple: true
+          path: desktop/test-results/screenshots
+      - name: Freeze engine, verify packaged WebView and assemble portable ZIP
+        run: .\tools\build\Build_Portable_Windows_App.ps1 -FromCI
       - name: Audit portable contents, privacy and hashes
         run: python tools/release/audit_portable_artifacts.py --dist dist --manifest dist/release-artifacts.json
       - name: Smoke frozen executable
@@ -108,15 +205,6 @@ jobs:
           }
 
           Assert-StaysAlive "dist\HappyMeasure\HappyMeasure.exe"
-      - name: Upload audited portable release candidate
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-portable-${{ github.sha }}
-          path: |
-            dist/HappyMeasure-*-windows-portable.zip
-            dist/release-artifacts.json
-          if-no-files-found: error
-          retention-days: 14
       - name: Build the per-user Windows installer and exercise upgrade and removal
         shell: pwsh
         run: |
@@ -128,14 +216,87 @@ jobs:
           .\packaging\windows\Build-Installer.ps1 -Version $version
           .\packaging\windows\Test-Installer.ps1 -Version $version
       - name: Verify the setup file with a disposable Tauri signing key
-        run: node packaging/windows/prepare-update.mjs --test
-      - name: Prepare signed update files without publishing
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.prepare_signed_update
+        run: node packaging/windows/prepare-update.mjs --test-compiled
+      - name: Bind installer and portable hashes to the audited commit
+        run: node packaging/windows/ci-artifacts.mjs record
+      - name: Upload audited portable release candidate
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-portable-${{ github.sha }}
+          path: |
+            dist/HappyMeasure-*-windows-portable.zip
+            dist/release-artifacts.json
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - name: Upload tested installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-setup-${{ github.sha }}
+          path: dist/HappyMeasure-*-windows-x64-setup.exe
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+
+  sign:
+    name: Reuse verified Windows packages
+    needs: version-policy
+    if: github.event_name == 'workflow_dispatch' && (inputs.prepare_signed_update || inputs.verify_reuse_only)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch only the successful main push for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packaging/windows/ci-artifacts.mjs retrieve
+      - name: Install pinned signing CLI without lifecycle scripts
+        working-directory: desktop
+        run: npm.cmd ci --ignore-scripts --no-fund --no-audit
+      - name: Recheck offline digests and CLI availability
+        run: |
+          node packaging/windows/ci-artifacts.mjs check
+          if ($LASTEXITCODE) { throw 'Signing inputs failed validation.' }
+          node desktop/node_modules/@tauri-apps/cli/tauri.js --version
+      - name: Sign only the already verified installer
+        if: github.ref == 'refs/heads/main' && inputs.prepare_signed_update && !inputs.verify_reuse_only
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: node packaging/windows/prepare-update.mjs
-      - name: Upload Windows installer for review
+        run: node packaging/windows/prepare-update.mjs --ci-sign
+      - name: Check the retrieved desktop without exposing signing credentials
+        run: |
+          $zip = Get-Item dist\HappyMeasure-*-windows-portable.zip
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath dist
+          $app = 'dist\HappyMeasure\HappyMeasure.exe'
+          $argsList = if ('${{ inputs.verify_reuse_only }}' -eq 'true') {
+            '--engine-self-test'
+          } else {
+            '--verify-update "{0}"' -f (Resolve-Path dist).Path
+          }
+          $probe = Start-Process -FilePath $app -ArgumentList $argsList -PassThru
+          if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 0) { throw 'Desktop verification failed.' }
+      - name: Upload verified portable and audit for release review
+        if: inputs.prepare_signed_update && !inputs.verify_reuse_only
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-portable-${{ github.sha }}
+          path: |
+            dist/HappyMeasure-*-windows-portable.zip
+            dist/release-artifacts.json
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - name: Upload signed installer for release review
+        if: inputs.prepare_signed_update && !inputs.verify_reuse_only
         uses: actions/upload-artifact@v6
         with:
           name: windows-setup-${{ github.sha }}
@@ -144,4 +305,6 @@ jobs:
             dist/HappyMeasure-*-windows-x64-setup.exe.sig
             dist/latest.json
           if-no-files-found: error
+          overwrite: true
+          compression-level: 0
           retention-days: 14

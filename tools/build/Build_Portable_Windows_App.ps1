@@ -1,4 +1,4 @@
-param([switch]$Classic)
+param([switch]$Classic, [switch]$FromCI)
 
 $ErrorActionPreference = "Stop"
 
@@ -100,7 +100,7 @@ New-Item -ItemType Directory -Force -Path ".tmp-build" | Out-Null
 New-Item -ItemType Directory -Force -Path ".pip-cache" | Out-Null
 $env:TEMP = Join-Path $ProjectRoot ".tmp-build"
 $env:TMP = $env:TEMP
-$env:PIP_CACHE_DIR = Join-Path $ProjectRoot ".pip-cache"
+if (!$FromCI) { $env:PIP_CACHE_DIR = Join-Path $ProjectRoot ".pip-cache" }
 $env:PYTHONPATH = Join-Path $ProjectRoot "src"
 python -m pip install --upgrade pip
 Assert-LastCommand "pip upgrade"
@@ -125,7 +125,7 @@ if ($Classic) {
     Assert-LastCommand "PyInstaller build"
 } else {
     Write-Step "Building the React desktop, Tauri shell and measurement engine..."
-    & (Join-Path $ProjectRoot "desktop\build-windows.ps1")
+    & (Join-Path $ProjectRoot "desktop\build-windows.ps1") -FromCI:$FromCI
 }
 
 if (-not (Test-Path -LiteralPath "dist\HappyMeasure\HappyMeasure.exe")) {

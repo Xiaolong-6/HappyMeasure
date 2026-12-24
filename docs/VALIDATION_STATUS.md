@@ -32,7 +32,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b25** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b26** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 
@@ -71,16 +71,16 @@ No passive-load resistor test was performed in that session. Therefore the repos
 
 ## Automated Windows package gate
 
-The React Windows build discovers every `desktop/tests/*.test.mjs` file, including the instrument profile suite. The separate `tools/release/desktop-coverage.ini` check combines line and branch coverage. It requires at least 90% for the engine alone and 90% for the engine, CSV importer and Adaptive Logic together. The original 95% core line coverage gate remains in force.
+The [parallel Windows build](WINDOWS_PORTABLE_BUILD.md#ci-package-gate) runs core pytest once per Python version. Python 3.12 includes desktop coverage and 3.14 includes core coverage. The React Windows build discovers every `desktop/tests/*.test.mjs` file, including the instrument profile suite. The separate `tools/release/desktop-coverage.ini` check combines line and branch coverage. It requires at least 90% for the engine alone and 90% for the engine, CSV importer and Adaptive Logic together. The original 95% core line coverage gate remains in force.
 
 On pushes to `main` or a `test/windows/**` branch, `Windows portable package smoke (Python 3.12)` runs after the source gates. Test branches produce a temporary Actions artifact for bench testing without creating a tag, GitHub Release or Pages deployment. For the exact commit the job:
 
-1. clean-builds the HappyMeasure portable application;
+1. assembles the fresh application and simulator evidence from the same workflow run;
 2. audits package structure and release contents;
 3. rejects tracked/private workstation identifiers in packaged text;
 4. rejects runtime logs/test/build/hardware-smoke debris;
 5. smoke-launches the frozen HappyMeasure executable; and
-6. emits the audited ZIP plus `release-artifacts.json` containing SHA-256 and size data.
+6. tests installation and a disposable signature before uploading the installer, audited ZIP and `release-artifacts.json` containing both SHA-256 digests and sizes.
 
 A package job from an older commit is not evidence for a newer commit. Release artifacts must come from the exact commit that is tagged and published.
 

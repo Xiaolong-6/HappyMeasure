@@ -11,25 +11,30 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runtimeLabel } from "./version.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const desktop = join(root, "desktop");
 const cli = join(desktop, "node_modules/@tauri-apps/cli/tauri.js");
 const variant = process.argv[2];
-if (process.argv.length > 3 || (variant && variant !== "--test"))
+const compiled = variant === "--test-compiled";
+const smoke = variant === "--test" || compiled;
+const signOnly = variant === "--ci-sign";
+if (process.argv.length > 3 || (variant && !smoke && !signOnly))
+  throw Error("Unexpected signing mode.");
+if (
+  signOnly &&
+  (process.env.GITHUB_ACTIONS !== "true" ||
+    process.env.GITHUB_REF !== "refs/heads/main" ||
+    process.env.GITHUB_EVENT_NAME !== "workflow_dispatch")
+)
   throw Error(
-    "Use --test for disposable verification or no arguments to prepare a signed update.",
+    "Separate signing and verification require a manual main workflow.",
   );
-const smoke = variant === "--test";
 const { version } = JSON.parse(
   readFileSync(join(desktop, "package.json"), "utf8"),
 );
-const match = /^(\d+\.\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(version);
-if (!match) throw Error("Unsupported desktop version.");
-const label =
-  match[1] +
-  (match[2] === "0" ? "" : "." + match[2]) +
-  (match[3] ? "b" + match[3] : "");
+const label = runtimeLabel(version);
 const dist = join(root, "dist");
 const audit = JSON.parse(
   readFileSync(join(dist, "release-artifacts.json"), "utf8").replace(
@@ -99,8 +104,12 @@ try {
   );
   if (smoke) {
     execFileSync(
-      "cargo",
-      ["test", "--release", "--locked", "--target-dir", "target"],
+      compiled
+        ? join(desktop, "test-results", "native", "desktop-tests.exe")
+        : "cargo",
+      compiled
+        ? []
+        : ["test", "--release", "--locked", "--target-dir", "target"],
       {
         cwd: join(desktop, "src-tauri"),
         stdio: "inherit",
@@ -113,16 +122,19 @@ try {
     );
     console.log("Verified a disposable signature. No release files retained.");
   } else {
-    // The exact desktop from the build must trust this key and version.
-    execFileSync(
-      join(dist, "HappyMeasure", "HappyMeasure.exe"),
-      ["--verify-update", scratch],
-      { env, stdio: "ignore", timeout: 30000 },
-    );
+    // In CI a separate step runs the retrieved desktop without signing secrets.
+    if (!signOnly)
+      execFileSync(
+        join(dist, "HappyMeasure", "HappyMeasure.exe"),
+        ["--verify-update", scratch],
+        { env, stdio: "ignore", timeout: 30000 },
+      );
     for (const file of [setup + ".sig", feed])
       copyFileSync(file, join(dist, basename(file)));
     console.log(
-      `Verified ${name}. Upload the installer, its .sig and latest.json together for v${label}.`,
+      signOnly
+        ? `Signed ${name}. Desktop verification pending.`
+        : `Verified ${name}. Upload the installer, its .sig and latest.json together for v${label}.`,
     );
   }
 } finally {

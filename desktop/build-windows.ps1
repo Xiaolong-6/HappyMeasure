@@ -1,4 +1,5 @@
 # Called by tools/build/Build_Portable_Windows_App.ps1 in its build venv.
+param([switch]$FromCI)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 
@@ -6,43 +7,25 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     & npm.cmd ci
     if ($LASTEXITCODE) { throw "Desktop dependency install failed." }
-    & npm.cmd run build
-    if ($LASTEXITCODE) { throw "Desktop type check or frontend build failed." }
-
-    $unitTests = @(Get-ChildItem -LiteralPath tests -File -Filter "*.test.mjs" | Sort-Object Name | ForEach-Object { $_.FullName })
-    if (!$unitTests.Count) { throw "No desktop tests discovered." }
-    & node --experimental-strip-types --test @unitTests
-    if ($LASTEXITCODE) { throw "Desktop unit tests failed." }
-
-    $env:PYTHONPATH = Join-Path $Root "src"
-    $env:PYTHON = (Get-Command python).Source
-    $env:PYTHONUTF8 = "1"
-    Push-Location -LiteralPath $Root
-    try {
-        $coverageConfig = "tools/release/desktop-coverage.ini"
-        & python -m coverage run --rcfile=$coverageConfig -m pytest -q tests/common tests/happymeasure
-        if ($LASTEXITCODE) { throw "Desktop Python tests failed." }
-        & python -m coverage report --rcfile=$coverageConfig --include="*/happymeasure/engine/*" --fail-under=90
-        if ($LASTEXITCODE) { throw "Desktop engine coverage below 90%." }
-        & python -m coverage report --rcfile=$coverageConfig --fail-under=90
-        if ($LASTEXITCODE) { throw "Desktop, CSV import and Adaptive coverage below 90%." }
-    } finally { Pop-Location }
-
-    & npx.cmd --no-install playwright-core install chromium
+    & npx.cmd --no-install playwright-core install --only-shell chromium
     if ($LASTEXITCODE) { throw "Chromium installation failed." }
-    & npm.cmd test
-    if ($LASTEXITCODE) { throw "React simulator tests failed." }
 
-    Push-Location -LiteralPath (Join-Path $PSScriptRoot "src-tauri")
-    try {
-        cargo build --locked --release --target-dir target
-        if ($LASTEXITCODE) { throw "Tauri shell build failed." }
-    } finally {
-        Pop-Location
+    if ($FromCI) {
+        if ($env:GITHUB_ACTIONS -ne 'true') { throw 'The CI assembly switch requires GitHub Actions.' }
+        $Shell = Join-Path $PSScriptRoot 'test-results/native/HappyMeasure.exe'
+        & node verify-evidence.mjs
+        if ($LASTEXITCODE) { throw 'Incomplete simulator evidence.' }
+    } else {
+        $env:PYTHONPATH = Join-Path $Root "src"
+        $env:PYTHON = (Get-Command python).Source
+        $env:PYTHONUTF8 = "1"
+        & ./test-coverage.ps1
+        & ./build-shell.ps1
+        & npm.cmd test
+        if ($LASTEXITCODE) { throw "React simulator tests failed." }
+        $Shell = Join-Path $PSScriptRoot 'src-tauri/target/release/happymeasure-desktop.exe'
     }
-} finally {
-    Pop-Location
-}
+} finally { Pop-Location }
 
 Push-Location -LiteralPath $Root
 try {
@@ -57,7 +40,7 @@ try {
 
     Rename-Item -LiteralPath "dist\HappyMeasure.Engine" -NewName "HappyMeasure"
     $App = Join-Path $Root "dist\HappyMeasure\HappyMeasure.exe"
-    Copy-Item -LiteralPath "desktop\src-tauri\target\release\happymeasure-desktop.exe" -Destination $App
+    Copy-Item -LiteralPath $Shell -Destination $App
 
     & node desktop\icons.mjs $App "dist\HappyMeasure\HappyMeasure.Engine.exe"
     if ($LASTEXITCODE) { throw "Desktop icon verification failed." }

@@ -69,11 +69,11 @@ For an installed desktop update, also follow the [update signing checklist](WIND
 
 The `Windows portable package smoke (Python 3.12)` job runs on every push to `main` after the source gates pass. It must be green on the exact commit selected for release. The job:
 
-1. builds the HappyMeasure portable application from that commit;
+1. assembles the application from the same run’s tested shell, simulator evidence and freshly frozen engine;
 2. audits package structure, forbidden local/runtime content and private identifiers;
 3. smoke-launches the frozen executable without relying on the source entry point;
-4. generates `release-artifacts.json` with artifact size and SHA-256; and
-5. uploads the versioned ZIP plus manifest as a short-lived CI artifact.
+4. tests the installer and verifies the disposable signature with the compiled Rust suite; and
+5. uploads the versioned ZIP, setup executable and `release-artifacts.json` with sizes and SHA-256 for both files. Use this same main push for manual signing.
 
 The local equivalent is:
 

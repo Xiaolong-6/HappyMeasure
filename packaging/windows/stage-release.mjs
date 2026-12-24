@@ -1,6 +1,7 @@
 // Download immutable CI artifacts for the read-only Windows upgrade job.
 // No signing credentials, arbitrary asset URLs or publication in this step.
 import assert from "node:assert/strict";
+import { verifyInstaller } from "./ci-artifacts.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -65,6 +66,7 @@ assert.deepEqual(
     "release-artifacts.json",
   ].sort(),
 );
+verifyInstaller(audit, "candidate/" + setup);
 const asset = manifest.platforms["windows-x86_64"];
 assert.equal(
   asset.url,

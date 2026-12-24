@@ -1046,7 +1046,8 @@ async function exercise() {
     !modelSelected && (await ui(".start").isDisabled()),
     "First launch chose a device",
   );
-  await capture("First-Launch");
+  // The two CI suites contribute disjoint files to the same evidence folder.
+  if (!process.argv.includes("--workflows")) await capture("First-Launch");
   await page
     .getByRole("button", { name: "Use simulator", exact: true })
     .click();
