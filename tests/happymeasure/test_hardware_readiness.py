@@ -66,9 +66,9 @@ def test_hardware_preflight_identifies_instrument_and_confirms_output_off(monkey
     assert calls == [
         "init:COM9:9600",
         "connect",
+        "identify",
         "output_off",
         "query::OUTP?",
-        "identify",
         "output_off",
         "close",
     ]

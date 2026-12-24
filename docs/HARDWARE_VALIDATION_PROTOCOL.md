@@ -37,6 +37,15 @@ Change all bench-specific values to the actual instrument configuration. Do not 
 
 For the updated serial driver, record the configured response terminator, the accepted protection readback in both source directions, and the zero-error reply format. Check that setup errors prevent enable. Use injected faults for truncated or delayed replies and failed off writes. Verify on the instrument that shutdown precedes display or filter restoration. Recheck the UI after closing and reopening a connection with an unresolved alert. Do not attach a device to perform a communication fault test.
 
+### Serial regressions
+
+Use a simulated serial peer for these fault injections. Save a time-stamped command log with synthetic identifiers only.
+
+1. Change the reported serial number or model after desktop verification, keeping the port open. Start must query `*IDN?` again and close the changed target without any configuration or cleanup writes. Repeat between CLI discovery and preflight. Put "KEITHLEY" in another vendor's firmware field and verify that discovery rejects it.
+2. Pause after initial setup, before enable. On resume check `:OUTP?`, the source level (`:SOUR:VOLT:LEV?` or `:SOUR:CURR:LEV?`), compliance and the error queue. Change one value at a time and verify that no ON command is issued. Confirm the valid reply precision and formats separately on the intended model before deployment.
+3. Reject the second Step or Adaptive source setting and queue an instrument error. Expect an error identifying the failed setpoint and only the verified prefix in the recovery file. Verify that Fast still uses a single `:READ?` per acquired point. A pending error at the end of a normally completed sweep must be checked after OFF before reporting success.
+4. Send bytes continuously without LF. Verify both Stop and timeout with a separate run for each. The driver uses at most 50 ms per read, a single reply deadline (normally 5 s) and a 4096-byte frame limit. After abandoning a reply, expect an OFF attempt and an unconfirmed status until reconnect. A delayed zero must never count as confirmation. Measure actual shutdown separately since scheduling, writes and transport failures can extend it.
+
 ## Level 1 — Known passive load
 
 Optional deeper quantitative validation uses a known resistor with conservative source/compliance settings and compares `I ≈ V/R`. This level validates analog source/readback behavior more directly than no-DUT smoke.

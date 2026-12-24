@@ -25,6 +25,12 @@ class FakeSerial:
         self.commands.append(data.decode("ascii").strip())
         return len(data)
 
+    def read(self, size):
+        if not getattr(self, "_pending", b""):
+            self._pending = self.readline()
+        chunk, self._pending = self._pending[:size], self._pending[size:]
+        return chunk
+
     def readline(self) -> bytes:
         if self.commands[-1] == ":SYST:ERR?":
             return b'0,"No error"\r\n'

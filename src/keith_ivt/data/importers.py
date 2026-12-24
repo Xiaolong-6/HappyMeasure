@@ -27,34 +27,6 @@ from keith_ivt.models import (
 )
 
 
-def _float_or_default(value: Any, default: float) -> float:
-    try:
-        n = float(value)
-    except (TypeError, ValueError):
-        return default
-    if not math.isfinite(n):
-        raise ValueError("Non-finite number in measurement metadata.")
-    return n
-
-
-def _int_or_default(value: Any, default: int) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-
-
-def _bool_or_default(value: Any, default: bool = False) -> bool:
-    if isinstance(value, bool):
-        return value
-    text = str(value).strip().lower()
-    if text in {"1", "true", "yes", "on"}:
-        return True
-    if text in {"0", "false", "no", "off"}:
-        return False
-    return default
-
-
 def _sweep_mode_from_text(value: Any) -> SweepMode:
     text = str(value or SweepMode.VOLTAGE_SOURCE.value).strip().upper()
     if text in {"CURR", "CURRENT", "I", "CURR_SOURCE", "CURRENT_SOURCE", "CURRENT SOURCE"}:
@@ -62,31 +34,6 @@ def _sweep_mode_from_text(value: Any) -> SweepMode:
     if text in {"VOLT", "VOLTAGE", "V", "VOLT_SOURCE", "VOLTAGE_SOURCE", "VOLTAGE SOURCE"}:
         return SweepMode.VOLTAGE_SOURCE
     raise ValueError(f"Unknown CSV source mode: {text}.")
-
-
-def _sweep_kind_from_text(value: Any) -> SweepKind:
-    text = str(value or SweepKind.STEP.value).strip().upper()
-    if text in {"TIME", "CONSTANT_TIME"}:
-        return SweepKind.CONSTANT_TIME
-    if text == "ADAPTIVE":
-        return SweepKind.ADAPTIVE
-    if text == "MANUAL_OUTPUT":
-        return SweepKind.MANUAL_OUTPUT
-    return SweepKind.STEP
-
-
-def _terminal_from_text(value: Any) -> Terminal:
-    text = str(value or Terminal.REAR.value).strip().upper()
-    return Terminal.FRONT if text.startswith("FR") else Terminal.REAR
-
-
-def _sense_mode_from_text(value: Any) -> SenseMode:
-    text = str(value or SenseMode.TWO_WIRE.value).strip().upper()
-    return (
-        SenseMode.FOUR_WIRE
-        if text.startswith("4") or text.startswith("FOUR")
-        else SenseMode.TWO_WIRE
-    )
 
 
 def _warnings_from_metadata(metadata: dict[str, Any]) -> list[str]:
@@ -102,59 +49,108 @@ def _inferred_step(points: SweepPoints) -> float:
     return points[1].source_value - points[0].source_value
 
 
+def _parse_setting(key: str, value: Any) -> Any:
+    """Parse only documented values and legacy spellings, without repair."""
+    kind = SETTINGS[key]
+    if kind == "str":
+        if not isinstance(value, str) or "\x00" in value:
+            raise ValueError(key)
+        return value
+    if kind == "float":
+        if isinstance(value, bool):
+            raise ValueError(key)
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(key)
+        if key == "compliance" and number <= 0:
+            raise ValueError(key)
+        if key == "nplc" and not 0.01 <= number <= 10:
+            raise ValueError(key)
+        if key in {"delay_s", "trigger_delay_s", "source_range", "measure_range"} and number < 0:
+            raise ValueError(key)
+        return number
+    if kind == "int":
+        integer = _integer(value, key)
+        if key in {"baud_rate", "digital_filter_count"} and integer == 0:
+            raise ValueError(key)
+        return integer
+    text = str(value).strip().upper()
+    if kind == "bool":
+        if text in {"1", "TRUE", "YES", "ON"}:
+            return True
+        if text in {"0", "FALSE", "NO", "OFF"}:
+            return False
+    if key == "sweep_kind":
+        return SweepKind.CONSTANT_TIME if text == "CONSTANT_TIME" else SweepKind(text)
+    if key == "terminal":
+        return Terminal.FRONT if text == "FRONT" else Terminal(text)
+    if key == "sense_mode":
+        wire = text.replace("-", "_").replace(" ", "_")
+        if wire in {"FOUR_WIRE", "4_WIRE"}:
+            return SenseMode.FOUR_WIRE
+        if wire in {"TWO_WIRE", "2_WIRE"}:
+            return SenseMode.TWO_WIRE
+        return SenseMode(text)
+    raise ValueError(key)
+
+
 def _config_from_metadata(
-    metadata: dict[str, Any], fallback_name: str = "Imported_Device"
-) -> SweepConfig:
-    mode = _sweep_mode_from_text(metadata.get("mode", "VOLT"))
-    autorange = _bool_or_default(metadata.get("autorange"), True)
-    return SweepConfig(
+    metadata: dict[str, Any], mode: SweepMode, fallback_name: str
+) -> tuple[SweepConfig, tuple[str, ...], tuple[str, ...]]:
+    # These defaults are internal placeholders only. Only parsed fields,
+    # the column direction, and a display name can be reported as known.
+    fallback = SweepConfig(
         mode=mode,
-        start=_float_or_default(metadata.get("start"), 0.0),
-        stop=_float_or_default(metadata.get("stop"), 0.0),
-        step=_float_or_default(metadata.get("step"), 1.0),
-        compliance=_float_or_default(metadata.get("compliance"), 0.0),
-        nplc=_float_or_default(metadata.get("nplc"), 1.0),
-        delay_s=_float_or_default(metadata.get("delay_s"), 0.0),
-        port=str(metadata.get("port") or ""),
-        baud_rate=_int_or_default(metadata.get("baud_rate"), 9600),
-        terminal=_terminal_from_text(metadata.get("terminal")),
-        sense_mode=_sense_mode_from_text(metadata.get("sense_mode")),
-        device_name=str(metadata.get("device_name") or fallback_name),
-        operator=str(metadata.get("operator") or ""),
-        debug=_bool_or_default(metadata.get("debug"), False),
-        output_off_after_run=_bool_or_default(metadata.get("output_off_after_run"), True),
-        sweep_kind=_sweep_kind_from_text(metadata.get("sweep_kind")),
-        hysteresis=_bool_or_default(metadata.get("hysteresis"), False),
-        constant_value=_float_or_default(metadata.get("constant_value"), 0.0),
-        duration_s=_float_or_default(metadata.get("duration_s"), 10.0),
-        continuous_time=_bool_or_default(metadata.get("continuous_time"), False),
-        interval_s=_float_or_default(metadata.get("interval_s"), 0.5),
-        autorange=autorange,
-        auto_source_range=_bool_or_default(metadata.get("auto_source_range"), autorange),
-        auto_measure_range=_bool_or_default(metadata.get("auto_measure_range"), autorange),
-        source_range=_float_or_default(metadata.get("source_range"), 0.0),
-        measure_range=_float_or_default(metadata.get("measure_range"), 0.0),
-        range_settle_delay_ms=_int_or_default(metadata.get("range_settle_delay_ms"), 300),
-        discard_after_range_change=_int_or_default(metadata.get("discard_after_range_change"), 2),
-        adaptive_logic=str(metadata.get("adaptive_logic") or ""),
-        adaptive_segments=str(metadata.get("adaptive_segments") or ""),
-        adaptive_remove_duplicates=_bool_or_default(
-            metadata.get("adaptive_remove_duplicates"), True
-        ),
-        debug_model=str(metadata.get("debug_model") or "Linear resistor 10 kΩ"),
-        fast_acquisition=_bool_or_default(metadata.get("fast_acquisition"), False),
-        custom_acquisition=_bool_or_default(metadata.get("custom_acquisition"), False),
-        zero_refresh_before_run=_bool_or_default(metadata.get("zero_refresh_before_run"), True),
-        autozero_during_run=_bool_or_default(metadata.get("autozero_during_run"), False),
-        digital_filter=_bool_or_default(metadata.get("digital_filter"), False),
-        digital_filter_count=_int_or_default(metadata.get("digital_filter_count"), 2),
-        concurrent_measurement=_bool_or_default(metadata.get("concurrent_measurement"), False),
-        display_during_run=_bool_or_default(metadata.get("display_during_run"), True),
-        measurement_only_read=_bool_or_default(metadata.get("measurement_only_read"), True),
-        range_telemetry=_bool_or_default(metadata.get("range_telemetry"), False),
-        source_write_each_sample=_bool_or_default(metadata.get("source_write_each_sample"), False),
-        trigger_delay_s=_float_or_default(metadata.get("trigger_delay_s"), 0.0),
+        start=0.0,
+        stop=0.0,
+        step=1.0,
+        compliance=0.0,
+        port="",
+        adaptive_logic="",
+        device_name=fallback_name,
     )
+    parsed: dict[str, Any] = {"mode": mode, "device_name": fallback_name}
+    invalid: list[str] = []
+    previous = metadata.get("invalid_settings", [])
+    if not isinstance(previous, list) or not all(
+        isinstance(k, str) and k in SETTINGS for k in previous
+    ):
+        raise ValueError("Invalid CSV list of unverified settings.")
+    for key in SETTINGS:
+        if key == "mode":
+            continue
+        value = metadata.get(key)
+        if key in previous:
+            invalid.append(key)
+        elif value is not None:
+            try:
+                parsed[key] = _parse_setting(key, value)
+            except (TypeError, ValueError, OverflowError):
+                invalid.append(key)
+    # Validate active parameters without building a plan from an imported
+    # file. Inactive Fast intervals or automatic ranges can legitimately be 0.
+    required_positive = []
+    if parsed.get("sweep_kind") is SweepKind.CONSTANT_TIME:
+        if not parsed.get("continuous_time"):
+            required_positive.append("duration_s")
+        if not parsed.get("fast_acquisition"):
+            required_positive.append("interval_s")
+    for axis in ("source", "measure"):
+        if parsed.get(f"auto_{axis}_range", parsed.get("autorange")) is False:
+            required_positive.append(f"{axis}_range")
+    for key in required_positive:
+        if key in parsed and parsed[key] <= 0:
+            invalid.append(key)
+            del parsed[key]
+    if parsed.get("sweep_kind") is SweepKind.STEP and parsed.get("step") == 0:
+        invalid.append("step")
+        del parsed["step"]
+    # Preserve the same order in warnings and identity across reimport.
+    invalid = [key for key in SETTINGS if key in invalid]
+    known = tuple(k for k in SETTINGS if k in parsed and k not in invalid)
+    for key in ("auto_source_range", "auto_measure_range"):
+        parsed.setdefault(key, parsed.get("autorange", True))
+    return replace(fallback, **parsed), known, tuple(invalid)
 
 
 _LONG_COLUMNS = [
@@ -269,12 +265,11 @@ _CHANGED = "Settings differ from the saved record. Re-enter the program in Setup
 _UNVERIFIED = "Settings could not be verified. Re-enter the program in Setup."
 
 
-def _settings_status(meta: dict[str, Any], cfg: SweepConfig) -> tuple[tuple[str, ...] | None, str]:
-    # The source direction is explicit in the column order. A generated
-    # display name is legitimate, but says nothing about the instrument.
-    known = tuple(
-        key for key in SETTINGS if key in ("mode", "device_name") or meta.get(key) is not None
-    )
+def _settings_status(
+    meta: dict[str, Any], cfg: SweepConfig, known: tuple[str, ...], invalid: tuple[str, ...]
+) -> tuple[tuple[str, ...] | None, str]:
+    if invalid:
+        return known, "Invalid settings: " + ", ".join(invalid) + ". Re-enter the program in Setup."
     if len(known) < len(SETTINGS):
         return known, _INCOMPLETE
     if meta.get("config_issue"):
@@ -302,7 +297,7 @@ def _restore_result(
         raise ValueError("CSV row counts differ from the recorded measurement.")
     if not points and "point_count" not in meta:
         raise ValueError("No measurements found in CSV.")
-    cfg = _config_from_metadata({**meta, "mode": mode.value}, name)
+    cfg, parsed, invalid = _config_from_metadata(meta, mode, name)
     if points and not meta:
         cfg = replace(
             cfg,
@@ -344,7 +339,7 @@ def _restore_result(
     elapsed_basis = meta.get("elapsed_basis", "unknown")
     if elapsed_basis not in ("wall_clock", "unknown"):
         raise ValueError("Invalid elapsed_basis in CSV metadata.")
-    known, issue = _settings_status(meta, cfg)
+    known, issue = _settings_status(meta, cfg, parsed, invalid)
     result = SweepResult(
         cfg,
         points,
@@ -358,6 +353,7 @@ def _restore_result(
         elapsed_basis=elapsed_basis,
         known_settings=known,
         config_issue=issue,
+        invalid_settings=invalid,
     )
     if meta.get("data_fingerprint") and meta["data_fingerprint"] != point_fingerprint(result):
         raise ValueError("CSV data differ from the recorded fingerprint. Check the original file.")

@@ -13,7 +13,12 @@ from typing import Any
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import parse_current_range_label
-from keith_ivt.drivers.base import DriverCapabilities, instrument_model_from_idn
+from keith_ivt.drivers.base import (
+    SUPPORTED_2400_MODELS,
+    DriverCapabilities,
+    instrument_model_from_idn,
+    is_keithley_vendor,
+)
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode
 from keith_ivt.ui.app_state import ConnectionState
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -323,7 +328,7 @@ class MeasurementSemanticsMixin(UiMixinTyping):
 
     def _detect_capabilities_from_idn(self, idn: str) -> DriverCapabilities:
         text = str(idn or "").upper()
-        if "SIMULATED" in text:
+        if text.startswith(("SIMULATED ", "SIMULATED,")):
             return self._full_cap(
                 "Debug simulator / Keithley 2400 profile",
                 "simulator",
@@ -332,16 +337,16 @@ class MeasurementSemanticsMixin(UiMixinTyping):
             )
 
         model = instrument_model_from_idn(idn)
-        if "KEITHLEY" in text and model == "2401":
+        if is_keithley_vendor(idn) and model == "2401":
             return self._full_cap(
                 "Keithley 2401 SMU",
                 "Keithley",
                 "2400-series-smu",
                 fast_acquisition=True,
             )
-        if "KEITHLEY" in text and model in {"2400", "2410", "2420", "2430", "2440"}:
+        if is_keithley_vendor(idn) and model in SUPPORTED_2400_MODELS:
             return self._full_cap("Keithley 2400-series SMU", "Keithley", "2400-series-smu")
-        if "KEITHLEY" in text and model == "2450":
+        if is_keithley_vendor(idn) and model == "2450":
             return self._full_cap("Keithley 2450 SMU", "Keithley", "2450-smu")
         return DriverCapabilities(
             name="Generic IV instrument",

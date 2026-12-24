@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import replace
 import math
+import time
 
 import pytest
 
@@ -68,11 +69,16 @@ class Wire:
             self.pending.append(self.replies[cmd])
         return len(data)
 
-    def readline(self):
+    def read(self, size):
         if self.commands[-1] == self.timeout:
             self.timeout = ""
+            raise TimeoutError("No response.")
+        if not self.pending:
             return b""
-        return self.pending.popleft()
+        response = self.pending.popleft()
+        if len(response) > size:
+            self.pending.appendleft(response[size:])
+        return response[:size]
 
     def close(self):
         self.is_open = False
@@ -80,7 +86,7 @@ class Wire:
 
 @pytest.fixture
 def peer():
-    meter = Keithley2400Serial("FAKE", retry_policy=SerialRetryPolicy(base_delay_s=0))
+    meter = Keithley2400Serial("FAKE", timeout=0.1, retry_policy=SerialRetryPolicy(base_delay_s=0))
     wire = Wire()
     meter._ser = wire
     meter.identify()
@@ -287,3 +293,107 @@ def test_wrong_source_cannot_reuse_previous_approval(peer):
     with pytest.raises(RuntimeError, match="verify compliance"):
         meter.output_on()
     assert ON not in wire.commands
+
+
+@pytest.mark.parametrize("timeout", [float("inf"), float("nan"), -1, 0])
+def test_driver_rejects_unbounded_frame_timeouts(timeout):
+    with pytest.raises(ValueError, match="timeout"):
+        Keithley2400Serial("FAKE", timeout=timeout)
+
+
+def test_trickle_without_lf_has_absolute_deadline_and_abandons_query(peer, monkeypatch):
+    from keith_ivt.instrument import serial_2400
+
+    meter, wire = peer
+    now = 0.0
+    monkeypatch.setattr(serial_2400.time, "monotonic", lambda: now)
+
+    def trickle(size):
+        nonlocal now
+        now += 0.01
+        assert now < 0.25
+        return b"1"
+
+    wire.read = trickle
+    with pytest.raises(SerialDesync, match="Incomplete response"):
+        meter.query(READ)
+    with pytest.raises(SerialDesync):
+        meter.output_off()
+    assert wire.commands[-2:] == [READ, OFF]
+    assert meter.timeout <= now < 0.12
+
+
+def test_oversize_response_never_reaches_elapsed_deadline_or_off_verification(peer):
+    meter, wire = peer
+    wire.replies[READ] = b"1" * 4100 + b"\n"
+    with pytest.raises(SerialDesync, match="oversized"):
+        meter.query(READ)
+    with pytest.raises(SerialDesync):
+        meter.query(STATUS)
+    assert wire.commands[-1] == READ
+
+
+def test_continuous_noise_with_stop_abandons_frame_and_writes_off(peer, tmp_path):
+    meter, wire = peer
+    meter.timeout = 5
+    reading = wire.read
+
+    def noise(size):
+        if wire.commands[-1] == READ:
+            run.request("stop", {})
+            time.sleep(0.001)
+            return b"5"
+        return reading(size)
+
+    wire.read = noise
+    run = Run(DeviceTrace(SweepResult(FAST, []), "test"), total=None)
+    run.start(meter, tmp_path)
+    run.worker.join(1)
+    assert not run.worker.is_alive()
+    assert wire.commands[-3:] == [READ, OFF, OFF] and not wire.on
+    result = run.poll(0)
+    assert result["state"] == "error" and result["output"] is None
+    assert "Output OFF unconfirmed" in result["error"] and not result["outputVerified"]
+    assert "Cancelled with an unfinished serial reply" in result["error"]
+
+
+@pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.ADAPTIVE])
+def test_rejected_second_source_change_preserves_verified_prefix(peer, tmp_path, kind):
+    meter, wire = peer
+    cfg = replace(FAST, sweep_kind=kind, fast_acquisition=False, adaptive_segments="0,0.1,0.01")
+    wire.replies[READ] = b"0.0,0.00001\n"
+    send = wire.write
+
+    def reject_second(data):
+        if data.startswith(b":SOUR:VOLT 0.01\r"):
+            wire.replies[ERR] = b'-222,"Data out of range"\n'
+        return send(data)
+
+    wire.write = reject_second
+    result = acquire(meter, tmp_path, cfg)
+    assert (
+        result["state"] == "error" and "setpoint 2" in result["error"] and "-222" in result["error"]
+    )
+    assert result["count"] == wire.commands.count(READ) == 1
+    assert result["backupSaved"] and result["outputVerified"]
+    assert wire.commands.count(ON) == 1 and not wire.on
+
+
+def test_terminal_queue_error_after_fast_off_cannot_report_success(peer, tmp_path):
+    meter, wire = peer
+    send = wire.write
+
+    def fail_last(data):
+        if data.startswith(b":READ?"):
+            wire.replies[ERR] = b'-222,"Data out of range"\n'
+        return send(data)
+
+    wire.write = fail_last
+    result = acquire(meter, tmp_path)
+    assert result["state"] == "error" and "-222" in result["error"]
+    assert result["count"] > 0 and result["backupSaved"] and not wire.on
+    assert wire.commands.count(ERR) == 2
+    i = wire.commands.index(ON) + 1
+    j = wire.commands.index(OFF, i)
+    assert wire.commands[i:j] == [READ] * result["count"]
+    assert ERR in wire.commands[j + 1 :]

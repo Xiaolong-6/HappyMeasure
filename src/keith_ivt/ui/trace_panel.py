@@ -12,6 +12,7 @@ from keith_ivt.ui.menu_utils import make_touch_menu, popup_menu
 from keith_ivt.ui.workbench.presentation import direction, quantity
 
 
+from keith_ivt.ui.backup_preference import mark_exported
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
@@ -334,6 +335,7 @@ class TracePanelMixin(UiMixinTyping):
         if not path:
             return False
         save_csv(self._last_result, path)
+        mark_exported(self, self._last_result)
         self._mark_last_save("last CSV")
         self.log_event(f"Saved last CSV: {path}")
         return True
@@ -371,6 +373,7 @@ class TracePanelMixin(UiMixinTyping):
             if not path:
                 return False
             save_csv(export_result, path)
+            mark_exported(self, trace.result)
             self._mark_last_save("selected CSV")
             self.log_event(f"Saved selected trace: {path}")
             return True
@@ -383,6 +386,7 @@ class TracePanelMixin(UiMixinTyping):
         if not path:
             return False
         save_combined_csv(results, path)
+        mark_exported(self, *(trace.result for trace in traces))
         self._mark_last_save("selected CSV")
         self.log_event(f"Saved {len(traces)} selected traces with metadata: {path}")
         return True
@@ -401,6 +405,7 @@ class TracePanelMixin(UiMixinTyping):
         if not path:
             return False
         save_combined_csv([self._result_with_trace_name(t) for t in traces], path)
+        mark_exported(self, *(trace.result for trace in traces))
         self._mark_last_save("all CSV")
         self.log_event(f"Saved all traces with metadata: {path}")
         return True
@@ -419,6 +424,7 @@ class TracePanelMixin(UiMixinTyping):
         if not path:
             return False
         save_combined_csv([self._result_with_trace_name(t) for t in traces], path)
+        mark_exported(self, *(trace.result for trace in traces))
         self._mark_last_save("visible CSV")
         self.log_event(f"Saved visible traces with metadata: {path}")
         return True

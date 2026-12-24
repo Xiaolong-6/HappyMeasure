@@ -168,6 +168,11 @@ export function CompareSettings({ b }: { b: Bench }) {
         readings and live adjustments are excluded. A dash means blank or
         inactive.
       </p>
+      {[left, right].some((t) => t.loadedFrom && t.config.fast_acquisition) && (
+        <p>
+          Fast files show recorded NPLC and delay. Actual timing may differ.
+        </p>
+      )}
     </section>
   );
 }
@@ -245,6 +250,12 @@ export function DraftChanges({ b }: { b: Bench }) {
             right="Next run"
           />
           {unknown > 0 && <p>Unknown settings are missing or unverified.</p>}
+          {trace.loadedFrom && trace.config.fast_acquisition && (
+            <p>
+              Fast file values are recorded settings. The next run uses the
+              current profile.
+            </p>
+          )}
           {changed.some((row) => row.identity) && (
             <p>
               Device and operator labels are excluded from the change count.

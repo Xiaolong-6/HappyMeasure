@@ -10,6 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import {
   append,
+  EngineRejected,
   call,
   saveFile,
   saveCsv,
@@ -20,10 +21,11 @@ import {
   connectionFields,
   defaults,
   load,
+  loadPreferences,
+  loadSessionLog,
   normalize,
   num,
   palette,
-  prefs,
   save,
   statusLabel,
   titleFor,
@@ -34,6 +36,13 @@ import {
   type Trace,
   type Recovery,
 } from "./model";
+import {
+  abortStart,
+  bounded,
+  delay,
+  LinkTimeout,
+  type Launch,
+} from "./control";
 import type { PlotView } from "./TracePlot";
 import { Samples } from "./samples";
 import { loadTraces, upload } from "./transfers";
@@ -77,19 +86,20 @@ export function useBench() {
   const [plan, setPlan] = useState<{ forDraft: Config; result: Plan }>();
   const preview = plan?.forDraft === draft ? plan.result : undefined;
   const [invalid, setInvalid] = useState("");
-  const [settings, setSettings] = useState(() => ({
-    ...prefs,
-    ...load("prefs", prefs),
-  }));
+  const [settings, setSettings] = useState(loadPreferences);
   const [runs, setRuns] = useState<Trace[]>([]);
   const [selected, select] = useState("");
+  const [starting, setStarting] = useState("");
+  const [updated, setUpdated] = useState(0);
+  const pendingLaunch = useRef<(() => void) | null>(null);
+  const stream = useRef<{ id: string; stop: AbortController } | null>(null);
   const [active, setActive] = useState("");
   const [incomplete, setIncomplete] = useState<Trace>();
   const [busy, setBusy] = useState(true);
   const [output, setOutput] = useState<boolean | null>(null);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
-  const [log, setLog] = useState<string[]>(() => load("log", []));
+  const [log, setLog] = useState(loadSessionLog);
   const [views, setViews] = useState<PlotView[]>(["Linear"]);
   const [plot, setPlot] = useState(true);
   const [setup, setSetup] = useState(true);
@@ -141,7 +151,7 @@ export function useBench() {
     return () => window.removeEventListener("hm-close-blocked", blocked);
   }, []);
   const guard = async (f: () => Promise<void>) => {
-    if (locked.current) return;
+    if (locked.current || pendingLaunch.current) return;
     locked.current = true;
     setBusy(true);
     setProblem("");
@@ -371,26 +381,36 @@ export function useBench() {
   }
   async function follow(run: Trace, retry = false) {
     const runId = run.id;
+    const stop = new AbortController();
+    stream.current = { id: runId, stop };
     let faults = 0,
       recovering = retry,
       stopConfirmed = false;
     while (true) {
+      const stopping = recovering || stop.signal.aborted;
       try {
-        if (recovering && !stopConfirmed) {
+        if (stopping && !stopConfirmed) {
           // A lost stop reply is safe to retry. Do not refresh the worker
           // heartbeat by polling until the engine accepts this stop.
-          await call("stop", { runId });
+          await bounded(call("stop", { runId }), 2300);
           stopConfirmed = true;
         }
-        const b = await call<Chunk>("poll", {
-          runId,
-          offset: run.points.length,
-        });
+        const b = await bounded(
+          call<Chunk>("poll", {
+            runId,
+            offset: run.points.length,
+          }),
+          2200,
+          stopConfirmed ? undefined : stop.signal,
+        );
+        if (!stopConfirmed && stop.signal.aborted) continue;
         append(run.points, runId, b);
+        setUpdated(Date.now());
         faults = 0;
         const more = run.points.length < b.count;
         const final = !["running", "paused", "stopping"].includes(b.state);
-        const state = final && more ? "stopping" : b.state;
+        const state =
+          (final && more) || (!final && stopConfirmed) ? "stopping" : b.state;
         setOutput(b.output ?? null);
         setVerified(!!b.outputVerified);
         change(runId, {
@@ -427,6 +447,7 @@ export function useBench() {
               await reviewRecovery().catch(error);
             }
           }
+          stream.current = null;
           setIncomplete(undefined);
           setActive("");
           if (recovering) {
@@ -461,10 +482,12 @@ export function useBench() {
           else if (b.warning) error(b.warning);
           return;
         }
-        await new Promise((resolve) =>
-          setTimeout(resolve, more ? 0 : refresh.current),
+        await delay(
+          more ? 0 : refresh.current,
+          stopConfirmed ? undefined : stop.signal,
         );
       } catch (e) {
+        if (!stopping && stop.signal.aborted) continue;
         setOutput(null);
         setVerified(false);
         faults++;
@@ -472,9 +495,12 @@ export function useBench() {
           error(
             "Measurement link interrupted. Check physical output. " + String(e),
           );
-        if (!recovering && faults >= 3) {
+        if (
+          !recovering &&
+          (stopping || faults >= 3 || e instanceof LinkTimeout)
+        ) {
           recovering = true;
-          faults = 0;
+          faults = stopping ? 1 : 0;
           setDevice(undefined);
           change(runId, { state: "stopping" });
           continue;
@@ -483,12 +509,13 @@ export function useBench() {
           const message =
             "Incomplete display. Check output and retry trace recovery.";
           change(runId, { state: "error", error: message, recovering: true });
+          stream.current = null;
           setIncomplete(run);
           setActive("");
           error(message);
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await delay(250, stopping ? undefined : stop.signal);
       }
     }
   }
@@ -511,41 +538,116 @@ export function useBench() {
         open("Review output");
         return;
       }
-      const { runId, total } = await call<{
-        runId: string;
-        total: number | null;
-      }>("start", { config, confirmHardware, autoBackup: settings.autoBackup });
-      const run = trace(runId, config, total);
-      run.plan = preview;
-      run.origin = origin;
-      setBaselineOrigin("Trace " + run.no);
-      setOrigin("Trace " + run.no);
+      const launchId = crypto.randomUUID();
+      const cancel = new AbortController();
+      pendingLaunch.current = () => cancel.abort();
+      setStarting(launchId);
       setVerified(false);
-      open("");
-      setActive(runId);
-      setBaseline(draft);
       setOutput(null);
-      select(runId);
-      setRuns((old) => [
-        run,
-        ...old.map((t) =>
-          t.mode !== run.mode ||
-          (t.config.sweep_kind === "TIME") !== (config.sweep_kind === "TIME")
-            ? { ...t, visible: false }
-            : t,
-        ),
-      ]);
-      setPlot(true);
-      if (config.sweep_kind === "TIME") setViews(["Time"]);
-      else if (views.length === 1 && views[0] === "Time") setViews(["Linear"]);
-      fitSet((f) => f + 1);
-      record("Started · " + titleFor(config) + " · " + config.device_name);
-      void follow(run);
+      setUpdated(0);
+      open("");
+      function clearLaunch() {
+        pendingLaunch.current = null;
+        setStarting("");
+      }
+      function attach({ runId, total }: Launch, recovering: boolean) {
+        clearLaunch();
+        const run = trace(runId, config, total);
+        run.plan = preview;
+        run.origin = origin;
+        setBaselineOrigin("Trace " + run.no);
+        setOrigin("Trace " + run.no);
+        setVerified(false);
+        open("");
+        setActive(runId);
+        setBaseline(draft);
+        setOutput(null);
+        select(runId);
+        setRuns((old) => [
+          run,
+          ...old.map((t) =>
+            t.mode !== run.mode ||
+            (t.config.sweep_kind === "TIME") !== (config.sweep_kind === "TIME")
+              ? { ...t, visible: false }
+              : t,
+          ),
+        ]);
+        setPlot(true);
+        if (config.sweep_kind === "TIME") setViews(["Time"]);
+        else if (views.length === 1 && views[0] === "Time")
+          setViews(["Linear"]);
+        fitSet((f) => f + 1);
+        record("Started · " + titleFor(config) + " · " + config.device_name);
+        void follow(run, recovering);
+      }
+      async function reconcile() {
+        pendingLaunch.current = () => {};
+        try {
+          const result = await abortStart(launchId);
+          if (result) attach(result, true);
+          else {
+            clearLaunch();
+            error(
+              "Start cancelled. Verify output and reconnect before starting.",
+            );
+          }
+        } catch {
+          pendingLaunch.current = () => {
+            void reconcile();
+          };
+          error(
+            "Stop unconfirmed. Verify physical output now. Press Stop to retry.",
+          );
+        }
+      }
+      try {
+        const result = await bounded(
+          call<Launch>("start", {
+            launchId,
+            config,
+            confirmHardware,
+            autoBackup: settings.autoBackup,
+          }),
+          6500,
+          cancel.signal,
+        );
+        if (!result?.runId || cancel.signal.aborted)
+          throw Error("Start not confirmed.");
+        attach(result, false);
+      } catch (reason) {
+        if (reason instanceof EngineRejected) {
+          clearLaunch();
+          if (reason.message.startsWith("Instrument verification failed.")) {
+            setDevice(undefined);
+            if (profile) remember(disarm(profile));
+            setConnectionError(reason.message);
+            open("Hardware");
+          }
+          throw reason;
+        }
+        setDevice(undefined);
+        error("Stopping unconfirmed start. Verify output at the instrument.");
+        await reconcile();
+      }
     });
   const control = async (op: string, args: Record<string, unknown> = {}) => {
-    if (!active) return;
+    if (op === "stop" && pendingLaunch.current) {
+      pendingLaunch.current();
+      return;
+    }
+    const flow = stream.current;
+    if (!active || flow?.id !== active || flow.stop.signal.aborted) return;
+    if (op === "stop") {
+      // Only the polling loop sends Stop: a dropped message cannot race a fresh heartbeat.
+      flow.stop.abort();
+      setOutput(null);
+      setVerified(false);
+      change(active, { state: "stopping", pausePending: false });
+      record("Requested stop");
+      return;
+    }
     try {
-      await call(op, { runId: active, ...args });
+      await bounded(call(op, { runId: active, ...args }), 2200);
       record("Requested " + op);
     } catch (e) {
       error(e);
@@ -645,17 +747,16 @@ export function useBench() {
             runIds.includes(t.id) ? { ...t, exported: true } : t,
           ),
         );
-        if (
-          items.some(
-            (t) =>
-              t.backupError || recovery.pending.some((r) => r.runId === t.id),
-          )
-        ) {
-          await call("export_saved", { runIds });
-          items.forEach((t) => change(t.id, { backupError: "" }));
-          await reviewRecovery();
-        }
+        await call("export_saved", { runIds });
+        items.forEach((t) => change(t.id, { backupError: "" }));
+        await reviewRecovery();
       }
+    });
+  const discardUnsaved = (runId: string) =>
+    guard(async () => {
+      await call("discard_unsaved", { runId, confirmed: true });
+      await reviewRecovery();
+      record("Confirmed close without saving trace " + runId);
     });
   const retryBackup = (runId: string) =>
     guard(async () => {
@@ -688,6 +789,7 @@ export function useBench() {
     verified,
     recovery,
     retryBackup,
+    discardUnsaved,
     acknowledgeOff,
     guard,
     info,
@@ -705,7 +807,9 @@ export function useBench() {
     select,
     active,
     current,
-    busy,
+    busy: busy || !!starting,
+    starting,
+    updated,
     output: recovery.outputAlert || !device ? null : output,
     problem,
     setProblem,

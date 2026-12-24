@@ -1,3 +1,6 @@
+import { inspectUnsaved } from "./recovery-workflows.mjs";
+import { inspectControl } from "./control-workflows.mjs";
+import { checkRecordedSettings } from "./recorded-workflows.mjs";
 /**
  * Run via npm test from desktop after installing Playwright Chromium.
  * Exercise React with the real stdio sidecar. No serial hardware is used.
@@ -842,6 +845,8 @@ async function workflows() {
     await exportAndCompare();
     await connect(timingModel);
   }
+  stage = "Recorded settings";
+  await checkRecordedSettings(page);
   stage = "Recovery after failed close";
   await rename(join(temp, "backups"), join(temp, "earlier"));
   await writeFile(join(temp, "backups"), "blocked");
@@ -913,6 +918,10 @@ async function exercise() {
   await page.exposeFunction("__hmTestSave", save);
   const url = "http://127.0.0.1:" + server.httpServer.address().port + "/";
   if (process.argv.includes("--workflows")) {
+    stage = "Control acknowledgements";
+    await inspectControl(browser, url);
+    stage = "Unsaved close review";
+    await inspectUnsaved(browser, url);
     stage = "Instrument setup";
     await inspectConnections(browser, url, (target, name) =>
       capture(name, target),

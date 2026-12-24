@@ -9,9 +9,10 @@ from typing import Any, Optional
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.drivers.base import (
+    SUPPORTED_2400_MODELS,
     DriverCapabilities,
     instrument_model_from_idn,
-    supports_fast_acquisition_for_idn,
+    is_keithley_vendor,
 )
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.services.serial_safety import (
@@ -27,7 +28,8 @@ _SERIAL_IMPORT_ERROR: ImportError | None
 _KEITHLEY_OVERFLOW_SENTINEL = 9.9e37
 _KEITHLEY_INVALID_SENTINEL = 9.91e37
 _SCPI_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?")
-_2400_MODELS = {"2400", "2401", "2410", "2420", "2430", "2440"}
+_READ_SLICE_S = 0.05
+_MAX_FRAME_BYTES = 4096
 try:
     serial: Any = import_module("serial")
 except ImportError as exc:  # pragma: no cover
@@ -46,10 +48,16 @@ class Keithley2400Serial(SourceMeter):
         baud_rate: int = 9600,
         timeout: float = 5.0,
         retry_policy: SerialRetryPolicy | None = None,
+        *,
+        expected_idn: str | None = None,
     ):
         self.port = port
+        self.expected_idn = expected_idn
+        self.context_idn: str | None = None
         self.baud_rate = baud_rate
-        self.timeout = timeout
+        self.timeout = float(timeout)
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ValueError("Serial timeout must be finite and positive.")
         self.retry_policy = retry_policy or SerialRetryPolicy()
         self._ser: Optional["serial.Serial"] = None
         self._measurement_only_read = False
@@ -65,6 +73,27 @@ class Keithley2400Serial(SourceMeter):
         self._desynchronized = False
         self._protection: tuple[str, float] | None = None
         self._enable_ready = False
+        self._output_started = False
+
+    def __enter__(self) -> Keithley2400Serial:
+        # SourceMeter.__exit__ always writes OFF. Before entering a classic
+        # measurement context, prove this handle belongs to the reviewed unit.
+        self.context_idn = None
+        try:
+            self.connect()
+            idn = self.identify()
+            if self.capabilities.model_family != "2400-series-smu":
+                raise ValueError("Expected a supported Keithley 2400-series instrument.")
+            if self.expected_idn is not None:
+                if self.expected_idn != idn:
+                    raise ValueError("Instrument identity changed. Check and reconnect.")
+                if not output_is_off(self.query(":OUTP?")):
+                    raise RuntimeError("Verify output OFF before starting.")
+            self.context_idn = idn
+            return self
+        except BaseException:
+            self.close()
+            raise
 
     def connect(self) -> None:
         if serial is None:
@@ -77,12 +106,15 @@ class Keithley2400Serial(SourceMeter):
             bytesize=serial.EIGHTBITS,
             parity=serial.PARITY_NONE,
             stopbits=serial.STOPBITS_ONE,
-            timeout=self.timeout,
+            # Short reads bound cancellation latency. The deadline below
+            # covers the entire reply, even for a stream without a terminator.
+            timeout=min(_READ_SLICE_S, self.timeout),
             write_timeout=self.timeout,
         )
 
         self._desynchronized = False
         self._enable_ready = False
+        self._output_started = False
         self._protection = None
         self._restore_fast_settings = False
 
@@ -120,6 +152,7 @@ class Keithley2400Serial(SourceMeter):
         ready, self._enable_ready = self._enable_ready, False
         if action in {":OUTP OFF", "*RST"}:
             self._protection = None
+            self._output_started = False
         if action == ":OUTP ON":
             # The meter may already have accepted a timed-out enable. Replaying
             # that command can turn output back on after the operator stops.
@@ -143,13 +176,29 @@ class Keithley2400Serial(SourceMeter):
         if getattr(self._ser, "in_waiting", 0):
             raise SerialDesync("Unexpected data before query.")
         self._write_once(command)
-        line = self._ser.readline()
-        if not line:
-            raise TimeoutError("No response.")
-        # pySerial returns the bytes collected so far on timeout. Stripping
-        # first would turn a truncated exponent into a plausible reading.
-        if not line.endswith(b"\n"):
-            raise SerialDesync("Incomplete response (missing LF).")
+        # IOBase.readline() can receive a new byte before every per-read
+        # timeout and wait forever. Keep one deadline and one bounded frame.
+        deadline = time.monotonic() + self.timeout
+        cancelled_at = None
+        line = bytearray()
+        while True:
+            available = getattr(self._ser, "in_waiting", 0)
+            chunk = self._ser.read(min(max(1, available), _MAX_FRAME_BYTES - len(line)))
+            line.extend(chunk)
+            now = time.monotonic()
+            if now >= deadline:
+                raise TimeoutError("Incomplete response (missing LF)." if line else "No response.")
+            if line.endswith(b"\n"):
+                break
+            if b"\n" in chunk or len(line) >= _MAX_FRAME_BYTES:
+                raise SerialDesync("Excess or oversized serial response.")
+            if command.strip().upper() != ":OUTP?" and self._cancelled and self._cancelled():
+                # Let a frame already arriving finish within one read slice.
+                # If abandoned, only OFF writes are safe until reconnect.
+                if cancelled_at is None:
+                    cancelled_at = now
+                if not chunk or now - cancelled_at >= _READ_SLICE_S:
+                    raise SerialDesync("Cancelled with an unfinished serial reply.")
         raw = line.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
         if not raw.strip() or "\r" in raw or "\n" in raw:
             raise SerialDesync("Invalid serial frame.")
@@ -174,12 +223,14 @@ class Keithley2400Serial(SourceMeter):
     def identify(self) -> str:
         idn = self.query("*IDN?")
         model = instrument_model_from_idn(idn)
+        vendor_ok = is_keithley_vendor(idn)
+        recognized = vendor_ok and model in SUPPORTED_2400_MODELS
         self.capabilities = DriverCapabilities(
-            name=f"Keithley {model}" if model else "Detected serial source-meter",
-            vendor="Keithley" if "KEITHLEY" in idn.upper() else "unknown",
-            model_family="2400-series-smu" if model in _2400_MODELS else "generic-smu",
-            supports_front_rear=model in _2400_MODELS,
-            supports_fast_acquisition=supports_fast_acquisition_for_idn(idn),
+            name=f"Keithley {model}" if recognized else "Detected serial source-meter",
+            vendor="Keithley" if vendor_ok else "unknown",
+            model_family="2400-series-smu" if recognized else "generic-smu",
+            supports_front_rear=recognized,
+            supports_fast_acquisition=vendor_ok and model == "2401",
         )
         return idn
 
@@ -291,14 +342,21 @@ class Keithley2400Serial(SourceMeter):
         self.write(f":SOUR:{source_cmd} {value:.12g}")
         self._cached_source_value = float(value)
         if protection is None:
+            if self._output_started:
+                self.check_run_status()
             return
-        meas, expected = protection
-        actual = self.query(f":SENS:{meas}:PROT?")
+        self._verify_protection(*protection)
+
+    def check_run_status(self) -> None:
         error = self.query(":SYST:ERR?")
         if not re.fullmatch(r'\+?0+\s*,\s*(?:"No error"|No error)', error, re.IGNORECASE):
             raise RuntimeError(
                 f"Instrument rejected configuration or returned an invalid status ({error})."
             )
+
+    def _verify_protection(self, meas: str, expected: float) -> None:
+        actual = self.query(f":SENS:{meas}:PROT?")
+        self.check_run_status()
         if (
             not _SCPI_NUMBER.fullmatch(actual)
             or not math.isfinite(expected)
@@ -309,6 +367,21 @@ class Keithley2400Serial(SourceMeter):
                 f"Compliance readback mismatch for {meas}. Expected {expected:.12g}, got {actual}."
             )
         self._enable_ready = True
+
+    def invalidate_enable(self) -> None:
+        self._enable_ready = False
+
+    def recheck_before_enable(self, config: SweepConfig) -> None:
+        """A pre-enable pause invalidates the previously checked setpoint."""
+        self.invalidate_enable()
+        if not output_is_off(self.query(":OUTP?")):
+            raise RuntimeError("Output OFF unconfirmed after pause. Check the instrument.")
+        actual = self.query(f":SOUR:{config.source_scpi}:LEV?")
+        if not _SCPI_NUMBER.fullmatch(actual) or not math.isclose(
+            float(actual), self._cached_source_value, rel_tol=5e-7
+        ):
+            raise RuntimeError("Initial source setpoint changed during pause.")
+        self._verify_protection(config.measure_scpi, config.compliance)
 
     def read_source_and_measure(self) -> tuple[float, float]:
         self._measurement_overflow_pending = False
@@ -349,6 +422,7 @@ class Keithley2400Serial(SourceMeter):
 
     def output_on(self) -> None:
         self.write(":OUTP ON")
+        self._output_started = True
 
     def _restore_fast_acquisition_settings(self) -> None:
         for command in (
@@ -368,6 +442,7 @@ class Keithley2400Serial(SourceMeter):
         # Safety commands must never be reported as successful when the serial
         # write failed. Let the error propagate to SweepRunner/context cleanup.
         self.write(":OUTP OFF")
+        self._output_started = False
         self._require_sync()
         if self._restore_fast_settings:
             if not output_is_off(self.query(":OUTP?")):

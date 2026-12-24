@@ -242,6 +242,12 @@ def test_serial_2400_with_fake_serial(monkeypatch):
         def write(self, data):
             self.commands.append(data.decode().strip())
 
+        def read(self, size):
+            if not getattr(self, "_pending", b""):
+                self._pending = self.readline()
+            chunk, self._pending = self._pending[:size], self._pending[size:]
+            return chunk
+
         def readline(self):
             return self.responses.pop(0)
 

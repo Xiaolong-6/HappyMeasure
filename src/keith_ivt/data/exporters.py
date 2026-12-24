@@ -4,6 +4,7 @@ import csv
 import io
 import hashlib
 import json
+import math
 from dataclasses import fields
 from datetime import datetime
 from pathlib import Path
@@ -234,6 +235,12 @@ def result_metadata(result: SweepResult) -> dict:
         for key in SETTINGS.keys() | acquisition.keys() | {"configured_interval_s"}:
             if key not in result.known_settings:
                 metadata[key] = None
+            elif key in acquisition:
+                # A partial record cannot reliably resolve a profile. Preserve
+                # only acquisition fields explicitly present in the file.
+                metadata[key] = getattr(cfg, key)
+    if result.invalid_settings:
+        metadata["invalid_settings"] = list(result.invalid_settings)
     if result.config_issue:
         metadata["config_issue"] = result.config_issue
     settings = settings_fingerprint(metadata)
@@ -371,11 +378,16 @@ def write_csv_stream(results: list[SweepResult], stream: _TextSink) -> None:
         _write_combined(writer, results)
 
 
+def _same_coordinate(a: float, b: float) -> bool:
+    # CSV and the point fingerprint preserve the sign of zero.
+    return a == b and (a != 0 or math.copysign(1, a) == math.copysign(1, b))
+
+
 def _same_axes(first: SweepResult, other: SweepResult) -> bool:
     if first.config.mode != other.config.mode or len(first.points) != len(other.points):
         return False
     return all(
-        x == other_x and t == other_t
+        _same_coordinate(x, other_x) and _same_coordinate(t, other_t)
         for (x, _, t), (other_x, _, other_t) in zip(
             _rows(first.points), _rows(other.points), strict=True
         )

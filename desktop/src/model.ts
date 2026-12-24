@@ -56,6 +56,7 @@ export type Connection = {
 };
 export type Plan = {
   total: number | null;
+  lastScheduledS?: number;
   values: number[];
   positions?: number[];
   min?: number;
@@ -243,9 +244,15 @@ export function normalize(c: Config) {
     device_name: c.device_name.trim() || "Device",
   };
 }
-export function estimate(c: Config, n: number | null) {
-  if (c.sweep_kind === "TIME")
-    return c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s");
+export function estimate(c: Config, n: number | null, lastScheduledS?: number) {
+  if (c.sweep_kind === "TIME") {
+    if (c.continuous_time) return "Until stopped";
+    if (c.fast_acquisition) return fmt(c.duration_s, "s");
+    // The engine stops after its final scheduled read. Duration is a
+    // scheduling window, not a guarantee of how long output stays on.
+    if (lastScheduledS == null) return "—";
+    return n === 1 ? "One sample" : "Last at " + fmt(lastScheduledS, "s");
+  }
   if (n == null) return "—";
   const sec = (c.nplc / 50 + c.delay_s + 0.055 + 560 / c.baud_rate) * n;
   return (
@@ -265,6 +272,69 @@ export const prefs = {
   columns: ["Source", "Limit", "Points", "Time"],
 };
 export type Prefs = typeof prefs;
+export const traceColumns = [
+  "Operator",
+  "Mode",
+  "Source",
+  "Limit",
+  "Points",
+  "Time",
+  "NPLC",
+] as const;
+
+// Keep valid choices independently. A broken display preference must not
+// turn off backups, change the instrument, or prevent the first render.
+export function normalizePreferences(raw: unknown): Prefs {
+  const result = { ...prefs, columns: [...prefs.columns] };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+  const data = raw as Record<string, unknown>;
+  for (const key of [
+    "dark",
+    "openPanel",
+    "markers",
+    "record",
+    "autoBackup",
+  ] as const) {
+    const value = data[key];
+    if (typeof value === "boolean") result[key] = value;
+  }
+  for (const [key, min, max] of [
+    ["scale", 85, 125],
+    ["refresh", 100, 1000],
+    ["lastN", 0, 10_000_000],
+  ] as const) {
+    const value = data[key];
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= min &&
+      value <= max
+    )
+      result[key] = value;
+  }
+  if (
+    typeof data.font === "string" &&
+    /^[\p{L}\p{M}\p{N} ._-]{1,100}$/u.test(data.font) &&
+    data.font.trim()
+  )
+    result.font = data.font.trim();
+  if (Array.isArray(data.columns)) {
+    const selected = new Set(data.columns);
+    const valid = traceColumns.filter((name) => selected.has(name));
+    if (valid.length || !data.columns.length) result.columns = valid;
+  }
+  return result;
+}
+
+export function loadPreferences() {
+  return normalizePreferences(load<unknown>("prefs", null));
+}
+export function loadSessionLog(): string[] {
+  const log = load<unknown>("log", []);
+  return Array.isArray(log)
+    ? log.filter((line) => typeof line === "string").slice(0, 200)
+    : [];
+}
 export function load<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem("hm:" + key) || "null") ?? fallback;
@@ -309,7 +379,7 @@ export function rangeLabel(
 // decoder's internal defaults must never appear as recorded settings.
 export function hasSettings(t: Trace | undefined, ...keys: (keyof Config)[]) {
   const known = t?.knownSettings;
-  return !known || keys.every((key) => known.includes(key));
+  return known ? keys.every((key) => known.includes(key)) : !t?.configIssue;
 }
 
 export function shownSettings(c: Config, t?: Trace) {
@@ -331,6 +401,70 @@ export function shownSettings(c: Config, t?: Trace) {
     nplc: shown(String(c.nplc), "nplc"),
     range,
   };
+}
+
+// Keep file review, the output confirmation and history on the same
+// schedule and acquisition settings. Never infer missing legacy flags.
+export function timingRows(
+  c: Config,
+  trace?: Trace,
+  plan?: Plan,
+): [string, string][] {
+  if (c.sweep_kind !== "TIME" || !hasSettings(trace, "sweep_kind")) return [];
+  const { shown } = shownSettings(c, trace);
+  const rows: [string, string][] = [
+    [
+      "Duration",
+      c.continuous_time
+        ? shown("Until stopped", "continuous_time")
+        : shown(fmt(c.duration_s, "s"), "continuous_time", "duration_s"),
+    ],
+    [
+      "Interval",
+      c.fast_acquisition
+        ? shown("As fast as possible", "fast_acquisition")
+        : shown(fmt(c.interval_s, "s"), "fast_acquisition", "interval_s"),
+    ],
+  ];
+  if (plan?.lastScheduledS != null)
+    rows.push([
+      "Last scheduled read",
+      fmt(plan.lastScheduledS, "s") + (plan.total === 1 ? " · one sample" : ""),
+    ]);
+  if (
+    trace?.loadedFrom &&
+    c.fast_acquisition &&
+    hasSettings(trace, "fast_acquisition")
+  )
+    rows.push([
+      "Fast timing",
+      "Recorded values. Actual integration and delay unverified.",
+    ]);
+  if (!c.custom_acquisition || !hasSettings(trace, "custom_acquisition"))
+    return rows;
+  rows.push([
+    "Trigger delay",
+    shown(fmt(c.trigger_delay_s, "s"), "trigger_delay_s"),
+  ]);
+  for (const [key, label] of [
+    ["digital_filter", "Digital filter"],
+    ["zero_refresh_before_run", "Refresh zero"],
+    ["autozero_during_run", "Autozero"],
+    ["concurrent_measurement", "Concurrent"],
+    ["display_during_run", "Display"],
+    ["measurement_only_read", "Read measure only"],
+    ["source_write_each_sample", "Set each sample"],
+    ["range_telemetry", "Range telemetry"],
+  ] as const) {
+    if (key === "range_telemetry" && c.mode !== "VOLT") continue;
+    rows.push([label, shown(c[key] ? "On" : "Off", key)]);
+    if (key === "digital_filter" && c[key] && hasSettings(trace, key))
+      rows.push([
+        "Filter count",
+        shown(String(c.digital_filter_count), "digital_filter_count"),
+      ]);
+  }
+  return rows;
 }
 
 // The serial measurement-only path echoes the commanded source. The

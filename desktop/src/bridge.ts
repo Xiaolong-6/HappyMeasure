@@ -54,18 +54,22 @@ declare global {
     __hmTestSave?: (name: string, bytes: number[]) => Promise<string>;
   }
 }
+export class EngineRejected extends Error {}
 let seq = 0;
+const session = crypto.randomUUID();
 export async function call<T = void>(
   op: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
-  const request = { ...args, op, id: String(++seq) };
+  const request = { ...args, op, id: session + "-" + ++seq };
   const reply =
     import.meta.env.DEV && window.__hmTestExchange
       ? ((await window.__hmTestExchange(request)) as Reply<T>)
       : await invoke<Reply<T>>("engine", { request });
   if (reply.id !== request.id) throw Error("Unexpected engine reply.");
-  if (!reply.ok) throw Error(reply.error || "Command failed.");
+  if (reply.ok !== true && reply.ok !== false)
+    throw Error("Missing engine acknowledgement.");
+  if (!reply.ok) throw new EngineRejected(reply.error || "Command failed.");
   return reply.data;
 }
 export function append(points: Samples, runId: string, batch: Chunk) {

@@ -4,7 +4,7 @@ HappyMeasure includes a minimal serial preflight for Keithley 2400-family instru
 
 ## Purpose
 
-The preflight verifies serial communication, forces source output off, and requires the instrument to report that output is actually off before any real measurement is attempted.
+The CLI checks identity before sending an output command. For a recognized target it sends OFF and requires the meter to confirm OFF. A failed check gives no assurance about the actual output state.
 
 ## GUI Detect COM behavior
 
@@ -39,11 +39,11 @@ After the port is selected/discovered:
 
 ```text
 1. Open serial port
-2. Send OUTPUT OFF
-3. Query :OUTP?
-4. Require OFF/0
-5. Query *IDN?
-6. Send OUTPUT OFF again during cleanup
+2. Query *IDN? using this open handle
+3. Check manufacturer and supported model, and match the discovery reply if using --auto
+4. On identification failure or mismatch, close immediately without sending OFF
+5. On success, send :OUTP OFF and require :OUTP? to report OFF
+6. Repeat :OUTP OFF in cleanup only for the recognized target
 7. Close port
 ```
 
@@ -77,8 +77,8 @@ A pass requires both a supported identity and verified output-off state, for exa
 
 ```text
 Opening serial port COM3 at 57600 baud
-Output OFF verified by :OUTP? -> 0
 *IDN? -> KEITHLEY INSTRUMENTS INC.,MODEL 2401,...
+Output OFF verified by :OUTP? -> 0
 PASS hardware preflight
 Output OFF confirmed: True
 ```

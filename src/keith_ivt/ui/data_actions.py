@@ -14,6 +14,7 @@ from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, Swee
 from keith_ivt.ui.menu_utils import make_touch_menu, popup_menu
 
 
+from keith_ivt.ui.backup_preference import mark_exported
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
@@ -25,6 +26,7 @@ class DataActionMixin(UiMixinTyping):
             messagebox.showinfo("No result", "No result available for backup.")
             return False
         self._last_backup_path = autosave_result(self._last_result)
+        mark_exported(self, self._last_result)
         self.backup_text.set(f"Backup: {self._last_backup_path.name}")
         self._mark_last_save("backup")
         self.log_event(f"Manual backup saved: {self._last_backup_path}")

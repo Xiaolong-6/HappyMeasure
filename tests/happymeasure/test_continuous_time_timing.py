@@ -554,3 +554,51 @@ def test_invalid_and_overflow_slots_counted_separately(monkeypatch):
         "Skipped 1 Keithley overflow measurement(s).",
         "Skipped 1 Keithley invalid measurement(s).",
     ]
+
+
+@pytest.mark.parametrize(
+    ("duration", "interval", "count", "last"),
+    [
+        (840, 0.035, 24_001, 840),
+        (1680, 0.07, 24_001, 1680),
+        (2940, 0.14, 21_001, 2940),
+        (839.99, 0.035, 24_000, 839.965),
+        (3, 5, 1, 0),
+    ],
+)
+def test_decimal_schedule_includes_only_reachable_triggers(
+    monkeypatch, duration, interval, count, last
+):
+    from happymeasure.engine.config import preview
+    from happymeasure.engine.storage import export_csv, import_csv
+    from keith_ivt.ui.workbench.plan_size import timed_count
+
+    config = _continuous_config(continuous_time=False, duration_s=duration, interval_s=interval)
+    assert timed_count(duration, interval) == count
+    plan = preview(config)
+    assert plan["total"] == count and plan["lastScheduledS"] == last
+    assert plan["positions"][-1] == count - 1
+    meter = _TimedMeter(_FakeClock(), read_duration_s=0.003)
+    result = _run_for_reads(monkeypatch, meter, config, reads=count + 1)
+    assert meter.read_count == len(result.points) == count
+    assert meter.read_starts[-1] == pytest.approx(last, abs=1e-8)
+    (restored,) = import_csv(export_csv([result]))
+    assert len(restored.points) == count
+    assert restored.points[-1].elapsed_s == result.points[-1].elapsed_s
+
+
+def test_scheduled_preview_checks_size_before_allocation(monkeypatch):
+    from happymeasure.engine import config as engine_config
+    import keith_ivt.models as models
+
+    def unexpected_allocation(*args):
+        pytest.fail("scheduled preview must not materialize the plan")
+
+    monkeypatch.setattr(models, "source_values_for_config", unexpected_allocation)
+    monkeypatch.setattr(engine_config, "source_values_for_config", unexpected_allocation)
+    for duration in (35000, 1e308):
+        config = _continuous_config(continuous_time=False, duration_s=duration, interval_s=0.035)
+        with pytest.raises(ValueError, match="1,000,000"):
+            engine_config.preview(config)
+    allowed = _continuous_config(continuous_time=False, duration_s=34999.965, interval_s=0.035)
+    assert engine_config.preview(allowed)["total"] == 1_000_000

@@ -67,6 +67,12 @@ class Port:
                 raise TimeoutError("mock timeout")
         return len(data)
 
+    def read(self, size):
+        if not getattr(self, "_pending", b""):
+            self._pending = self.readline()
+        chunk, self._pending = self._pending[:size], self._pending[size:]
+        return chunk
+
     def readline(self):
         return self.responses[self.commands[-1]] + b"\n"
 
@@ -397,3 +403,37 @@ def test_driver_plan_stop_during_initial_source_never_enables_output():
     driver.set_source.assert_called_once()
     driver.output_on.assert_not_called()
     driver.output_off.assert_called_once()
+
+
+@pytest.mark.parametrize("fault", ["", "source", "protection", "queue", "off"])
+def test_resume_before_first_enable_requires_a_fresh_verification(serial_meter, tmp_path, fault):
+    meter, port = serial_meter
+    port.block = ":SYST:ERR?"
+    run = start(STEP, meter, tmp_path)
+    assert port.entered.wait(2)
+    run.request("pause", {})
+    port.release.set()
+    assert run._paused.wait(2)
+    assert not meter._enable_ready and ON not in port.commands
+    n = len(port.commands)
+    port.responses[":SOUR:VOLT:LEV?"] = b"0.2" if fault == "source" else b"0.1"
+    if fault == "protection":
+        port.responses[":SENS:CURR:PROT?"] = b"0.002"
+    if fault == "queue":
+        port.responses[":SYST:ERR?"] = b'-222,"Data out of range"'
+    if fault == "off":
+        port.responses[":OUTP?"] = b"1"
+    run.request("resume", {})
+    result = finish(run)
+    assert port.commands[n] == ":OUTP?"
+    if fault:
+        assert result["state"] == "error" and ON not in port.commands and not result["points"]
+    else:
+        assert result["state"] == "completed" and port.commands.count(ON) == 1
+        assert port.commands[n : n + 5] == [
+            ":OUTP?",
+            ":SOUR:VOLT:LEV?",
+            ":SENS:CURR:PROT?",
+            ":SYST:ERR?",
+            ON,
+        ]

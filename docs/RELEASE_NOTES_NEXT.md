@@ -1,5 +1,13 @@
 # Next release — Draft
 
+## Acquisition and recovery
+
+- Kept Stop available during Start, bounded missing control replies and added recovery of readings after interrupted commands. The separate panel ages live readings by their last successful update.
+- Bounded serial frames, rechecked identity before physical runs and verified protection after pre-enable pauses. A rejected Step setpoint leaves an error and the recorded prefix.
+- Corrected scheduled Time endpoint counts, including 840 seconds at 35 ms. The plan shows the last scheduled reading.
+- Protected unsaved traces on close, made classic recovery copies unique and preserved signed zeros and unknown historical settings in CSV round trips.
+- Rejected ambiguous classic presets and nonnumeric Logic inputs. Validated display preferences on startup and aligned timing details with recorded settings.
+
 ## Desktop measurement workspace
 
 - Added a full-width instrument display with an Enlarge action and compact Step and Time previews. Long device names retain their distinguishing suffixes.

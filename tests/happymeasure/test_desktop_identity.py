@@ -117,3 +117,46 @@ def test_remembered_meter_with_output_on_does_not_connect(bench):
         connect(session, autoVerify=True, expectedIdentity=key)
     assert events == ["COM9", "*IDN?", ":OUTP?", "close"]
     assert session.meter is None and not session.target
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "KEITHLEY INSTRUMENTS INC.,MODEL 2401,LAB-TEST-43,B01",
+        "KEITHLEY INSTRUMENTS INC.,MODEL 2400,LAB-TEST-42,B01",
+        "OTHER,MODEL 2401,LAB-TEST-42,KEITHLEY",
+    ],
+)
+def test_start_checks_open_handle_before_reset_and_drops_changed_target(bench, identity):
+    session, events, answers = bench
+    assert connect(session)["fast"]
+    events.clear()
+    answers["*IDN?"] = identity
+    cfg = dict(
+        SERIAL,
+        mode="VOLT",
+        start=0,
+        stop=0.1,
+        step=0.01,
+        compliance=0.001,
+        sweep_kind="TIME",
+        fast_acquisition=True,
+    )
+    with pytest.raises(RuntimeError, match="Instrument verification failed"):
+        session.dispatch({"op": "start", "config": cfg, "confirmHardware": True})
+    session.shutdown()
+    assert events == ["*IDN?", "close"]
+    assert session.meter is None and not session.fast and not session.target and not session.runs
+
+
+def test_previously_verified_off_is_not_a_permanent_start_permission(bench):
+    session, events, answers = bench
+    connect(session)
+    events.clear()
+    answers[":OUTP?"] = "1"
+    cfg = dict(SERIAL, mode="VOLT", start=0, stop=0.1, step=0.01, compliance=0.001)
+    with pytest.raises(RuntimeError, match="OFF unconfirmed"):
+        session.dispatch({"op": "start", "config": cfg, "confirmHardware": True})
+    session.shutdown()
+    assert events == ["*IDN?", ":OUTP?", "close"]
+    assert session.meter is None and not session.runs

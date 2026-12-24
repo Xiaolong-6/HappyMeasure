@@ -47,6 +47,13 @@ export async function inspectConnections(browser, url, capture) {
           fast: true,
           identityKey: key,
         });
+      case "start":
+        if (!req.confirmHardware || !req.launchId || req.config.debug) {
+          unexpected.push("Invalid physical start request");
+        }
+        return error(
+          "Instrument verification failed. Instrument identity changed.",
+        );
       case "disconnect":
         return ok({});
       case "recovery_state":
@@ -153,6 +160,21 @@ export async function inspectConnections(browser, url, capture) {
     assert.match(await dialog.innerText(), /Front.*4-wire/);
     await button("Cancel").click();
     assert.deepEqual(unexpected, []);
+
+    // An adapter may stay open while its downstream target changes.
+    assert.equal(requests.filter((r) => r.op === "start").length, 0);
+    await start.click();
+    await button("Enable output and start").click();
+    await unverified();
+    await page.locator(".connectionError").waitFor();
+    assert.match(await dialog.innerText(), /Instrument identity changed/);
+    assert.ok(!JSON.parse(await saved()).autoVerify);
+    assert.match(await page.locator("header .output").innerText(), /unknown/i);
+    assert.equal(requests.filter((r) => r.op === "start").length, 1);
+    assert.equal(requests.filter((r) => r.op === "abort_start").length, 0);
+    await restart();
+    await unverified();
+    assert.deepEqual(attempts(), []);
 
     await restart(profile.replace(identity, "invalid"));
     await unverified();

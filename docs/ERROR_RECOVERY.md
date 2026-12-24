@@ -17,6 +17,7 @@ Closing the main window asks the engine to stop and join the worker, disconnect 
 | Condition | Recovery action |
 | --- | --- |
 | Output off could not be confirmed during disconnect | Verify physical output off at the instrument before acknowledging the alert. Connect, Start, diagnostics and normal close remain blocked until acknowledgement. |
+| Automatic backup was off and a completed run has unsaved readings | Choose **Back up now** or **Save CSV as…**. To close without saving that trace, choose **Discard…** and confirm. Cancel keeps the warning. |
 | A recovery write failed | Retry backup or export the affected traces to a writable folder. A cancelled save or failed write leaves the warning pending. |
 | Both conditions apply | Resolve both. A physical output check cannot acknowledge a file save. |
 | The engine or its pipe was lost | Check the instrument directly and inspect existing recovery files. The process may no longer be able to answer requests or save its remaining data. |
@@ -29,15 +30,19 @@ On end-of-input the engine requests Stop and joins the worker. A missing heartbe
 
 ## Shared serial rules
 
+A single deadline covers the entire serial reply, including a continuous stream without a terminator. The driver caps frames at 4096 bytes and checks cancellation between reads in slices of up to 50 ms. This bounds the read loop only. OS scheduling, writes, driver latency and physical shutdown can add delay.
+
 The serial driver requires a complete LF or CRLF response and exactly the requested number of numeric measurement fields. A timed-out query, framing failure, unexpected buffered data or malformed measurement invalidates the connection. The driver allows only output-off writes until the port is reopened. It never retries an uncertain query. A delayed zero reading cannot confirm output status. The only accepted off-state replies are `0`, `+0`, `OFF` and `FALSE`.
 
-After the initial setpoint, the serial driver queries the applicable current or voltage protection limit and the instrument error queue. The limit must match within a relative tolerance of 5 × 10⁻⁷ and the queue response must report zero and no error. This check is required for the single output enable, including a manual pulse. It adds no per-sample protection queries. Fast and Custom restore filter, autozero and display settings only after an affirmative off-state check. A failed OFF write returns directly to the outer cleanup path.
+After the initial setpoint, the serial driver queries the applicable current or voltage protection limit and the instrument error queue. The limit must match within a relative tolerance of 5 × 10⁻⁷ and the queue response must report zero and no error. This check is required for the single output enable, including a manual pulse. After a pre-enable pause, the worker verifies output status, source, protection and error status again before enabling. Step setpoint changes check instrument error status before recording another point. Fixed-source Fast retains one read query per sample. Fast and Custom restore filter, autozero and display settings only after an affirmative off-state check. A failed OFF write returns directly to the outer cleanup path.
 
 The [Series 2400 manual](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf) describes the FORMat markers. The driver keeps overflow (9.9 × 10³⁷) separate from an invalid field (9.91 × 10³⁷). Neither is stored as a measurement.
 
 The serial driver checks for cancellation between acquisition transactions and during retry waits. It sends output enable and each `:READ?` once because a timeout can leave the result ambiguous. An incomplete write fails. Cancellation never suppresses output-off cleanup. The React session also checks `:OUTP?` on physical connection, run cleanup and disconnect. A positive off-state response applies only to the instant checked.
 
 ## Classic desktop
+
+Each recovery copy uses a unique name and a temporary file before publication. Failed writes and unsaved traces remain pending until an explicit save or successful retry. If stopping and closing would leave pending readings, the window stays open. Use Save CSV or close again and choose Retry.
 
 ### Core rules
 

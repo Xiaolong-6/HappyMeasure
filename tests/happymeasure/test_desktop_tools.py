@@ -121,3 +121,68 @@ def test_migration_accepts_named_time_and_adaptive_presets():
 def test_invalid_classic_file_cannot_silently_substitute_source_or_limit(data):
     with pytest.raises(ValueError):
         tools.migrate(json.dumps(data))
+
+
+@pytest.mark.parametrize(
+    ("block", "key", "value"),
+    [
+        ("parameters", "until_stop", 0.5),
+        ("parameters", "until_stop", None),
+        ("hardware", "terminal", "FRONT?"),
+        ("hardware", "sense_mode", "unknown"),
+        ("sweep", "auto_measure_range", "on?"),
+        ("sweep", "hysteresis", 2),
+        ("acquisition", "digital_filter_count", 1.3),
+        ("acquisition", "digital_filter_count", 0),
+        ("acquisition", "digital_filter_count", True),
+        ("acquisition", "trigger_delay_s", -1),
+        ("acquisition", "trigger_delay_s", "NaN"),
+        ("acquisition", "trigger_delay_s", False),
+        ("acquisition", "profile", "SuperFast"),
+        ("acquisition", "measurement_only_read", {}),
+    ],
+)
+def test_invalid_classic_time_preset_never_becomes_a_different_program(block, key, value):
+    preset = default_sweep_preset()
+    sweep = preset["sweep"]
+    sweep.update(kind="TIME", parameters=dict(constant_value=0.1, duration_s=10, interval_s=0.5))
+    sweep["acquisition"]["profile"] = "Custom"
+    target = preset[block] if block in preset else sweep[block]
+    target[key] = value
+    with pytest.raises(ValueError, match=key):
+        tools.migrate(json.dumps({"Test": preset}))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("default_constant_until_stop", 0.5),
+        ("default_terminal", None),
+        ("default_sense_mode", "?"),
+        ("default_autorange", 123),
+        ("auto_save_backup", "not a flag"),
+    ],
+)
+def test_invalid_classic_flat_settings_rejected(field, value):
+    data = dict(
+        default_mode="VOLT",
+        default_sweep_kind="TIME",
+        default_constant_value=0.1,
+        default_compliance=0.001,
+        default_duration_s=10,
+    )
+    data[field] = value
+    with pytest.raises(ValueError, match=field):
+        tools.migrate(json.dumps(data))
+
+
+def test_optional_time_parameters_missing_from_v2_remain_finite():
+    preset = default_sweep_preset()
+    preset["schema_version"] = 2
+    preset["sweep"].update(kind="TIME", parameters=dict(constant_value=0.1, duration_s=10))
+    preset["sweep"].pop("acquisition")
+    preset["hardware"].update(terminal="FRONT", sense_mode="4W")
+    config = tools.migrate(json.dumps({"Legacy": preset}))["presets"][0]["config"]
+    assert config["duration_s"] == 10 and config["continuous_time"] is False
+    assert config["terminal"] == "FRON" and config["sense_mode"] == "4W"
+    assert config["fast_acquisition"] is False and config["custom_acquisition"] is False

@@ -1,7 +1,7 @@
 import "./style.css";
 import "./bench.css";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertCircle, X } from "lucide-react";
 import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
@@ -117,12 +117,14 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.repeat) return;
-      if (e.key === "Escape" && b.active && !b.modal) void b.control("stop");
-      if (e.key === "Escape" && !b.active && !b.modal) b.setProblem("");
+      if (e.key === "Escape" && (b.active || b.starting) && !b.modal)
+        void b.control("stop");
+      if (e.key === "Escape" && !b.active && !b.starting && !b.modal)
+        b.setProblem("");
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [b.active, b.modal]);
+  }, [b.active, b.starting, b.modal]);
   return (
     <div
       className={"app" + (b.settings.dark ? " dark" : "")}
@@ -174,6 +176,41 @@ function App() {
     </div>
   );
 }
+// Keep the session alive after a rendering error. Remounting the bench can
+// orphan an active run or hide unsaved data, so only reset display preferences.
+class DisplayBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false, reset: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <section role="alert" style={{ padding: 32 }}>
+        <h2>HappyMeasure could not display this window.</h2>
+        <p>
+          Verify output at the instrument. Use the window close button to stop
+          the engine and check unsaved data.
+        </p>
+        <button
+          onClick={() => {
+            try {
+              localStorage.removeItem("hm:prefs");
+              this.setState({ reset: true });
+            } catch {
+              window.alert("Could not reset display preferences.");
+            }
+          }}
+          disabled={this.state.reset}
+        >
+          {this.state.reset
+            ? "Preferences cleared for next launch"
+            : "Reset display preferences"}
+        </button>
+      </section>
+    );
+  }
+}
 createRoot(document.getElementById("root")!).render(
-  detached ? <DetachedPanel /> : <App />,
+  <DisplayBoundary>{detached ? <DetachedPanel /> : <App />}</DisplayBoundary>,
 );

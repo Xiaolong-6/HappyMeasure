@@ -18,8 +18,35 @@ export async function checkSourcePreview(page, capture, fill) {
   await click("Time");
   await fill(/Duration/, "0.2 s");
   await ready();
-  assert.match(await key.innerText(), /Hold .*200 ms/);
-  // A single scheduled sample must still draw a constant line across the plot.
+  assert.match(await key.innerText(), /One sample at 0 s/);
+  assert.match(
+    await page.locator(".editor .preview").innerText(),
+    /One sample at start/,
+  );
+  // A single scheduled read shows a marker only. Check both the marker
+  // and absence of a full-width line at the source's y coordinate.
+  const extent = await canvas.evaluate((el) => {
+    const { width, height } = el;
+    const rgba = el.getContext("2d").getImageData(0, 0, width, height).data;
+    let left = width,
+      right = -1;
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (rgba[i + 1] - rgba[i] > 60 && rgba[i + 3] > 100) {
+        const x = (i / 4) % width;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+    }
+    return (right - left) / width;
+  });
+  assert.ok(
+    extent > 0 && extent < 0.1,
+    "Single-sample marker missing or drawn as a hold",
+  );
+  await fill(/Duration/, "1.25 s");
+  await ready();
+  assert.match(await key.innerText(), /Last sample at 1 s$/);
+  // More than one scheduled sample still draws the constant bias.
   assert.ok(
     await canvas.evaluate((el) => {
       const col = el
@@ -29,7 +56,7 @@ export async function checkSourcePreview(page, capture, fill) {
         if (col[i + 1] - col[i] > 60 && col[i + 3] > 100) return true;
       return false;
     }),
-    "Single-sample hold line missing",
+    "Scheduled bias line missing",
   );
   await click("Discard");
   await ready();
@@ -148,6 +175,18 @@ export async function checkSequenceEditor(page) {
   await text.fill(commented);
   assert.ok(await editor.getByRole("button", { name: "Rows" }).isDisabled());
   await click("Logic");
+  await editor.getByLabel("Remove adjacent duplicates").check();
+  for (const expression of [
+    "values = [0, True, 0]",
+    "values = linspace(0, 0.2, 3.8)",
+  ]) {
+    await text.fill(expression);
+    await editor.getByRole("alert").waitFor();
+    assert.ok(await page.locator("button.start").isDisabled());
+  }
+  await text.fill("values = [0, 1, 1, 0]");
+  await ready();
+  assert.match(await editor.locator(".preview").innerText(), /3 pts/);
   await click("Text");
   assert.equal(await text.inputValue(), commented);
   await click("Discard");

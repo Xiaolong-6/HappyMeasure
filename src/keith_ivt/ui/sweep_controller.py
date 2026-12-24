@@ -247,6 +247,9 @@ class SweepControllerMixin(UiMixinTyping):
                     redraw_live = True
                 elif kind == "complete":
                     self._handle_complete(payload)
+                    if getattr(self, "_app_closing", False):
+                        # Deferred close destroyed Tk after the backup finished.
+                        return
                     redraw_live = False
                 elif kind == "error":
                     self._handle_error(payload)

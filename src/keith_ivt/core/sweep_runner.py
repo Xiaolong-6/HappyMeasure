@@ -194,6 +194,16 @@ class SweepRunner:
             wait_if_paused()
             return _should_stop()
 
+        def set_point(index: int, value: float) -> None:
+            try:
+                self.instrument.set_source(config.source_scpi, value)
+            except SerialCancelled:
+                raise
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Source setpoint {index} failed ({value:.12g} {config.source_scpi}): {exc}"
+                ) from exc
+
         set_cancel = getattr(self.instrument, "set_cancel_check", None)
         try:
             if set_cancel is not None:
@@ -218,11 +228,16 @@ class SweepRunner:
                 initial_source = float(values[0]) if values else None
             if initial_source is None:
                 return result
-            self.instrument.set_source(config.source_scpi, initial_source)
+            set_point(1, initial_source)
             if activate_output is None:
-                wait_if_paused()
+                paused_before_enable = wait_if_paused()
                 if _should_stop():
                     return result
+                recheck = getattr(self.instrument, "recheck_before_enable", None)
+                if paused_before_enable and recheck is not None:
+                    recheck(config)
+                    if _should_stop():
+                        return result
                 self.instrument.output_on()
             elif not activate_output():
                 # Session-owned gate serializes enable intent against Pause/Stop.
@@ -251,7 +266,7 @@ class SweepRunner:
                         next_deadline_ns = _acquisition_clock_ns()
                     paused_at_start = paused_ns
                     if acquisition.source_write_each_sample:
-                        self.instrument.set_source(config.source_scpi, config.constant_value)
+                        set_point(slot_index + 1, config.constant_value)
                     _interruptible_sleep(acquisition.software_delay_s, stop_before_read)
                     if _should_stop():
                         break
@@ -312,7 +327,7 @@ class SweepRunner:
                     if _should_stop():
                         break
                     if index > 1:
-                        self.instrument.set_source(config.source_scpi, source_value)
+                        set_point(index, source_value)
                     _interruptible_sleep(config.delay_s, stop_before_read)
                     if _should_stop():
                         break
@@ -365,6 +380,11 @@ class SweepRunner:
                         f"Skipped {invalid_count} Keithley invalid measurement(s)."
                     )
 
+        # Do not delay shutdown for status queries. A late queue error still
+        # invalidates completion while preserving the acquired prefix.
+        check_status = getattr(self.instrument, "check_run_status", None)
+        if config.output_off_after_run and not stopped_by_operator and check_status is not None:
+            check_status()
         return result
 
     def _read_stable_at_source(

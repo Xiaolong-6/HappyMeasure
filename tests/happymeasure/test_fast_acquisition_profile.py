@@ -275,7 +275,13 @@ def test_custom_source_write_each_sample_writes_exactly_once_per_sample() -> Non
     result = SweepRunner(meter).run(config)
 
     assert len(result.points) == 4
-    assert reads == [":SENS:CURR:PROT?", ":SYST:ERR?", *([":READ?"] * 4), ":OUTP?"]
+    assert reads == [
+        ":SENS:CURR:PROT?",
+        ":SYST:ERR?",
+        *([":SYST:ERR?", ":READ?"] * 4),
+        ":OUTP?",
+        ":SYST:ERR?",
+    ]
     source_writes = [command for command in writes if command.startswith(":SOUR:VOLT ")]
     # One pre-run source set plus exactly one write per acquired sample: the
     # runner owns scheduling, so the driver read path must not add its own.

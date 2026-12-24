@@ -8,7 +8,7 @@ import {
   Timer,
 } from "lucide-react";
 import { atLimit, fmt, measure, num, source, span } from "./model";
-import { sampleRate, timingIssue, valueText } from "./plotMath";
+import { rateText, sampleRate, timingIssue, valueText } from "./plotMath";
 import { Setup } from "./Setup";
 import type { Bench } from "./useBench";
 
@@ -111,7 +111,7 @@ function Monitor({
           <div>
             <label>Mean rate</label>
             <b>
-              {hz === null ? "—" : hz.toFixed(1)} <small>Sa/s</small>
+              {hz === null ? "—" : rateText(hz)} <small>Sa/s</small>
             </b>
           </div>
         </div>
@@ -147,9 +147,13 @@ function Monitor({
         </div>
         {timed && (
           <div>
-            <dt>Duration</dt>
+            <dt>
+              {t.plan?.lastScheduledS == null ? "Duration" : "Last scheduled"}
+            </dt>
             <dd>
-              {c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s")}
+              {c.continuous_time
+                ? "Until stopped"
+                : fmt(t.plan?.lastScheduledS ?? c.duration_s, "s")}
             </dd>
           </div>
         )}

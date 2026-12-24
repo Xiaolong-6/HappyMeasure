@@ -27,8 +27,11 @@ function draw(
   const ink = dark ? night : light;
   const color = dark ? "#7ac5ff" : "#126ca9";
   const hold = c.sweep_kind === "TIME";
-  // A scheduled hold can have only one sample, yet spans the whole duration.
-  const values = hold ? [p.values[0], p.values[0]] : p.values;
+  // Scheduled programs end with the last read. A lone read is a marker
+  // at t=0, never a line stretching to the end of the requested window.
+  const scheduled = hold && !c.fast_acquisition && !c.continuous_time;
+  const endTime = scheduled ? p.lastScheduledS : c.duration_s;
+  const values = hold && total !== 1 ? [p.values[0], p.values[0]] : p.values;
   const count = values.length;
   const min = Math.min(...values),
     max = Math.max(...values);
@@ -50,10 +53,10 @@ function draw(
   const x = (fraction: number) => left + fraction * (right - left);
   const xAt = (i: number) =>
     x(
-      hold
-        ? i
-        : count === 1
-          ? 0.5
+      count === 1
+        ? 0.5
+        : hold
+          ? i
           : (positions?.[i] ?? i) / ((total ?? count) - 1),
     );
   g.textAlign = "right";
@@ -94,13 +97,15 @@ function draw(
     g.textAlign = "right";
     mark(1, "Until stopped");
     g.textAlign = "center";
-  } else if (!hold && count === 1) mark(0.5, "1");
+  } else if (count === 1) mark(0.5, hold ? "0 s" : "1");
   else {
     const divisions = Math.max(2, Math.floor((right - left) / 86));
     if (hold) {
-      const ticks = axis({ lo: 0, hi: c.duration_s }, "s", divisions);
-      for (const tick of ticks.ticks)
-        mark(tick.value / c.duration_s, tick.label + " " + ticks.unit);
+      if (endTime != null && endTime > 0) {
+        const ticks = axis({ lo: 0, hi: endTime }, "s", divisions);
+        for (const tick of ticks.ticks)
+          mark(tick.value / endTime, tick.label + " " + ticks.unit);
+      }
     } else {
       const k = Math.min(divisions, (total ?? count) - 1);
       for (let i = 0; i <= k; i++) {
@@ -113,7 +118,11 @@ function draw(
   g.fillStyle = ink.fg;
   if (h > 165)
     g.fillText(
-      hold ? "Planned hold" : "Program point",
+      scheduled
+        ? "Scheduled sample time"
+        : hold
+          ? "Planned hold"
+          : "Program point",
       (left + right) / 2,
       h - 10,
     );
@@ -142,7 +151,7 @@ function draw(
   const reduced = !!total && total > count;
   g.beginPath();
   g.moveTo(xAt(0), y(values[0]));
-  for (let i = 1; i < (hold ? 2 : count); i++) {
+  for (let i = 1; i < count; i++) {
     if (!reduced && !hold) g.lineTo(xAt(i), y(values[i - 1]));
     g.lineTo(xAt(i), y(values[i]));
   }
@@ -204,6 +213,16 @@ function draw(
 
 function description(c: Config, p: Plan, index: number | null) {
   const unit = source(c);
+  if (c.sweep_kind === "TIME" && p.lastScheduledS != null) {
+    const target = p.total === 1 ? "One sample at " : "Last sample at ";
+    return (
+      "Bias " +
+      fmt(c.constant_value, unit) +
+      " · " +
+      target +
+      fmt(p.lastScheduledS, "s")
+    );
+  }
   if (c.sweep_kind === "TIME")
     return (
       "Hold " +
@@ -383,9 +402,11 @@ export function SourcePreview({
             <span>
               {sweep && p
                 ? "Hover or use ← → to inspect"
-                : p
-                  ? "Constant bias"
-                  : ""}
+                : p?.lastScheduledS != null
+                  ? "Ends after the last scheduled read"
+                  : p
+                    ? "Constant bias"
+                    : ""}
             </span>
             <span>No readings yet · Start or import CSV</span>
           </>

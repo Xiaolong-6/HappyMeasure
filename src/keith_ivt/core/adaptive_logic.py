@@ -10,6 +10,27 @@ MAX_LOGIC_LENGTH = 100_000
 MAX_AST_NODES = 200_000
 
 
+def _finite_number(value: float) -> float:
+    if type(value) not in (int, float):
+        raise ValueError("Adaptive values and function arguments must be numeric literals.")
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError("Adaptive value is too large.") from exc
+    if not math.isfinite(number):
+        raise ValueError("Adaptive logic produced NaN or infinite source values.")
+    return number
+
+
+def _validate_count(count: int) -> None:
+    if type(count) is not int:
+        raise ValueError("count must be an integer")
+    if count <= 0:
+        raise ValueError("count must be positive")
+    if count > MAX_ADAPTIVE_POINTS:
+        raise ValueError(f"count must not exceed {MAX_ADAPTIVE_POINTS}")
+
+
 def logspace(start: float, stop: float, count: int) -> list[float]:
     """Return logarithmically spaced values preserving the sign when possible.
 
@@ -17,13 +38,9 @@ def logspace(start: float, stop: float, count: int) -> list[float]:
     supports positive ranges directly. For negative ranges use -logspace(...),
     or define values explicitly in the logic editor.
     """
-    start = float(start)
-    stop = float(stop)
-    count = int(count)
-    if count <= 0:
-        raise ValueError("count must be positive")
-    if count > MAX_ADAPTIVE_POINTS:
-        raise ValueError(f"count must not exceed {MAX_ADAPTIVE_POINTS}")
+    start = _finite_number(start)
+    stop = _finite_number(stop)
+    _validate_count(count)
     if start <= 0 or stop <= 0:
         raise ValueError("logspace start/stop must be positive")
     if count == 1:
@@ -34,14 +51,12 @@ def logspace(start: float, stop: float, count: int) -> list[float]:
 
 
 def linspace(start: float, stop: float, count: int) -> list[float]:
-    count = int(count)
-    if count <= 0:
-        raise ValueError("count must be positive")
-    if count > MAX_ADAPTIVE_POINTS:
-        raise ValueError(f"count must not exceed {MAX_ADAPTIVE_POINTS}")
+    start = _finite_number(start)
+    stop = _finite_number(stop)
+    _validate_count(count)
     if count == 1:
-        return [float(start)]
-    return [float(start) + (float(stop) - float(start)) * i / (count - 1) for i in range(count)]
+        return [start]
+    return [start + (stop - start) * i / (count - 1) for i in range(count)]
 
 
 def dedupe_adjacent_values(values: list[float], tolerance: float = 1e-15) -> list[float]:
@@ -61,6 +76,7 @@ def dedupe_adjacent_values(values: list[float], tolerance: float = 1e-15) -> lis
 
 def _numeric_literal(node: ast.AST) -> float | int:
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        _finite_number(node.value)
         return node.value
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         value = _numeric_literal(node.operand)
@@ -83,7 +99,9 @@ def _evaluate_values_expression(node: ast.AST) -> list[float]:
             raise ValueError(f"{node.func.id} requires exactly three positional arguments.")
         start = float(_numeric_literal(node.args[0]))
         stop = float(_numeric_literal(node.args[1]))
-        count = int(_numeric_literal(node.args[2]))
+        count = _numeric_literal(node.args[2])
+        if type(count) is not int:
+            raise ValueError("count must be an integer")
         function = linspace if node.func.id == "linspace" else logspace
         return function(start, stop, count)
 
@@ -117,7 +135,9 @@ def adaptive_values_from_logic(logic: str, *, remove_duplicates: bool = True) ->
     ``values = logspace(start, stop, count)``.  Python statements, attribute
     access, imports, comprehensions, and arbitrary function calls are rejected.
     """
-    code = (logic or "").strip()
+    if not isinstance(logic, str) or type(remove_duplicates) is not bool:
+        raise ValueError("Expected text and a boolean duplicate setting.")
+    code = logic.strip()
     if not code:
         raise ValueError("Adaptive logic is empty. Define values = [...].")
     if len(code) > MAX_LOGIC_LENGTH:

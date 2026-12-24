@@ -18,11 +18,11 @@ class _FakeKeithley:
         self.output_state = output_state
         self.beep_error = beep_error
 
-    def __enter__(self):
+    def connect(self):
         self.events.append("connect")
         return self
 
-    def __exit__(self, exc_type, exc, tb):
+    def close(self):
         self.events.append("close")
         return False
 
@@ -82,6 +82,18 @@ def test_safe_hardware_diagnostic_never_enables_or_configures_output() -> None:
     assert any(check.status == MANUAL and check.name == "Physical beep" for check in report.checks)
 
 
+def test_diagnostic_reconnect_to_changed_meter_only_reads_identity() -> None:
+    events: list[str] = []
+    identities = iter(("KEITHLEY,MODEL 2401,FAKE-1,A", "KEITHLEY,MODEL 2401,FAKE-2,A"))
+
+    def create(**kwargs):
+        return _FakeKeithley(events=events, idn=next(identities), **kwargs)
+
+    report = run_hardware_self_test("COM7", 57600, instrument_factory=create)
+    assert report.overall == FAIL
+    assert events[-3:] == ["connect", "identify", "close"]
+
+
 def test_hardware_diagnostic_fails_if_output_cannot_be_verified_off() -> None:
     events: list[str] = []
     report = run_hardware_self_test(
@@ -103,7 +115,7 @@ def test_hardware_diagnostic_refuses_unvalidated_identity_before_beep() -> None:
     identity = next(c for c in report.checks if c.name == "Instrument identity")
     assert identity.status == FAIL
     assert "beep" not in events
-    assert events.count("output_off") >= 2
+    assert events == ["connect", "identify", "close"]
 
 
 def test_beeper_failure_is_warning_not_loss_of_output_cleanup() -> None:

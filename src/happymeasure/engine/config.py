@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import fields, replace
+from fractions import Fraction
 import math
 from typing import Any
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.models import (
+    PLANNED_POINT_LIMIT,
     SenseMode,
     SweepConfig,
     SweepKind,
@@ -15,6 +17,7 @@ from keith_ivt.models import (
     Terminal,
     source_grid,
     source_values_for_config,
+    timed_count,
     validate_config,
 )
 
@@ -65,20 +68,35 @@ def decode_config(payload: object, *, connection_only: bool = False) -> SweepCon
 def preview(config: SweepConfig) -> dict[str, Any]:
     # Validate scale before the existing sweep planner builds a list. A typo in
     # a metric prefix can multiply a small draft by many orders of magnitude.
-    estimate = 1.0
+    estimate = 1
     timed = config.sweep_kind is SweepKind.CONSTANT_TIME
     scheduled = timed and not (config.fast_acquisition or config.continuous_time)
     if config.sweep_kind is SweepKind.STEP and config.step:
         estimate = source_grid(config.start, config.stop, config.step).count
         if config.hysteresis:
             estimate = 2 * estimate - 1
-    elif scheduled and config.interval_s > 0:
-        estimate += config.duration_s / config.interval_s
-    if estimate >= 1_000_001:
-        raise ValueError("More than 1,000,000 planned points. Check units or split this plan.")
+    elif scheduled:
+        estimate = timed_count(config.duration_s, config.interval_s)
+    if estimate > PLANNED_POINT_LIMIT:
+        raise ValueError(
+            f"More than {PLANNED_POINT_LIMIT:,} planned points. Check units or split this plan."
+        )
     validate_config(config)
     if timed and not scheduled:
         return {"total": None, "values": [config.constant_value] * 2}
+    if scheduled:
+        # A constant source needs only the endpoints for the preview. Keep
+        # the planned last trigger distinct from duration and observed time.
+        indices = list(range(estimate)) if estimate <= 102 else [0, estimate - 1]
+        return {
+            "total": estimate,
+            "values": [config.constant_value] * len(indices),
+            "positions": indices,
+            "min": config.constant_value,
+            "max": config.constant_value,
+            "last": config.constant_value,
+            "lastScheduledS": float((estimate - 1) * Fraction(str(float(config.interval_s)))),
+        }
     if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
         return {"total": 0, "values": [config.constant_value]}
     values = source_values_for_config(config)

@@ -87,16 +87,27 @@ class Run:
     def _activate_output(self, meter: SourceMeter) -> bool:
         # Reset and the first setpoint have finished. Commit exactly one enable
         # under the control lock. Never block a control request on serial I/O.
+        recheck = False
         while True:
             with self._lock:
                 if self._should_stop():
                     return False
-                if not self._pause.is_set():
+                paused = self._pause.is_set()
+                if paused:
+                    if isinstance(meter, Keithley2400Serial):
+                        meter.invalidate_enable()
+                        recheck = True
+                    self.output = False
+                    self._acknowledge_pause()
+                elif not recheck:
                     self.output = None  # enable transaction is in flight
                     break
-                self.output = False
-                self._acknowledge_pause()
-            self._stop.wait(0.02)
+            if paused:
+                self._stop.wait(0.02)
+            elif isinstance(meter, Keithley2400Serial):
+                meter.recheck_before_enable(self.result.config)
+                # Check Stop and any subsequent Pause again after the queries.
+                recheck = False
         meter.output_on()
         with self._lock:
             self.output = True  # successful command, not physical verification

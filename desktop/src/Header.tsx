@@ -118,7 +118,10 @@ function Commands({ b }: { b: Bench }) {
           ? "selected"
           : ""
       }
-      disabled={!!b.active && ["Presets", "Settings", "Restore"].includes(key)}
+      disabled={
+        (!!b.active || !!b.starting) &&
+        ["Presets", "Settings", "Restore"].includes(key)
+      }
       onClick={() => act(key)}
     >
       <Icon />
@@ -299,8 +302,14 @@ export function Meter({
             {t && !t.visible ? " · hidden" : ""}
           </span>
           <em className={!t && b.invalid ? "error" : state}>
-            {state === "completed" ? <CheckCircle2 /> : <i />}
-            {t?.pausePending ? "Pausing" : t ? statusLabel[state] : draftState}
+            {!b.starting && state === "completed" ? <CheckCircle2 /> : <i />}
+            {b.starting
+              ? "Pending"
+              : t?.pausePending
+                ? "Pausing"
+                : t
+                  ? statusLabel[state]
+                  : draftState}
           </em>
         </div>
         <h1 title={t ? t.name + " · " + c.device_name : instrument}>

@@ -24,8 +24,10 @@ function DraftSummary({ b }: { b: Bench }) {
         fmt(end, source(c));
   const label = titleFor(c) + " · " + target;
   const schedule = [
-    total ? num(total) + " pts" : "",
-    estimate(c, total ?? null),
+    total && !(total === 1 && c.sweep_kind === "TIME" && !c.fast_acquisition)
+      ? num(total) + " pts"
+      : "",
+    estimate(c, total ?? null, b.preview?.lastScheduledS),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -123,6 +125,22 @@ export function Footer({ b }: { b: Bench }) {
   const t = b.current,
     live = !!b.active,
     paused = live && t.state === "paused";
+  if (b.starting)
+    return (
+      <footer className="blockedFooter" role="status">
+        <ShieldAlert />
+        <div className="summary">
+          <b>Awaiting instrument confirmation</b>
+          <span>Output unknown. Check the instrument. Stop is available.</span>
+        </div>
+        <div className="runActions">
+          <button className="stop" onClick={() => b.control("stop")}>
+            <Square fill="currentColor" />
+            Stop
+          </button>
+        </div>
+      </footer>
+    );
   if (!live && (b.outputFault || b.incomplete)) {
     const fault = b.outputFault;
     return (

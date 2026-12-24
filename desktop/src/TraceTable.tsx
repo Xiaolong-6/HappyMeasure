@@ -31,6 +31,7 @@ import {
   statusLabel,
   storageState,
   titleFor,
+  traceColumns,
   type Trace,
 } from "./model";
 import { timingIssue } from "./plotMath";
@@ -72,12 +73,25 @@ export function FileInput({ b }: { b: Bench }) {
     </>
   );
 }
-function recordedSpan({ config, points, total }: Trace) {
-  if (config.sweep_kind !== "STEP") return span(config);
+function recordedSpan(trace: Trace) {
+  const { config, points, total } = trace;
+  if (hasSettings(trace, "sweep_kind")) {
+    if (config.sweep_kind === "TIME")
+      return hasSettings(trace, "constant_value") ? span(config) : "Unknown";
+    if (config.sweep_kind === "ADAPTIVE")
+      return hasSettings(trace, "adaptive_segments") &&
+        (config.adaptive_segments.trim() ||
+          hasSettings(trace, "adaptive_logic"))
+        ? span(config)
+        : "Unknown";
+  }
   if (!points.length) return "—";
   const u = source(config);
   const path = [fmt(points.at(0)![0], u)];
-  const turn = config.hysteresis && total ? (total - 1) / 2 : 0;
+  const turn =
+    hasSettings(trace, "hysteresis") && config.hysteresis && total
+      ? (total - 1) / 2
+      : 0;
   if (turn > 0 && Number.isInteger(turn) && turn < points.length - 1)
     path.push(fmt(points.at(turn)![0], u));
   if (points.length > 1) path.push(fmt(points.at(-1)![0], u));
@@ -102,7 +116,7 @@ function traceNotice(r: Trace) {
   );
 }
 
-const columns: Record<string, (r: Trace) => string> = {
+const columns: Record<(typeof traceColumns)[number], (r: Trace) => string> = {
   Operator: (r) => r.config.operator || "—",
   Mode: (r) => source(r.config) + " → " + measure(r.config),
   Source: recordedSpan,
@@ -120,7 +134,7 @@ const columns: Record<string, (r: Trace) => string> = {
       : "—",
   NPLC: (r) => (hasSettings(r, "nplc") ? String(r.config.nplc) : "—"),
 };
-export const columnNames = Object.keys(columns);
+export const columnNames = traceColumns;
 const Difference = memo(function Difference({
   base,
   t,
@@ -152,7 +166,7 @@ function TraceExport({ b }: { b: Bench }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const t = b.current;
   const visible = b.runs.filter((r) => r.visible);
-  const locked = b.busy || !!b.active;
+  const locked = b.busy || !!b.active || !!b.starting;
   const expanded = opened && !locked;
   useEffect(() => {
     if (!expanded) {
@@ -313,7 +327,7 @@ export function TraceTable({
     });
   }
   const cols = columnNames.filter((k) => b.settings.columns.includes(k));
-  const locked = b.busy || !!b.active;
+  const locked = b.busy || !!b.active || !!b.starting;
   useEffect(() => {
     const scroller = root.current,
       row = scroller?.querySelector("tr.chosen");
@@ -553,7 +567,11 @@ export function TraceTable({
                           hasSettings(r, "sweep_kind", "start", "stop")
                             ? "Recorded readbacks · requested bounds " +
                               span(r.config)
-                            : undefined
+                            : k === "Source" && !hasSettings(r, "sweep_kind")
+                              ? "First and last recorded source values"
+                              : k === "NPLC" && r.loadedFrom
+                                ? "Recorded NPLC"
+                                : undefined
                         }
                       >
                         {columns[k](r)}

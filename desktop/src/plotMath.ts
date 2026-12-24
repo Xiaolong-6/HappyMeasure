@@ -66,6 +66,12 @@ export function sampleRate(points: Points) {
   return Number.isFinite(hz) ? hz : null;
 }
 
+// Keep rates below one sample per second distinguishable, even on a
+// multi-hour trace. Never round a valid positive rate to zero.
+export function rateText(hz: number) {
+  return hz < 1 ? String(Number(hz.toPrecision(3))) : hz.toFixed(1);
+}
+
 // Two-column legacy files have no timestamps. Plot the entire comparison by
 // point number if even one trace cannot be placed on the common seconds axis.
 export function needsPointIndex(traces: PlotTrace[], mode: PlotTrace["mode"]) {

@@ -392,3 +392,125 @@ def test_skip_duplicate_preserves_distinct_history_of_identical_points(tmp_path,
     restored = session.runs[added["runId"]].result
     for key, value in difference.items():
         assert getattr(restored, key) == value
+
+
+@pytest.mark.parametrize("axis", ["elapsed_s", "source_value"])
+@pytest.mark.parametrize("first", [0.0, -0.0])
+def test_shared_axes_preserve_signed_zero(axis, first):
+    import math
+
+    def signed(value):
+        result = stopped()
+        point = replace(result.points[0], **{axis: value})
+        return replace(result, points=[point, result.points[1]])
+
+    left = signed(first)
+    right = signed(-first)
+    assert "# format,wide-v2" in storage.export_csv([left, left])
+    data = storage.export_csv([left, right])
+    assert "# format,long-v2" in data
+    for original, restored in zip((left, right), storage.import_csv(data), strict=True):
+        assert math.copysign(1, getattr(original.points[0], axis)) == math.copysign(
+            1, getattr(restored.points[0], axis)
+        )
+        assert (
+            result_metadata(original)["data_fingerprint"]
+            == result_metadata(restored)["data_fingerprint"]
+        )
+
+
+def test_invalid_metadata_remains_distinct_from_unknown_through_reexport(tmp_path):
+    malformed = dict(
+        compliance="1 mA",
+        terminal="frost",
+        sense_mode="4?",
+        sweep_kind="unknown",
+        nplc="?",
+        delay_s=False,
+        continuous_time=0.5,
+        digital_filter_count=2.5,
+        trigger_delay_s=-1,
+        adaptive_logic=["0.1"],
+        debug="maybe",
+    )
+
+    def edit(meta):
+        meta.update(malformed)
+        meta.pop("constant_value")
+        meta["zero_refresh_before_run"] = True
+
+    session = Session(tmp_path)
+    data = _edit_settings(storage.export_csv([stopped()]), edit)
+    for _ in range(2):
+        (row,) = session.dispatch({"op": "import", "csv": data})["runs"]
+        assert row["count"] == 2
+        assert row["config"]["record_only"] is True
+        assert "constant_value" not in row["knownSettings"]
+        assert "constant_value" not in row["configIssue"]
+        with pytest.raises(ValueError, match="Unverified"):
+            session.dispatch({"op": "preview", "config": row["config"]})
+        record = session.runs[row["runId"]].result
+        assert record.points[1].measured_value == 2
+        metadata = result_metadata(record)
+        assert metadata["constant_value"] is None
+        assert metadata["zero_refresh_before_run"] is True
+        assert set(metadata["invalid_settings"]) == set(malformed)
+        for key in malformed:
+            assert key not in row["knownSettings"] and key in row["configIssue"]
+            assert metadata[key] is None
+        data = storage.export_csv([record])
+
+
+def test_legacy_valid_spellings_are_known_and_missing_bias_stays_unknown():
+    def edit(meta):
+        meta.update(
+            terminal="FRONT",
+            sense_mode="4-wire",
+            sweep_kind="CONSTANT_TIME",
+            continuous_time="false",
+            nplc="1.5",
+            digital_filter_count="3",
+        )
+        meta.pop("constant_value")
+
+    data = _edit_settings(storage.export_csv([stopped()]), edit)
+    (record,) = storage.import_csv(data)
+    assert not record.invalid_settings
+    assert "constant_value" not in record.known_settings
+    assert "terminal" in record.known_settings and record.config.terminal.value == "FRON"
+    assert record.config.sense_mode.value == "4W"
+    assert record.config.sweep_kind is SweepKind.CONSTANT_TIME
+    assert not record.config.continuous_time
+    assert record.config.nplc == 1.5
+    assert result_metadata(record)["digital_filter_count"] == 3
+
+
+def test_invalid_active_time_parameters_cannot_become_recorded_defaults():
+    def edit(meta):
+        meta.update(
+            sweep_kind="TIME", interval_s=0, duration_s=-1, auto_source_range=False, source_range=0
+        )
+
+    data = _edit_settings(storage.export_csv([stopped()]), edit)
+    (result,) = storage.import_csv(data)
+    assert set(result.invalid_settings) == {"duration_s", "interval_s", "source_range"}
+    assert "measure_range" in result.known_settings
+    (restored,) = storage.import_csv(storage.export_csv([result]))
+    assert restored.invalid_settings == result.invalid_settings
+    assert storage.trace_identity(restored) == storage.trace_identity(result)
+
+
+def test_inactive_interval_and_duration_remain_recorded_for_fast_continuous():
+    def edit(meta):
+        meta.update(
+            sweep_kind="TIME",
+            interval_s=0,
+            duration_s=0,
+            continuous_time=True,
+            fast_acquisition=True,
+        )
+
+    data = _edit_settings(storage.export_csv([stopped()]), edit)
+    (result,) = storage.import_csv(data)
+    assert not result.invalid_settings
+    assert result.config.interval_s == result.config.duration_s == 0

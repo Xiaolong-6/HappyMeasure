@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
+SUPPORTED_2400_MODELS = frozenset({"2400", "2401", "2410", "2420", "2430", "2440"})
+
 
 class SourceMode(str, Enum):
     VOLTAGE = "VOLT"
@@ -58,6 +60,12 @@ class DriverCapabilities:
     supports_fast_acquisition: bool = False
 
 
+def is_keithley_vendor(idn: str) -> bool:
+    """Only field one identifies the manufacturer. Ignore serial and firmware text."""
+    vendor = " ".join(str(idn or "").split(",", 1)[0].upper().split()).rstrip(".")
+    return vendor in {"KEITHLEY", "KEITHLEY INSTRUMENTS", "KEITHLEY INSTRUMENTS INC"}
+
+
 def instrument_model_from_idn(idn: str) -> str:
     """Return the normalized instrument model field from a SCPI ``*IDN?`` reply.
 
@@ -84,9 +92,9 @@ def supports_fast_acquisition_for_idn(idn: str) -> bool:
     """
 
     text = str(idn or "").upper()
-    if "SIMULATED" in text:
+    if text.startswith(("SIMULATED ", "SIMULATED,")):
         return True
-    if "KEITHLEY" not in text:
+    if not is_keithley_vendor(idn):
         return False
     return instrument_model_from_idn(idn) == "2401"
 

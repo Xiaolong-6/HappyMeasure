@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Pin } from "lucide-react";
 import { num, type Trace } from "./model";
-import { sampleRate, timingIssue } from "./plotMath";
+import { rateText, sampleRate, timingIssue } from "./plotMath";
 import type { Bench } from "./useBench";
 
 export function plotColor(t: Trace, dark: boolean) {
@@ -112,7 +112,7 @@ export function PlotStatus({
   const rate =
     shown &&
     (hz !== null
-      ? " · " + hz.toFixed(1) + " Sa/s"
+      ? " · " + rateText(hz) + " Sa/s"
       : count > 1
         ? " · " + (timingIssue(shown.points) ?? "Rate unavailable")
         : "");

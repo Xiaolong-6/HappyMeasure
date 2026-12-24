@@ -6,7 +6,7 @@ import json
 import math
 from typing import Any
 
-from keith_ivt.data.presets import normalize_preset
+from keith_ivt.data.presets import ACQUISITION_PROFILES, default_acquisition_state, normalize_preset
 from keith_ivt.data.settings import sanitize_settings_dict
 from keith_ivt.diagnostics.hardware_self_test import run_hardware_self_test
 from keith_ivt.services.serial_discovery import (
@@ -58,6 +58,82 @@ def updates() -> dict[str, Any]:
     return {"status": result["status"], "message": result["message"]}
 
 
+def _check_flags(data: dict[str, Any], *keys: str) -> None:
+    for key in keys:
+        if key not in data:
+            continue
+        value = data[key]
+        if isinstance(value, str) and value.strip().lower() in {
+            "true",
+            "false",
+            "on",
+            "off",
+            "yes",
+            "no",
+            "y",
+            "n",
+            "0",
+            "1",
+        }:
+            continue
+        if isinstance(value, (bool, float, int)) and value in (0, 1):
+            continue
+        raise ValueError(f"Check {key} in classic file. Expected a boolean.")
+
+
+def _check_classic_fields(data: dict[str, Any], nested: bool) -> None:
+    """Validate explicit values before the classic loader can replace them."""
+    sweep = data["sweep"] if nested else data
+    hardware = data.get("hardware", {}) if nested else data
+    params = sweep.get("parameters", {}) if nested else data
+    acquisition = sweep.get("acquisition", {}) if nested else {}
+    for key, block in (
+        ("hardware", hardware),
+        ("parameters", params),
+        ("acquisition", acquisition),
+    ):
+        if not isinstance(block, dict):
+            raise ValueError(f"Expected an object for {key} in classic file.")
+    for key, options in (("terminal", ("FRON", "FRONT", "REAR")), ("sense_mode", ("2W", "4W"))):
+        field = key if nested else "default_" + key
+        if field in hardware and str(hardware[field]).strip().upper() not in options:
+            raise ValueError(f"Check {field} in classic file.")
+    _check_flags(sweep, "auto_source_range", "auto_measure_range", "hysteresis")
+    if nested:
+        _check_flags(params, "until_stop", "remove_duplicates")
+    else:
+        _check_flags(
+            data,
+            "default_autorange",
+            "default_hysteresis",
+            "default_constant_until_stop",
+            "default_adaptive_remove_duplicates",
+            "auto_save_backup",
+            "record_log",
+            "show_front_panel_on_start",
+        )
+    for key in (
+        ("segments", "logic") if nested else ("default_adaptive_segments", "default_adaptive_logic")
+    ):
+        if key in params and not isinstance(params[key], str):
+            raise ValueError(f"Check {key} in classic file.")
+    if str(acquisition.get("profile", "Standard")).strip() not in ACQUISITION_PROFILES:
+        raise ValueError("Check acquisition profile in classic file.")
+    flags = (key for key, default in default_acquisition_state().items() if type(default) is bool)
+    _check_flags(acquisition, *flags)
+    count = acquisition.get("digital_filter_count", 2)
+    if isinstance(count, str) and count.strip().isdecimal():
+        count = int(count)
+    if type(count) is not int or count < 1:
+        raise ValueError("Check digital_filter_count in classic file.")
+    delay = acquisition.get("trigger_delay_s", 0.0)
+    try:
+        if isinstance(delay, bool) or not math.isfinite(float(delay)) or float(delay) < 0:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Check trigger_delay_s in classic file.") from exc
+
+
 def _classic(data: dict[str, Any]) -> dict[str, Any]:
     nested = data.get("schema_version") in (2, 3)
     if nested:
@@ -65,6 +141,7 @@ def _classic(data: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("Incomplete preset.")
     elif "default_mode" not in data:
         raise ValueError("Expected classic settings or presets.")
+    _check_classic_fields(data, nested)
     snapshot = normalize_preset(data)
     sweep = snapshot["sweep"]
     hardware = snapshot["hardware"]
@@ -152,7 +229,10 @@ def _classic(data: dict[str, Any]) -> dict[str, Any]:
         raw_value = raw_fields.get(prefix + field)
         if raw_value is None or isinstance(raw_value, bool):
             raise ValueError(f"Missing or invalid {field} in classic file.")
-        number = float(raw_value)
+        try:
+            number = float(raw_value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"Check {field} in classic file.") from exc
         if not math.isfinite(number) or number != config[field]:
             raise ValueError(f"Check {field} in classic file.")
     preview(decode_config(config))

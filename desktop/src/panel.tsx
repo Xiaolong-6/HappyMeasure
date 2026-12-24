@@ -46,8 +46,13 @@ function snapshot(b: Bench) {
     last = t?.points.at(-1);
   const { route, limit, range } = shownSettings(c, t);
   return {
-    run: b.active,
-    state: t?.pausePending ? "Pausing" : statusLabel[t?.state ?? "idle"],
+    run: b.active || b.starting,
+    updated: b.active ? b.updated : Date.now(),
+    state: b.starting
+      ? "Pending"
+      : t?.pausePending
+        ? "Pausing"
+        : statusLabel[t?.state ?? "idle"],
     model: b.device?.label ?? "Disconnected",
     name: c.device_name,
     route,
@@ -84,7 +89,12 @@ export function usePanel(b: Bench) {
         ch.postMessage(snapshot(b));
         return;
       }
+      if (b.starting && data?.run === b.starting && data.op === "stop") {
+        void b.control("stop");
+        return;
+      }
       if (!b.active || data?.run !== b.active) return;
+      if (data.op !== "stop" && Date.now() - b.updated > 3000) return;
       if (data.op === "stop" || data.op === "pause" || data.op === "resume")
         void b.control(data.op);
       if (data.op === "range")
@@ -105,6 +115,8 @@ export function usePanel(b: Bench) {
     b.current,
     b.output,
     b.active,
+    b.starting,
+    b.updated,
     b.verified,
     b.device,
     b.problem,
@@ -131,13 +143,13 @@ export function DetachedPanel() {
     let last = 0;
     ch.onmessage = ({ data }) => {
       if (!data?.source) return;
-      last = Date.now();
-      expired(false);
+      last = data.updated ?? 0;
+      expired(Date.now() - last > 3000);
       set(data);
     };
     ch.postMessage({ op: "ready" });
     const timer = setInterval(() => {
-      if (Date.now() - last > 3500) expired(true);
+      if (Date.now() - last > 3000) expired(true);
     }, 500);
     return () => {
       clearInterval(timer);

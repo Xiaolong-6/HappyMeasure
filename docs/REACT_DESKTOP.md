@@ -36,7 +36,12 @@ When plots are visible, the normal meter at 1200 px and above shows **V / I** fo
 
 Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The serial driver checks the programmed protection limit and the instrument error queue before enabling output. A failed check blocks output. A matching limit cannot establish whether the instrument reached compliance during a reading.
 
+Scheduled Time includes a sample at zero and the last whole interval within the duration. For example, 840 s at 35 ms gives 24,001 scheduled readings. If the interval exceeds the duration, the plan contains one sample. Output need not remain on until the end of the scheduling window. Instrument latency and pauses can shift actual readings.
+
 ## Monitor and stop
+
+- During Start, **Pending** indicates that output status is unknown. Use **Stop** even before a run number appears. If Stop remains unconfirmed, check the instrument directly and press **Stop** again. A lost acknowledgement triggers automatic recovery. Start stays locked until the uncertain launch is resolved.
+- The engine rechecks instrument identity and output before each physical Start. If verification fails, check the target in **Instrument setup** before proceeding.
 
 - **Monitor** replaces the editor while acquiring. Use **View setup** to inspect locked fields and return to the monitor without interrupting the run. Stop remains in the footer alongside progress and active time.
 - In Time, up to 120 recent signed readings determine the mean, population standard deviation and peak-to-peak span. The last two require at least two readings. Zoom and Last N are independent.
@@ -69,7 +74,7 @@ While idle, choose **Find trace** or press **Ctrl+F** outside a form field or di
 
 Focus a trace name and select with Up, Down, Home or End. The eye controls visibility independently of selection. **Hidden** means the eye is off. **Other axis** means the eye is on and the trace uses a different source mode. Select it to switch axes. **Export #02** saves trace 02 even when hidden. **Traces** collapses the list and keeps its toolbar.
 
-Use **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
+Use **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files show **Unknown** for unavailable settings and outcomes. Compare and Details use recorded values for historical traces. The profile defaults for a new run may differ. Verify a migrated program’s mode, stop condition, trigger and filter settings before applying it.
 
 Read storage separately from the measurement outcome. **Recording** and **In memory** carry no promise of a saved copy. **Backed up** and **Exported** track successful writes. Canceling a file dialog leaves the status unchanged. **Imported** and **Restored** identify the input. **Save needed** and **Incomplete** take priority over other storage labels. Recover an incomplete transfer before reusing or exporting it.
 
@@ -78,6 +83,8 @@ Read storage separately from the measurement outcome. **Recording** and **In mem
 Automatic backup defaults to on. Stopped and failed runs with readings attempt a backup even when normal autosave is off. Restore lists completed writes in `%LOCALAPPDATA%/HappyMeasure/backups` or the `backups` subdirectory of `HAPPYMEASURE_DATA_DIR`. Save important traces explicitly. A killed process, power failure, full disk or exhausted memory can prevent recovery.
 
 After an interrupted link, check the output at the instrument immediately. A stopped record can take several polls to finish loading. If a trace remains incomplete, use **Retry stop and recover readings** before reconnecting. If only a backup remains, use Restore and **Keep copies**.
+
+With automatic backup off, a completed nonempty trace blocks close until saved or explicitly waived. **Back up now** saves a recovery copy. **Discard…** requires confirmation for each trace and is unavailable for a failed backup. A cancelled Save As leaves the trace pending.
 
 If close is blocked, open **Recovery** from the warning banner. Confirm output off at the instrument before choosing **Record manual check**. Use **Retry backup** or **Save CSV as…** for each pending trace. Retry close once all issues are resolved. An interrupted engine link can prevent further saves.
 
@@ -100,14 +107,14 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | Engine operations | Responsibility |
 | --- | --- |
 | `hello`, `ports`, `connect`, `disconnect` | List targets and manage the connection |
-| `preview`, `start` | Validate a draft against the Python model and start a run |
+| `preview`, `start`, `abort_start` | Validate a draft against the Python model and start or cancel a launch by ID |
 | `poll` | Read a bounded slice by run ID and zero-based offset |
 | `pause`, `resume`, `stop`, `range` | Request worker actions |
 | `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV in a private temporary directory. Reject an incorrect token, byte count or offset |
 | `sample_page` | Retrieve an idle imported or restored record as up to 32,768 little-endian binary64 triples encoded in Base64 |
 | `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry |
 | `export`, `export_stream`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
-| `recovery_state`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
+| `recovery_state`, `discard_unsaved`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
 | `migrate`, `updates`, `diagnostic` | Validate classic settings, check releases or run disconnected diagnostics |
 | `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
 
@@ -126,7 +133,7 @@ Use a supported Python environment with this project installed, Node 22.13 or la
 ```sh
 npm ci
 npm run build
-node --experimental-strip-types --test tests/plot.test.mjs tests/comparison.test.mjs tests/readouts.test.mjs
+node --experimental-strip-types --test "tests/*.test.mjs"
 npx playwright-core install chromium
 npm test
 ```

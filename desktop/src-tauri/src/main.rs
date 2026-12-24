@@ -97,7 +97,7 @@ async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, re
             return Err("The packaged probe only accepts the simulator.".into());
         }
         if request["op"] == "shutdown" ||
-            (session.closing.load(Ordering::Acquire) && request["op"] != "poll" && request["op"] != "stop") {
+            (session.closing.load(Ordering::Acquire) && request["op"] != "poll" && request["op"] != "stop" && request["op"] != "abort_start") {
             return Err("The native window manages shutdown.".into());
         }
         slot.as_mut().ok_or("Engine is closed")?.request(&request)
@@ -240,7 +240,7 @@ fn run(probe: bool) -> Result<(), String> {
                     return;
                 }
                 let window = window.clone();
-                let _ = window.set_title("HappyMeasure — Stopping and saving…");
+                let _ = window.set_title("HappyMeasure — Stopping and checking unsaved data…");
                 spawn_blocking(move || {
                     let mut slot = session.child.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some(engine) = slot.as_mut() {

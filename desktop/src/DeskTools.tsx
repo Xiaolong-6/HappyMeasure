@@ -6,6 +6,9 @@ import {
   fmt,
   load,
   measure,
+  normalizePreferences,
+  timingRows,
+  source,
   save,
   span,
   titleFor,
@@ -48,7 +51,8 @@ export function Classic({ b }: Props) {
       };
     });
     if (!save("presets", [...items, ...previous])) return;
-    if (applyPrefs) b.setSettings((p) => ({ ...p, ...data.prefs }));
+    if (applyPrefs)
+      b.setSettings((p) => normalizePreferences({ ...p, ...data.prefs }));
     b.open("Presets");
     b.say("Added " + items.length + " preset(s)");
   }
@@ -79,6 +83,28 @@ export function Classic({ b }: Props) {
                 {titleFor(c)} · {span(c)} · Limit{" "}
                 {fmt(c.compliance, measure(c))} · {wire(c)}
               </p>
+              <div className="detailList">
+                {[
+                  ...timingRows(c),
+                  [
+                    "Source range",
+                    c.auto_source_range
+                      ? "Auto"
+                      : fmt(c.source_range, source(c)),
+                  ],
+                  [
+                    "Read range",
+                    c.auto_measure_range
+                      ? "Auto"
+                      : fmt(c.measure_range, measure(c)),
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <b>{value}</b>
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
           {!!Object.keys(candidate.prefs).length && (
@@ -258,6 +284,8 @@ export function Updates({ b }: Props) {
 export function Recovery({ b }: Props) {
   const r = b.recovery;
   const [checked, confirm] = useState(false);
+  const [discardId, askDiscard] = useState("");
+  const locked = b.busy || !!b.active;
   return (
     <>
       {r.outputAlert && (
@@ -279,40 +307,78 @@ export function Recovery({ b }: Props) {
       )}
       {r.pending.length > 0 && (
         <p>
-          Backup failed. These readings are still in memory. Choose a writable
-          folder or retry the backup before closing.
+          These readings are still in memory. Save a copy before closing, or
+          cancel to keep working.
         </p>
       )}
       {r.pending.map((item) => {
         const t = b.runs.find((trace) => trace.id === item.runId);
+        const name = t ? "Trace " + t.no + " · " + t.name : item.name;
+        const confirming = !item.error && discardId === item.runId;
         return (
-          <div key={item.runId}>
-            <b>{t ? "Trace " + t.no + " · " + t.name : item.name}</b>
-            <p className="warning">{item.error}</p>
-            <div className="row">
-              <button
-                className="outline"
-                disabled={b.busy || !!b.active}
-                onClick={() => b.retryBackup(item.runId)}
-              >
-                Retry backup
-              </button>
-              <button
-                className="primary"
-                disabled={b.busy || !!b.active || !t}
-                onClick={() => t && b.csv([t])}
-              >
-                Save CSV as…
-              </button>
-            </div>
-          </div>
+          <section className="stack pendingTrace" key={item.runId}>
+            <b>{name}</b>
+            <p className="warning">
+              {item.error
+                ? "Backup failed. " + item.error
+                : "Automatic backup was off."}
+            </p>
+            {confirming ? (
+              <>
+                <p role="alert">
+                  Allow closing without saving {name}? Closing will discard
+                  these readings without another reminder.
+                </p>
+                <div className="row">
+                  <button className="outline" onClick={() => askDiscard("")}>
+                    Keep readings
+                  </button>
+                  <button
+                    className="danger"
+                    disabled={locked || !!t?.recovering}
+                    onClick={() => {
+                      askDiscard("");
+                      void b.discardUnsaved(item.runId);
+                    }}
+                  >
+                    Confirm discard
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="row">
+                <button
+                  className="primary"
+                  disabled={locked || !t || !!t.recovering}
+                  onClick={() => t && b.csv([t])}
+                >
+                  Save CSV as…
+                </button>
+                <button
+                  className="outline"
+                  disabled={locked}
+                  onClick={() => b.retryBackup(item.runId)}
+                >
+                  {item.error ? "Retry backup" : "Back up now"}
+                </button>
+                {!item.error && (
+                  <button
+                    disabled={locked || !!t?.recovering}
+                    onClick={() => askDiscard(item.runId)}
+                  >
+                    Discard…
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
         );
       })}
       {!r.outputAlert && !r.pending.length && (
-        <b>No pending checks or unsaved backups.</b>
+        <b>No pending recovery checks.</b>
       )}
       <button className="outline" onClick={() => b.open("")}>
-        Done
+        {r.pending.length ? "Cancel" : "Done"}
       </button>
     </>
   );

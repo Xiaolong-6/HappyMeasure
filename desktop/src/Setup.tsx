@@ -127,7 +127,7 @@ export function Spark({
     hi === lo ? h / 2 : 5 + ((hi - v) / (hi - lo)) * (h - 10);
   const line =
     values.length === 1
-      ? "3," + h / 2 + " " + (w - 3) + "," + h / 2
+      ? ""
       : values
           .map(
             (v, i) =>
@@ -177,22 +177,28 @@ export function Spark({
           opacity=".45"
         />
       )}
-      <polyline
-        points={line}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={3} cy={Y(values[0])} r={2.5} fill="currentColor" />
-      <circle
-        cx={w - 3}
-        cy={Y(values[values.length - 1])}
-        r={2.5}
-        fill="currentColor"
-      />
+      {values.length === 1 ? (
+        <circle cx={w / 2} cy={h / 2} r={3.5} fill="currentColor" />
+      ) : (
+        <>
+          <polyline
+            points={line}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle cx={3} cy={Y(values[0])} r={2.5} fill="currentColor" />
+          <circle
+            cx={w - 3}
+            cy={Y(values[values.length - 1])}
+            r={2.5}
+            fill="currentColor"
+          />
+        </>
+      )}
     </svg>
   );
 }
@@ -203,7 +209,7 @@ function Adaptive({ b }: { b: Bench }) {
   // A whitespace-only field selects Logic in the engine. A comment-only
   // segment instead fails validation, so clearing Text can never run Logic.
   const empty = "# Empty segment list";
-  const text = c.adaptive_segments;
+  const text = c.adaptive_segments.trim() ? c.adaptive_segments : "";
   const rows = text.split(/\r?\n/).map((line) => line.split(","));
   const unit = source(c);
   // Comments and nonstandard rows always remain round-trippable in Text.
@@ -275,8 +281,8 @@ function Adaptive({ b }: { b: Bench }) {
             />
           </Field>
           <small className="muted">
-            Use values = linspace(start, stop, count), logspace or a list of
-            numbers.
+            Use a numeric list or values = linspace(start, stop, count) or
+            logspace with a positive integer count.
           </small>
         </>
       )}
@@ -573,7 +579,12 @@ function Preview({ b }: { b: Bench }) {
       </small>
     );
   const { total, values } = preview;
-  const count = total == null ? "Variable count" : num(total) + " pts";
+  const count =
+    total == null
+      ? "Variable count"
+      : total === 1
+        ? "1 pt"
+        : num(total) + " pts";
   const unit = source(c);
   return (
     <div className="preview" data-adaptive={adaptive} data-expanded={expanded}>
@@ -589,7 +600,11 @@ function Preview({ b }: { b: Bench }) {
         <span className="planStats">
           <span className="between">
             <strong>{count}</strong>
-            <span>{estimate(c, total)}</span>
+            <span>
+              {preview.lastScheduledS === 0
+                ? "At 0 s"
+                : estimate(c, total, preview.lastScheduledS)}
+            </span>
           </span>
           {adaptive && preview.min != null && preview.max != null && (
             <span className="between extrema">
@@ -604,6 +619,12 @@ function Preview({ b }: { b: Bench }) {
         </span>
         {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
       </button>
+      {preview.lastScheduledS != null && (
+        <small className="endPoint">
+          {total === 1 ? "One sample at start. " : ""}No wait after the final
+          read.
+        </small>
+      )}
       {programEnd(c, preview) && (
         <small className="endPoint">
           {programEnd(c, preview)} · requested {fmt(c.stop, unit)}
@@ -615,7 +636,11 @@ function Preview({ b }: { b: Bench }) {
           <small className="between">
             <span>{fmt(values[0], unit)}</span>
             <span className="muted">
-              {c.sweep_kind === "TIME" ? "Elapsed time" : "Point index"}
+              {preview.lastScheduledS != null
+                ? "Scheduled time"
+                : c.sweep_kind === "TIME"
+                  ? "Elapsed time"
+                  : "Point index"}
             </span>
             <span>{fmt(values[values.length - 1], unit)}</span>
           </small>
@@ -645,7 +670,7 @@ export function Setup({
     );
   }
   const names = Object.keys(kinds) as Kind[];
-  const locked = Boolean(b.active) || b.busy;
+  const locked = Boolean(b.active || b.starting) || b.busy;
   const changed = Object.keys(b.baseline).some(
     (key) => draft[key as keyof Config] !== b.baseline[key as keyof Config],
   );
@@ -717,8 +742,16 @@ export function Setup({
             {c.sweep_kind === "ADAPTIVE" && (
               <div className="sequenceFlags">
                 <Check
-                  label="Remove duplicate points"
-                  title="Keep the first occurrence of each source value, even across segments."
+                  label={
+                    c.adaptive_segments.trim()
+                      ? "Remove duplicate points"
+                      : "Remove adjacent duplicates"
+                  }
+                  title={
+                    c.adaptive_segments.trim()
+                      ? "Keep the first occurrence of each source value, even across segments."
+                      : "Only adjacent repeats are removed. A later return to an earlier value is kept."
+                  }
                   on={c.adaptive_remove_duplicates}
                   set={(v) => patch({ adaptive_remove_duplicates: v })}
                 />

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from time import perf_counter
 from typing import Any, Callable
 
-from keith_ivt.drivers.base import instrument_model_from_idn
+from keith_ivt.services.serial_discovery import supported_2400_identity
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.services.serial_safety import output_is_off as _output_is_off
 
@@ -14,7 +16,9 @@ WARN = "WARN"
 FAIL = "FAIL"
 MANUAL = "MANUAL"
 
-_SUPPORTED_2400_MODELS = ("2400", "2401", "2410", "2420", "2430", "2440")
+
+def _supported_identity(idn: str) -> bool:
+    return supported_2400_identity(idn)[0]
 
 
 @dataclass(frozen=True)
@@ -56,13 +60,17 @@ class HardwareDiagnosticReport:
         return "\n".join(lines)
 
 
-def _supported_identity(idn: str) -> bool:
-    """Validate the Keithley model field without matching serial/firmware text."""
-
-    text = str(idn or "").upper()
-    if "KEITHLEY" not in text:
-        return False
-    return instrument_model_from_idn(idn) in _SUPPORTED_2400_MODELS
+@contextmanager
+def _open_port(
+    factory: Callable[..., Any], port: str, baud_rate: int, timeout: float
+) -> Iterator[Any]:
+    # The default instrument context would write OFF even to an unknown target.
+    inst = factory(port=port, baud_rate=int(baud_rate), timeout=float(timeout))
+    try:
+        inst.connect()
+        yield inst
+    finally:
+        inst.close()
 
 
 def _report(
@@ -90,8 +98,8 @@ def run_hardware_self_test(
     """Run a conservative real-instrument communication diagnostic.
 
     The routine deliberately does not reset/configure the SMU, issue READ?,
-    set a source value, or enable output. It sends OUTPUT OFF before and after
-    each connection, verifies :OUTP?, identifies the instrument, exercises the
+    set a source value, or enable output. It identifies the meter before any
+    settings changes on both opens, verifies :OUTP?, exercises the
     driver's state-preserving beep helper, and reconnects once.
 
     The caller owns the operator-facing no-DUT confirmation. This function is
@@ -104,9 +112,47 @@ def run_hardware_self_test(
     proceed = True
 
     try:
-        with instrument_factory(
-            port=port, baud_rate=int(baud_rate), timeout=float(timeout_s)
-        ) as inst:
+        with _open_port(instrument_factory, port, baud_rate, timeout_s) as inst:
+            started = perf_counter()
+            try:
+                idn = str(inst.identify()).strip()
+            except Exception as exc:
+                checks.append(
+                    HardwareDiagnosticCheck(
+                        "Instrument identity",
+                        FAIL,
+                        f"*IDN? failed: {type(exc).__name__}: {exc}",
+                    )
+                )
+                return _report(port, int(baud_rate), idn, checks)
+            else:
+                latency_ms = (perf_counter() - started) * 1000.0
+                checks.append(
+                    HardwareDiagnosticCheck(
+                        "Serial communication",
+                        PASS,
+                        f"*IDN? returned in {latency_ms:.1f} ms.",
+                    )
+                )
+
+            if not _supported_identity(idn):
+                checks.append(
+                    HardwareDiagnosticCheck(
+                        "Instrument identity",
+                        FAIL,
+                        f"Unexpected or unvalidated instrument: {idn or '--'}",
+                    )
+                )
+                return _report(port, int(baud_rate), idn, checks)
+            else:
+                checks.append(
+                    HardwareDiagnosticCheck(
+                        "Instrument identity",
+                        PASS,
+                        idn,
+                    )
+                )
+
             try:
                 try:
                     inst.output_off()
@@ -114,7 +160,7 @@ def run_hardware_self_test(
                         HardwareDiagnosticCheck(
                             "Initial OUTPUT OFF",
                             PASS,
-                            "OUTPUT OFF command completed before any other instrument action.",
+                            "OUTPUT OFF command completed after identity verification.",
                         )
                     )
                 except Exception as exc:
@@ -126,48 +172,6 @@ def run_hardware_self_test(
                             f"Could not force output off: {type(exc).__name__}: {exc}",
                         )
                     )
-
-                if proceed:
-                    started = perf_counter()
-                    try:
-                        idn = str(inst.identify()).strip()
-                    except Exception as exc:
-                        proceed = False
-                        checks.append(
-                            HardwareDiagnosticCheck(
-                                "Instrument identity",
-                                FAIL,
-                                f"*IDN? failed: {type(exc).__name__}: {exc}",
-                            )
-                        )
-                    else:
-                        latency_ms = (perf_counter() - started) * 1000.0
-                        checks.append(
-                            HardwareDiagnosticCheck(
-                                "Serial communication",
-                                PASS,
-                                f"*IDN? returned in {latency_ms:.1f} ms.",
-                            )
-                        )
-
-                if proceed:
-                    if not _supported_identity(idn):
-                        proceed = False
-                        checks.append(
-                            HardwareDiagnosticCheck(
-                                "Instrument identity",
-                                FAIL,
-                                f"Unexpected or unvalidated instrument: {idn or '--'}",
-                            )
-                        )
-                    else:
-                        checks.append(
-                            HardwareDiagnosticCheck(
-                                "Instrument identity",
-                                PASS,
-                                idn,
-                            )
-                        )
 
                 if proceed:
                     try:
@@ -258,12 +262,12 @@ def run_hardware_self_test(
         return _report(port, int(baud_rate), idn, checks)
 
     try:
-        with instrument_factory(
-            port=port, baud_rate=int(baud_rate), timeout=float(timeout_s)
-        ) as inst:
+        with _open_port(instrument_factory, port, baud_rate, timeout_s) as inst:
+            second_idn = str(inst.identify()).strip()
+            if second_idn != idn:
+                raise RuntimeError("Instrument changed before reconnect. Check the port.")
             try:
                 inst.output_off()
-                second_idn = str(inst.identify()).strip()
                 output_state = str(inst.query(":OUTP?")).strip()
                 reconnect_ok = second_idn == idn and _output_is_off(output_state)
                 checks.append(

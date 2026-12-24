@@ -3,14 +3,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-from keith_ivt.drivers.base import instrument_model_from_idn
+from keith_ivt.drivers.base import (
+    SUPPORTED_2400_MODELS,
+    instrument_model_from_idn,
+    is_keithley_vendor,
+)
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.services.serial_safety import SerialRetryPolicy
 
 # These are UI choices, not an automatic scan list. HappyMeasure never guesses
 # alternate baud rates during discovery; the operator-selected baud is used.
 APP_SUPPORTED_BAUD_RATES = (9600, 19200, 38400, 57600)
-SUPPORTED_2400_MODELS = frozenset({"2400", "2401", "2410", "2420", "2430", "2440"})
 DISCOVERY_TIMEOUT_S = 0.45
 
 
@@ -51,19 +54,24 @@ def probe_serial_identity(port: str, baud_rate: int) -> str:
     """
 
     retry_policy = SerialRetryPolicy(max_attempts=1, base_delay_s=0.0)
-    with Keithley2400Serial(
+    # SourceMeter.__exit__ always writes OFF. Discovery must never run the
+    # measurement cleanup path on an unidentified port.
+    inst = Keithley2400Serial(
         port=port,
         baud_rate=int(baud_rate),
         timeout=DISCOVERY_TIMEOUT_S,
         retry_policy=retry_policy,
-    ) as inst:
+    )
+    try:
+        inst.connect()
         return inst.identify()
+    finally:
+        inst.close()
 
 
 def supported_2400_identity(idn: str) -> tuple[bool, str]:
-    text = str(idn or "").upper()
     model = instrument_model_from_idn(idn)
-    return "KEITHLEY" in text and model in SUPPORTED_2400_MODELS, model
+    return is_keithley_vendor(idn) and model in SUPPORTED_2400_MODELS, model
 
 
 def discover_supported_serial_hardware(

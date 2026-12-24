@@ -558,6 +558,14 @@ dialog::backdrop {
   padding: 22px;
   gap: 17px;
 }
+.pendingTrace {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.pendingTrace .row {
+  flex-wrap: wrap;
+}
 .content .listItem {
   padding: 9px 0;
   border-top: 1px solid var(--edge);

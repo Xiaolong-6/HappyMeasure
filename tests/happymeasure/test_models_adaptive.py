@@ -210,3 +210,37 @@ def test_step_keeps_off_grid_last_point_and_zero_crossing():
     assert make_source_values(1, 0, 0.3) == [1, 0.7, 0.4, 0.1]
     assert make_source_values(-0.3, 0.3, 0.1)[3] == 0
     assert make_source_values(1, 1.000009999999, 0.00001) == [1]
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "[0, True, 0]",
+        "[-False]",
+        "linspace(False, 1, 3)",
+        "logspace(1, True, 3)",
+        "linspace(0, 1, True)",
+        "logspace(1, 10, 3.8)",
+        "linspace(0, 1, 3.0)",
+        "linspace(0, 1, 1e300)",
+        "[1e500]",
+        "[" + "9" * 400 + "]",
+    ],
+)
+def test_logic_rejects_non_numeric_or_unrepresentable_programs(expression):
+    with pytest.raises(ValueError):
+        adaptive_values_from_logic("values = " + expression)
+
+
+def test_logic_rejects_invalid_api_types_without_changing_return_sweep():
+    from keith_ivt.core.adaptive_logic import linspace, logspace
+
+    for function in (linspace, logspace):
+        for args in ((True, 1, 2), ("1", 1, 2), (1, 2, True), (1, 2, 3.8)):
+            with pytest.raises(ValueError):
+                function(*args)
+    with pytest.raises(ValueError):
+        adaptive_values_from_logic(1)
+    with pytest.raises(ValueError):
+        adaptive_values_from_logic("values = [1]", remove_duplicates="false")
+    assert adaptive_values_from_logic("values = [0,1,1,0]") == [0, 1, 0]

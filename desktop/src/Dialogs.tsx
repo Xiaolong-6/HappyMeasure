@@ -35,6 +35,7 @@ import {
   outputLabel,
   atLimit,
   shownSettings,
+  timingRows,
   hasSettings,
   fmt,
   load,
@@ -70,7 +71,7 @@ function Details({
         : span(c);
   const rows = [
     ["Device", c.device_name],
-    ["Operator", c.operator || "—"],
+    ["Operator", shown(c.operator || "—", "operator")],
     ["Program", program],
     [
       "Source",
@@ -125,7 +126,10 @@ function Details({
   ];
   if (plan?.min != null && plan.max != null && plan.last != null) {
     rows.push(
-      ["Planned points", num(plan.total!)],
+      [
+        "Planned points",
+        plan.total == null ? "Variable count" : num(plan.total),
+      ],
       [
         "Minimum / maximum",
         fmt(plan.min, source(c)) + " / " + fmt(plan.max, source(c)),
@@ -133,25 +137,7 @@ function Details({
       ["Final setpoint", fmt(plan.last, source(c))],
     );
   }
-  if (c.sweep_kind === "TIME")
-    rows.push(
-      [
-        "Duration",
-        shown(
-          c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s"),
-          "continuous_time",
-          "duration_s",
-        ),
-      ],
-      [
-        "Interval",
-        shown(
-          c.fast_acquisition ? "As fast as possible" : fmt(c.interval_s, "s"),
-          "fast_acquisition",
-          "interval_s",
-        ),
-      ],
-    );
+  if (c.sweep_kind === "TIME") rows.push(...timingRows(c, trace, plan));
   else if (knownProgram)
     rows.push([
       "Direction",
@@ -159,11 +145,33 @@ function Details({
     ]);
   if (knownProgram && c.sweep_kind === "STEP")
     rows.push(["Step", shown(fmt(c.step, source(c)), "step")]);
-  if (c.sweep_kind === "ADAPTIVE")
-    rows.push([
-      "Sequence",
-      c.adaptive_segments || c.adaptive_logic || "Unknown",
-    ]);
+  if (knownProgram && c.sweep_kind === "ADAPTIVE") {
+    const segments = c.adaptive_segments.trim() !== "";
+    rows.push(
+      [
+        "Sequence",
+        segments
+          ? shown(c.adaptive_segments, "adaptive_segments")
+          : shown(
+              c.adaptive_logic || "Unknown",
+              "adaptive_segments",
+              "adaptive_logic",
+            ),
+      ],
+      [
+        "Remove duplicates",
+        shown(
+          c.adaptive_remove_duplicates
+            ? segments
+              ? "Across segments"
+              : "Adjacent only"
+            : "Off",
+          "adaptive_remove_duplicates",
+          "adaptive_segments",
+        ),
+      ],
+    );
+  }
   return (
     <div className="detailList">
       {rows.map(([k, v]) => (
@@ -494,6 +502,7 @@ function Body({ b }: Props) {
         <>
           <b>{t ? "Trace " + t.no : "Next run"}</b>
           <Details c={t?.config ?? c} plan={t ? t.plan : b.preview} trace={t} />
+          {t?.configIssue && <div className="warning">{t.configIssue}</div>}
           {t && (
             <>
               <b>

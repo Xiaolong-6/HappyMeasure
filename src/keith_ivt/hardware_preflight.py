@@ -9,8 +9,9 @@ from keith_ivt.services.serial_discovery import discover_supported_serial_hardwa
 PREFLIGHT_SAFETY_NOTE = (
     "Safety: automatic COM discovery, when used, probes detected COM ports only at the "
     "selected --baud and sends *IDN? only. HappyMeasure never auto-scans alternate baud "
-    "rates. The preflight then forces and verifies OUTPUT OFF; it does not source "
-    "voltage/current, issue READ?, or run a sweep."
+    "rates. The preflight sends OFF and checks output only after confirming the "
+    "instrument identity. An unknown target is closed without sending OFF. "
+    "The preflight never sources voltage/current, issues READ?, or runs a sweep."
 )
 
 
@@ -38,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     print(PREFLIGHT_SAFETY_NOTE)
     port = args.port
     baud = int(args.baud)
+    expected = None
 
     if args.auto or not port:
         match = discover_supported_serial_hardware(
@@ -53,11 +55,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         port = match.port
+        expected = match.idn
         print(f"Auto-detected Keithley {match.model} on {port} at selected baud {baud}")
 
     assert port is not None
     try:
-        result = run_keithley_preflight(port, baud, logger=print)
+        result = run_keithley_preflight(port, baud, logger=print, expected_idn=expected)
     except Exception as exc:
         print("FAIL hardware preflight")
         print(f"Port: {port}")

@@ -3,13 +3,17 @@
 
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     io::{BufRead, BufReader, Write},
-    process::{Child, ChildStdout, Command, Stdio},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{sync_channel, Receiver, RecvTimeoutError},
+    time::{Duration, Instant},
 };
 
 pub struct Engine {
     child: Child,
-    replies: BufReader<ChildStdout>,
+    replies: Receiver<Result<Value, String>>,
+    expired: HashSet<String>,
 }
 
 impl Engine {
@@ -34,7 +38,21 @@ impl Engine {
             .spawn()
             .map_err(|e| format!("Cannot start HappyMeasure.Engine.exe. Extract the complete portable folder.\n{e}"))?;
         let replies = BufReader::new(child.stdout.take().ok_or("Missing engine output")?);
-        Ok(Self { child, replies })
+        // A missing control reply must release the command mutex so that
+        // Stop can still be sent. Bound read-ahead during large CSV exports.
+        let (tx, rx) = sync_channel(1);
+        std::thread::Builder::new().name("engine-replies".into()).spawn(move || {
+            for line in replies.lines() {
+                let frame = line.map_err(|e| e.to_string()).and_then(|text|
+                    serde_json::from_str::<Value>(&text).map_err(|e| format!("Bad engine response: {e}"))
+                );
+                let failed = frame.is_err();
+                if tx.send(frame).is_err() || failed {
+                    break;
+                }
+            }
+        }).map_err(|e| e.to_string())?;
+        Ok(Self { child, replies: rx, expired: HashSet::new() })
     }
 
     fn send(&mut self, request: &Value) -> Result<(), String> {
@@ -48,16 +66,29 @@ impl Engine {
             .map_err(|e| format!("Engine unavailable. Check instrument output. {e}"))
     }
 
-    fn receive(&mut self, id: &str) -> Result<Value, String> {
-        let mut response = String::new();
-        if self.replies.read_line(&mut response).map_err(|e| e.to_string())? == 0 {
-            return Err("Engine disconnected. Check instrument output.".into());
+    fn receive(&mut self, id: &str, deadline: Option<Instant>) -> Result<Value, String> {
+        loop {
+            let frame = match deadline {
+                Some(limit) => self.replies.recv_timeout(limit.saturating_duration_since(Instant::now())),
+                None => self.replies.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            let reply = match frame {
+                Ok(value) => value?,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.expired.insert(id.to_owned());
+                    return Err("Engine acknowledgement timed out. Check instrument output.".into());
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("Engine disconnected. Check instrument output.".into());
+                }
+            };
+            match reply["id"].as_str() {
+                Some(actual) if actual == id => return Ok(reply),
+                // Only a previously abandoned, single-response command can be skipped.
+                Some(actual) if self.expired.remove(actual) => continue,
+                _ => return Err("Unexpected engine response. Check instrument output.".into()),
+            }
         }
-        let reply: Value = serde_json::from_str(&response).map_err(|e| format!("Bad engine response: {e}"))?;
-        if reply["id"].as_str() != Some(id) {
-            return Err("Unexpected engine response. Check instrument output.".into());
-        }
-        Ok(reply)
     }
 
     pub fn request(&mut self, request: &Value) -> Result<Value, String> {
@@ -65,8 +96,17 @@ impl Engine {
         if request["op"] == "export_stream" {
             return Err("Use the native CSV writer.".into());
         }
+        if self.expired.contains(id) {
+            return Err("Expired request ID.".into());
+        }
+        let deadline = match request["op"].as_str() {
+            Some("start") => Some(Instant::now() + Duration::from_secs(7)),
+            Some("stop" | "abort_start" | "poll" | "pause" | "resume" | "range") =>
+                Some(Instant::now() + Duration::from_millis(2500)),
+            _ => None,
+        };
         self.send(request)?;
-        let reply = self.receive(id)?;
+        let reply = self.receive(id, deadline)?;
         if !reply["ok"].is_boolean() {
             return Err("Unexpected engine response. Check instrument output.".into());
         }
@@ -82,7 +122,7 @@ impl Engine {
         let mut written = 0_u64;
         let mut failure = None;
         loop {
-            let frame = self.receive(ID)?;
+            let frame = self.receive(ID, None)?;
             if let Some(ok) = frame["ok"].as_bool() {
                 if let Some(error) = failure { return Err(error); }
                 if !ok {

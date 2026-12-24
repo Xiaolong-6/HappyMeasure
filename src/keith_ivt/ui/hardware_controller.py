@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from tkinter import messagebox
 
-from keith_ivt.drivers.base import DriverCapabilities
+from keith_ivt.drivers.base import (
+    SUPPORTED_2400_MODELS,
+    DriverCapabilities,
+    instrument_model_from_idn,
+    is_keithley_vendor,
+)
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.instrument.simulator import SimulatedKeithley
 from keith_ivt.models import SweepKind, SweepMode
@@ -79,7 +84,7 @@ class HardwareControllerMixin(UiMixinTyping):
 
     def _detect_capabilities_from_idn(self, idn: str) -> DriverCapabilities:
         text = idn.upper()
-        if "SIMULATED" in text:
+        if text.startswith(("SIMULATED ", "SIMULATED,")):
             return self._full_cap(
                 "Debug simulator / Keithley 2400 profile",
                 "simulator",
@@ -88,18 +93,17 @@ class HardwareControllerMixin(UiMixinTyping):
             )
         # Only MODEL 2401 is validated for Fast today; other 2400-series
         # remain Standard-only until re-validated.
-        if "KEITHLEY" in text and "2401" in text:
+        model = instrument_model_from_idn(idn)
+        if is_keithley_vendor(idn) and model == "2401":
             return self._full_cap(
                 "Keithley 2401 SMU",
                 "Keithley",
                 "2400-series-smu",
                 fast_acquisition=True,
             )
-        if "KEITHLEY" in text and (
-            "2400" in text or "2410" in text or "2420" in text or "2430" in text or "2440" in text
-        ):
+        if is_keithley_vendor(idn) and model in SUPPORTED_2400_MODELS:
             return self._full_cap("Keithley 2400-series SMU", "Keithley", "2400-series-smu")
-        if "KEITHLEY" in text and "2450" in text:
+        if is_keithley_vendor(idn) and model == "2450":
             return self._full_cap("Keithley 2450 SMU", "Keithley", "2450-smu")
         # Conservative fallback: IV only until a real driver advertises more.
         return DriverCapabilities(
@@ -296,7 +300,11 @@ class HardwareControllerMixin(UiMixinTyping):
             if config.debug:
                 return SimulatedKeithley(model_name=config.debug_model)
             return self._stamp_detected_capabilities(
-                Keithley2400Serial(port=config.port, baud_rate=int(config.baud_rate))
+                Keithley2400Serial(
+                    port=config.port,
+                    baud_rate=int(config.baud_rate),
+                    expected_idn=getattr(self, "_connected_idn", "") or "",
+                )
             )
         if self.debug.get():
             return SimulatedKeithley(model_name=self.debug_model.get())
@@ -316,7 +324,7 @@ class HardwareControllerMixin(UiMixinTyping):
             self.app_state.dispatch(AppAction.CONNECT_START)
             self._refresh_connection_status_from_state()
             with self._make_instrument() as inst:
-                idn = inst.identify()
+                idn = getattr(inst, "context_idn", None) or inst.identify()
                 capabilities = self._detect_capabilities_from_idn(idn)
                 if capabilities.model_family == "2400-series-smu" and not self.debug.get():
                     beep = getattr(inst, "beep", None)

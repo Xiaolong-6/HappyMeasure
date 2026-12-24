@@ -7,6 +7,9 @@ import math
 
 from keith_ivt.data.packed_points import PackedPoints
 
+# Classic warns at this threshold. The desktop engine rejects larger drafts.
+PLANNED_POINT_LIMIT = 1_000_000
+
 
 class SweepMode(str, Enum):
     VOLTAGE_SOURCE = "VOLT"  # source voltage, measure current
@@ -131,6 +134,7 @@ class SweepResult:
     # units, with no evidence of the original wiring or protection settings.
     known_settings: tuple[str, ...] | None = None
     config_issue: str = ""
+    invalid_settings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -272,15 +276,21 @@ def estimate_point_seconds(
     return base
 
 
-def make_constant_time_values(value: float, duration_s: float, interval_s: float) -> list[float]:
-    if not all(math.isfinite(float(item)) for item in (value, duration_s, interval_s)):
-        raise ValueError("Constant value, duration, and interval must be finite.")
+def timed_count(duration_s: float, interval_s: float) -> int:
+    """Count t=0 and all whole decimal intervals through the requested duration."""
+    if not all(math.isfinite(float(item)) for item in (duration_s, interval_s)):
+        raise ValueError("Duration and interval must be finite.")
     if duration_s <= 0:
         raise ValueError("Duration must be positive.")
     if interval_s <= 0:
         raise ValueError("Interval must be positive.")
-    count = math.floor(duration_s / interval_s + 1e-12) + 1
-    return [float(value)] * max(1, count)
+    return Fraction(str(float(duration_s))) // Fraction(str(float(interval_s))) + 1
+
+
+def make_constant_time_values(value: float, duration_s: float, interval_s: float) -> list[float]:
+    if not math.isfinite(float(value)):
+        raise ValueError("Constant value must be finite.")
+    return [float(value)] * timed_count(duration_s, interval_s)
 
 
 def validate_config(config: SweepConfig) -> None:
@@ -330,8 +340,6 @@ def validate_config(config: SweepConfig) -> None:
                 raise ValueError("Interval must be finite.")
             if config.interval_s <= 0:
                 raise ValueError("Interval must be positive.")
-            if not config.continuous_time:
-                source_values_for_config(config)
             min_interval = minimum_allowed_interval_seconds(config.nplc, delay_s=config.delay_s)
             if config.interval_s < min_interval:
                 raise ValueError(

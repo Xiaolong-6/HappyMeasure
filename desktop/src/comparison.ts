@@ -134,9 +134,11 @@ function fields(input: Setup) {
       exactQuantity(c.discard_after_range_change) + " pts",
     );
   }
-  // Old Fast CSV records may have saved the pre-Fast editor values.
-  add("NPLC", "nplc", exactQuantity(fast ? 0.1 : c.nplc));
-  add("Delay", "delay_s", exactQuantity(fast ? 0 : c.delay_s, "s"));
+  // The current runner overrides the draft. A file can contain older
+  // editor settings and does not prove which overrides actually ran.
+  const applyFast = fast && !trace?.loadedFrom;
+  add("NPLC", "nplc", exactQuantity(applyFast ? 0.1 : c.nplc));
+  add("Delay", "delay_s", exactQuantity(applyFast ? 0 : c.delay_s, "s"));
   if (custom) {
     add(
       "Trigger delay",

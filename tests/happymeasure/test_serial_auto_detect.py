@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import pytest
 from serial.tools import list_ports
 
 from keith_ivt import hardware_preflight
+from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.services import serial_discovery
 from keith_ivt.services.serial_discovery import (
     SerialDiscoveryResult,
@@ -13,6 +15,79 @@ from keith_ivt.services.serial_discovery import (
 )
 from keith_ivt.ui import serial_auto_detect
 from keith_ivt.ui.serial_auto_detect import SerialAutoDetectMixin
+
+
+@pytest.fixture
+def serial_open(monkeypatch):
+    """Run actual discovery and cleanup with only the OS port replaced."""
+    events = []
+    identities = []
+
+    class Port:
+        def __init__(self, *, port, **kwargs):
+            assert port == "MOCK"
+            self.is_open = True
+            self.buf = bytearray()
+
+        def write(self, data):
+            cmd = data.decode().strip()
+            events.append(cmd)
+            if cmd == "*IDN?":
+                self.buf.extend(identities.pop(0).encode() + b"\n")
+            elif cmd == ":OUTP?":
+                self.buf.extend(b"0\n")
+            return len(data)
+
+        def read(self, size):
+            data = self.buf[:size]
+            del self.buf[:size]
+            return bytes(data)
+
+        def close(self):
+            self.is_open = False
+            events.append("close")
+
+    monkeypatch.setattr(serial_discovery, "available_serial_ports", lambda: ["MOCK"])
+    monkeypatch.setattr("keith_ivt.instrument.serial_2400.serial.Serial", Port)
+    return identities, events
+
+
+@pytest.mark.parametrize("option", ["--auto", "MOCK"])
+@pytest.mark.parametrize("other", ["OTHER,MODEL 2401,FAKE,KEITHLEY", "KEITHLEY,MODEL 2450,2401,A"])
+def test_preflight_unknown_target_only_identified_then_closed(serial_open, option, other):
+    identities, events = serial_open
+    identities.append(other)
+    assert hardware_preflight.main([option]) == 1
+    assert events == ["*IDN?", "close"]
+
+
+def test_preflight_checks_discovery_identity_again_on_reopen(serial_open):
+    identities, events = serial_open
+    identities.extend(["KEITHLEY,MODEL 2401,FAKE-1,A", "KEITHLEY,MODEL 2401,FAKE-2,A"])
+    assert hardware_preflight.main(["--auto"]) == 1
+    assert events == ["*IDN?", "close", "*IDN?", "close"]
+
+
+@pytest.mark.parametrize("expected", [None, "KEITHLEY,MODEL 2401,FAKE-1,A"])
+def test_classic_context_rejects_unknown_or_swapped_unit_without_cleanup_writes(
+    serial_open, expected
+):
+    identities, events = serial_open
+    identities.append("KEITHLEY,MODEL 2401,FAKE-2,A" if expected else "OTHER,MODEL 2401,FAKE,A")
+    with pytest.raises(ValueError):
+        with Keithley2400Serial("MOCK", expected_idn=expected):
+            pytest.fail("Context opened with unverified identity")
+    assert events == ["*IDN?", "close"]
+
+
+def test_classic_context_reviews_meter_before_run_then_sends_off(serial_open):
+    identities, events = serial_open
+    expected = "KEITHLEY,MODEL 2401,FAKE-1,A"
+    identities.append(expected)
+    with Keithley2400Serial("MOCK", expected_idn=expected) as meter:
+        assert meter.context_idn == expected
+        assert events == ["*IDN?", ":OUTP?"]
+    assert events == ["*IDN?", ":OUTP?", ":OUTP OFF", "close"]
 
 
 class _Var:
@@ -98,11 +173,11 @@ def test_probe_serial_identity_uses_one_short_read_only_session(monkeypatch) -> 
         def __init__(self, **kwargs) -> None:
             captured.update(kwargs)
 
-        def __enter__(self):
+        def connect(self):
             captured["entered"] = True
             return self
 
-        def __exit__(self, exc_type, exc, tb) -> None:
+        def close(self) -> None:
             captured["closed"] = True
 
         def identify(self) -> str:
@@ -261,11 +336,12 @@ def test_preflight_cli_auto_detect_uses_selected_baud_only(monkeypatch, capsys) 
         return match
 
     monkeypatch.setattr(hardware_preflight, "discover_supported_serial_hardware", discover)
-    monkeypatch.setattr(
-        hardware_preflight,
-        "run_keithley_preflight",
-        lambda port, baud, logger=None: Result(),
-    )
+
+    def preflight(port, baud, logger=None, expected_idn=None):
+        assert expected_idn == match.idn
+        return Result()
+
+    monkeypatch.setattr(hardware_preflight, "run_keithley_preflight", preflight)
 
     code = hardware_preflight.main(["--baud", "57600"])
     out = capsys.readouterr().out

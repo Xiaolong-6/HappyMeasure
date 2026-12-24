@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from tkinter import messagebox
 
-from keith_ivt.models import SweepConfig, SweepKind, source_grid
+from keith_ivt.models import PLANNED_POINT_LIMIT, SweepConfig, SweepKind, source_grid, timed_count
 
 
 def step_count(start: float, stop: float, step: float) -> int:
@@ -27,12 +27,6 @@ def step_count(start: float, stop: float, step: float) -> int:
     return source_grid(start, stop, step).count
 
 
-def timed_count(duration: float, interval: float) -> int:
-    if duration <= 0 or interval <= 0 or not math.isfinite(duration / interval):
-        raise ValueError("Duration and interval must be finite and positive.")
-    return math.floor(duration / interval + 1e-12) + 1
-
-
 def confirm_large_plan(config: SweepConfig) -> bool:
     """Check unexpectedly large allocations before normal validation builds a list."""
     if config.sweep_kind is SweepKind.STEP:
@@ -45,7 +39,7 @@ def confirm_large_plan(config: SweepConfig) -> bool:
         count = timed_count(config.duration_s, config.interval_s)
     else:
         return True
-    if count <= 1_000_000:
+    if count <= PLANNED_POINT_LIMIT:
         return True
     return messagebox.askokcancel(
         "Check acquisition size",

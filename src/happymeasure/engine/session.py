@@ -34,6 +34,13 @@ def _target(config: SweepConfig) -> tuple[str, ...]:
     return ("serial", config.port, str(config.baud_rate))
 
 
+def _session_fingerprint(idn: str) -> bytes:
+    # Even manually accepted short identities must remain consistent on the
+    # same open handle. Never persist these or grant them startup permission.
+    normalized = ",".join(" ".join(field.upper().split()) for field in idn.split(","))
+    return sha256(normalized.encode()).digest()
+
+
 def _identity_key(idn: str, model: str) -> str | None:
     """Keep the serial out of UI responses. Firmware changes do not replace a meter."""
     # A short reply can put firmware in the serial field. Keep ambiguous
@@ -75,11 +82,16 @@ class Session:
         self.folder = folder or storage.backup_dir()
         self.meter: SourceMeter | None = None
         self.target: tuple[str, ...] = ()
+        self._fingerprint: bytes | None = None
         self.fast = False
         self.runs: dict[str, Run] = {}
         self.latest: Run | None = None
         self.store = DatasetStore()
         self.output_alert = ""
+        # Tokens outlive deleted runs to fence delayed starts. Never retain their samples.
+        self._launches: dict[str, str | None] = {}
+        self._reconnect_required = False
+        self._resolved: set[str] = set()
         self._upload: Upload | None = None
         self._pending_import: list[SweepResult] = []
         self._pending_export: tuple[str, ...] = ()
@@ -87,6 +99,7 @@ class Session:
     def _disconnect(self) -> None:
         meter, self.meter = self.meter, None
         self.target = ()
+        self._fingerprint = None
         self.fast = False
         if meter is not None:
             try:
@@ -121,7 +134,12 @@ class Session:
         return [
             {"runId": r.id, "name": r.result.config.device_name, "error": r.backup_error}
             for r in self.runs.values()
-            if r.backup_error and not r.backup_saved
+            if not r.backup_saved
+            and r.id not in self._resolved
+            and (
+                r.backup_error
+                or (r.worker is not None and r.state not in ACTIVE and r.result.points)
+            )
         ]
 
     def _connect(self, config: SweepConfig, expected: str | None) -> dict[str, Any]:
@@ -153,6 +171,7 @@ class Session:
                         "Check the port and verify manually."
                     )
                 verify_off(serial)
+                self._fingerprint = _session_fingerprint(idn)
                 self.fast = model == "2401"
                 label = f"Keithley {model} · {config.port}"
                 self.meter = serial
@@ -161,10 +180,33 @@ class Session:
                 raise
         self.target = _target(config)
         self.latest = None
+        self._reconnect_required = False
         reply = {"label": label, "debug": config.debug, "fast": self.fast}
         if identity:
             reply["identityKey"] = identity
         return reply
+
+    def _verify_before_start(self, meter: SourceMeter) -> None:
+        # A USB adapter can stay open while its downstream meter changes.
+        # Check the live identity before any reset, configuration or OFF.
+        try:
+            idn = meter.identify()
+            supported, model = supported_2400_identity(idn)
+            if not supported or _session_fingerprint(idn) != self._fingerprint:
+                raise ValueError("Instrument identity changed. Verify the selected instrument.")
+            if (model == "2401") != self.fast:
+                raise ValueError("Instrument capabilities changed. Verify the selected instrument.")
+            verify_off(meter)
+        except Exception as exc:
+            # Never run the ordinary disconnect sequence on an unknown target.
+            self.meter = None
+            self.target = ()
+            self._fingerprint = None
+            self.fast = False
+            try:
+                meter.close()
+            finally:
+                raise RuntimeError(f"Instrument verification failed. {exc}") from exc
 
     def _start(self, config: SweepConfig, msg: dict[str, Any]) -> dict[str, Any]:
         if not self.meter or self.target != _target(config):
@@ -172,7 +214,7 @@ class Session:
         if not config.debug:
             if msg.get("confirmHardware") is not True:
                 raise ValueError("Review and confirm the physical measurement.")
-            if self.latest and self.latest.state == "error":
+            if self._reconnect_required or (self.latest and self.latest.state == "error"):
                 raise ValueError("Verify physical output OFF and reconnect after an error.")
         if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
             if msg.get("token") != "ENABLE OUTPUT" or msg.get("confirmManual") is not True:
@@ -180,6 +222,8 @@ class Session:
         if (config.fast_acquisition or config.custom_acquisition) and not self.fast:
             raise ValueError("Fast and Custom require a validated MODEL 2401 or simulator.")
         total = preview(config)["total"]
+        if not config.debug:
+            self._verify_before_start(self.meter)
         trace = self.store.add_result(SweepResult(config, storage.new_points()))
         run = Run(trace, total)
         run.auto_backup = msg.get("autoBackup") is not False
@@ -229,15 +273,27 @@ class Session:
             )
         return {"runs": runs}
 
+    @staticmethod
+    def _launch_id(msg: dict[str, Any]) -> str:
+        token = msg.get("launchId")
+        if not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,64}", token):
+            raise ValueError("Invalid launch ID.")
+        return token
+
     def dispatch(self, msg: dict[str, Any], *, frames: CsvFrames | None = None) -> dict[str, Any]:
         op = msg["op"]
         if op == "shutdown":
             self.shutdown()
             if self.output_alert:
                 raise RuntimeError(self.output_alert)
-            if self._unwritten():
+            pending = self._unwritten()
+            if any(item["error"] for item in pending):
                 raise RuntimeError(
                     "Backup failed. Save the pending traces to another folder before closing."
+                )
+            if pending:
+                raise RuntimeError(
+                    "Unsaved measurements. Save or review each trace before closing."
                 )
             return {}
         if op == "recovery_state":
@@ -249,6 +305,15 @@ class Session:
             return {}
         if self.output_alert and op in {"start", "connect", "diagnostic"}:
             raise RuntimeError(self.output_alert)
+        if op == "abort_start":
+            token = self._launch_id(msg)
+            # Even an abort delivered before Start must prevent later execution.
+            run_id = self._launches.setdefault(token, None)
+            run = self.runs.get(run_id) if run_id is not None else None
+            if run is None:
+                return {"runId": None}
+            run.request("stop", {})
+            return {"runId": run.id, "total": run.total}
         if op == "poll":
             return self._find(msg["runId"]).poll(msg.get("offset", 0))
         if op in ("pause", "resume", "stop", "range"):
@@ -278,7 +343,15 @@ class Session:
         if op == "preview":
             return preview(decode_config(msg["config"]))
         if op == "start":
-            return self._start(decode_config(msg["config"]), msg)
+            launch_token = self._launch_id(msg) if "launchId" in msg else None
+            if launch_token is not None:
+                if launch_token in self._launches:
+                    raise ValueError("Start already handled or cancelled.")
+                self._launches[launch_token] = None
+            started = self._start(decode_config(msg["config"]), msg)
+            if launch_token is not None:
+                self._launches[launch_token] = started["runId"]
+            return started
         if op == "sample_page":
             run = self._find(msg["runId"])
             if run.worker is not None:
@@ -323,6 +396,17 @@ class Session:
             self._pending_export = ()
             for run in exported:
                 run.backup_error = ""
+                self._resolved.add(run.id)
+            return {}
+        if op == "discard_unsaved":
+            run = self._find(msg["runId"])
+            if (
+                msg.get("confirmed") is not True
+                or run.backup_error
+                or not any(item["runId"] == run.id for item in self._unwritten())
+            ):
+                raise ValueError("Confirm an unsaved trace without a backup failure.")
+            self._resolved.add(run.id)
             return {}
         if op == "backups":
             return {"names": storage.list_backups(self.folder)}
@@ -378,5 +462,9 @@ class Session:
                 raise ValueError("Retry backup or save the CSV before removing this trace.")
             self.store.remove(int(run.id))
             del self.runs[run.id]
+            self._resolved.discard(run.id)
+            if self.latest is run:
+                self._reconnect_required = not run.result.config.debug and run.state == "error"
+                self.latest = None
             return {}
         raise ValueError("Unknown engine command.")

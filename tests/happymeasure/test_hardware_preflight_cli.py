@@ -11,7 +11,9 @@ def test_preflight_cli_reports_pass(monkeypatch, capsys) -> None:
         output_off_confirmed = True
 
     monkeypatch.setattr(
-        hardware_preflight, "run_keithley_preflight", lambda port, baud, logger=None: Result()
+        hardware_preflight,
+        "run_keithley_preflight",
+        lambda port, baud, logger=None, expected_idn=None: Result(),
     )
     code = hardware_preflight.main(["COM9", "--baud", "9600"])
     out = capsys.readouterr().out
@@ -22,7 +24,7 @@ def test_preflight_cli_reports_pass(monkeypatch, capsys) -> None:
 
 
 def test_preflight_cli_reports_fail_without_traceback(monkeypatch, capsys) -> None:
-    def fail(port, baud, logger=None):
+    def fail(port, baud, logger=None, expected_idn=None):
         raise TimeoutError("no response")
 
     monkeypatch.setattr(hardware_preflight, "run_keithley_preflight", fail)

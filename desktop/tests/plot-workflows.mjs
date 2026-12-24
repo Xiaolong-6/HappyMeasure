@@ -27,9 +27,10 @@ export async function checkPlotWorkflows(page) {
   assert.match(await editor.locator(".preview").innerText(), /21 pts/);
 
   await edit("Logic");
-  await removeDuplicates.uncheck();
+  const adjacent = editor.getByLabel("Remove adjacent duplicates");
+  await adjacent.uncheck();
   await source("CURR");
-  assert.ok(await removeDuplicates.isChecked());
+  assert.ok(await adjacent.isChecked());
   await edit("Text");
   await text.fill(current);
   await edit("Logic");

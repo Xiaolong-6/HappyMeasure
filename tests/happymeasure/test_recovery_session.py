@@ -262,3 +262,81 @@ def test_export_survives_unavailable_backup_and_system_temp(session, monkeypatch
     send(session, "export_saved", runIds=ids)
     assert not send(session, "recovery_state")["pending"]
     send(session, "shutdown")
+
+
+def test_launch_token_orders_cancellation_and_does_not_stop_a_new_run(session):
+    send(session, "connect", config=CONFIG)
+    token = "early-cancel-test"
+    for bad in (None, {}, "", "x"):
+        with pytest.raises(ValueError, match="Invalid launch ID"):
+            send(session, "abort_start", launchId=bad)
+    assert send(session, "abort_start", launchId=token) == {"runId": None}
+    with pytest.raises(ValueError, match="cancelled"):
+        send(session, "start", config=CONFIG, launchId=token)
+    assert not session.runs
+    launch = "stop-during-start"
+    cfg = dict(CONFIG, sweep_kind="TIME", continuous_time=True, duration_s=1, interval_s=0.1)
+    first = send(session, "start", config=cfg, launchId=launch)
+    assert send(session, "abort_start", launchId=launch) == first
+    session.latest.worker.join(5)
+    assert session.latest.state == "stopped"
+    with pytest.raises(ValueError, match="already handled"):
+        send(session, "start", config=CONFIG, launchId=launch)
+    second = send(session, "start", config=cfg, launchId="second-start-test")
+    assert send(session, "abort_start", launchId=launch) == first
+    assert session.latest.id == second["runId"] and session.latest.state == "running"
+    send(session, "stop", runId=second["runId"])
+    session.latest.worker.join(5)
+    assert session.latest.state == "stopped"
+
+
+def test_manual_save_must_finish_or_be_explicitly_waived_per_trace(session):
+    send(session, "connect", config=CONFIG)
+    ids = []
+    for name in ["A", "B", "C"]:
+        rid = send(session, "start", config=dict(CONFIG, device_name=name), autoBackup=False)[
+            "runId"
+        ]
+        session.latest.worker.join(5)
+        ids.append(rid)
+    with pytest.raises(RuntimeError, match="Unsaved measurements"):
+        send(session, "shutdown")
+    a, b, c = ids
+    assert [r["runId"] for r in send(session, "recovery_state")["pending"]] == ids
+    send(session, "export", runIds=[a])
+    with pytest.raises(RuntimeError, match="Unsaved measurements"):
+        send(session, "shutdown")
+    send(session, "export_saved", runIds=[a])
+    for rid, confirmed in [(a, True), (c, 1)]:
+        with pytest.raises(ValueError, match="Confirm"):
+            send(session, "discard_unsaved", runId=rid, confirmed=confirmed)
+    send(session, "backup", runId=b)
+    assert send(session, "recovery_state")["pending"] == [{"runId": c, "name": "C", "error": ""}]
+    send(session, "discard_unsaved", runId=c, confirmed=True)
+    assert not session.runs[c].backup_saved
+    assert send(session, "shutdown") == {}
+
+
+def test_removing_latest_releases_buffer_and_preserves_reconnect(session):
+    import gc
+    import weakref
+
+    send(session, "connect", config=CONFIG)
+    token = "delete-last-trace"
+    rid = send(session, "start", config=CONFIG, launchId=token)["runId"]
+    session.latest.worker.join(5)
+    old = weakref.ref(session.latest)
+    session.latest.state = "error"
+    session.latest.result = replace(
+        session.latest.result, config=replace(session.latest.result.config, debug=False)
+    )
+    cfg = session.latest.result.config
+    send(session, "remove", runId=rid)
+    gc.collect()
+    assert session.latest is None and old() is None
+    assert send(session, "abort_start", launchId=token) == {"runId": None}
+    session.target = ("serial", cfg.port, str(cfg.baud_rate))
+    with pytest.raises(ValueError, match="reconnect"):
+        session._start(cfg, {"confirmHardware": True})
+    send(session, "connect", config=CONFIG)
+    assert not session._reconnect_required

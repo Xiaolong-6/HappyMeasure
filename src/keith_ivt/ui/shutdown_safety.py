@@ -4,6 +4,7 @@ from tkinter import messagebox
 
 from keith_ivt.data.backup import autosave_result
 from keith_ivt.models import SweepResult
+from keith_ivt.ui.backup_preference import mark_exported, pending_backups
 from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
@@ -31,10 +32,39 @@ class ShutdownSafetyMixin(UiMixinTyping):
             "Stop requested. Active instrument I/O must return before OUTPUT OFF cleanup can complete."
         )
 
+    def _save_before_close(self) -> bool:
+        outstanding = list(pending_backups(self).values())
+        if not outstanding:
+            return True
+        if not messagebox.askretrycancel(
+            "Unsaved measurements",
+            f"{len(outstanding)} measurement(s) remain unsaved. Retry saves them to the backup "
+            "folder before closing. Cancel to stay open and save CSV elsewhere.",
+            default=messagebox.CANCEL,
+            parent=self.root,
+        ):
+            return False
+        for result in outstanding:
+            try:
+                path = autosave_result(result)
+            except Exception as exc:
+                self.backup_text.set("Backup failed. Save CSV or close to retry.")
+                self.log_event(f"Close cancelled. Backup failed: {exc}")
+                messagebox.showerror("Backup failed", str(exc), parent=self.root)
+                return False
+            mark_exported(self, result)
+            setattr(self, "_last_backup_path", path)
+            self.backup_text.set(f"Backup: {path.name}")
+            self._mark_last_save("retry")
+            self.log_event(f"Backup saved: {path}")
+        return True
+
     def _request_safe_close(self) -> None:
         state = getattr(self, "_run_state", "idle")
         active = state in {"preparing", "running", "paused", "stopping"}
         if not active:
+            if not self._save_before_close():
+                return
             self._app_closing = True
             self.root.destroy()
             return
@@ -74,6 +104,10 @@ class ShutdownSafetyMixin(UiMixinTyping):
         super()._handle_complete(result)
         if close_after:
             self._close_after_sweep = False
+            if pending_backups(self):
+                self.backup_text.set("Close cancelled. Save CSV or close to retry backup.")
+                self.log_event("Close cancelled. Unsaved measurements remain in memory.")
+                return
             self._app_closing = True
             self.log_event("Measurement cleanup completed; closing application.")
             self.root.destroy()
@@ -88,6 +122,8 @@ class ShutdownSafetyMixin(UiMixinTyping):
         result = SweepResult(
             config=config,
             points=points,
+            state="error",
+            error=first_line,
             warnings=[f"Partial data recovered after measurement error: {first_line}"],
         )
         setattr(self, "_last_result", result)
@@ -100,6 +136,7 @@ class ShutdownSafetyMixin(UiMixinTyping):
         except Exception as dataset_exc:
             self.log_event(f"Partial dataset registration failed: {dataset_exc}")
 
+        setattr(self, "_last_backup_path", None)
         settings = getattr(self, "settings", None)
         if bool(getattr(settings, "auto_save_backup", True)):
             try:
@@ -109,8 +146,12 @@ class ShutdownSafetyMixin(UiMixinTyping):
                 self._mark_last_save("error-backup")
                 self.log_event(f"Partial measurement auto-backup saved: {backup_path}")
             except Exception as backup_exc:
+                pending_backups(self)[id(result)] = result
+                self.backup_text.set("Backup failed. Save CSV or close to retry.")
                 self.log_event(f"Partial measurement backup failed: {backup_exc}")
         else:
+            if getattr(self, "_close_after_sweep", False):
+                pending_backups(self)[id(result)] = result
             self.backup_text.set("Backup: auto-save off")
             self.log_event(
                 "Partial measurement recovered in memory; automatic backup is disabled in Default Settings."
