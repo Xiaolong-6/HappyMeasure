@@ -36,7 +36,7 @@ export async function inspectUpdates(browser, url) {
       if (failCheck) throw new Error("Offline");
       return reply;
     }
-    if (cmd === "open_releases") return;
+    if (cmd === "open_releases" || cmd === "open_project_link") return;
     if (cmd === "install_update")
       return new Promise((_, reject) => {
         rejectInstallation = reject;
@@ -83,6 +83,19 @@ export async function inspectUpdates(browser, url) {
   const review = button("Review update");
   const install = button("Install and restart");
   const close = () => page.keyboard.press("Escape");
+  const links = [
+    [
+      "GitHub repository",
+      "repository",
+      "https://github.com/Xiaolong-6/HappyMeasure",
+    ],
+    ["IV Fitter", "fitter", "https://xiaolong-6.github.io/HM-IV-Fitter/"],
+    [
+      "Map Reconstruction",
+      "map",
+      "https://xiaolong-6.github.io/HM-Map-Reconstruction/",
+    ],
+  ];
   try {
     await page.goto(url);
     await button("Use simulator").waitFor();
@@ -108,6 +121,29 @@ export async function inspectUpdates(browser, url) {
     );
     await close();
     await badge.click();
+    assert.equal(count("open_project_link"), 0);
+    for (const [label] of links) await button(label).click();
+    assert.deepEqual(
+      calls.filter((c) => c.cmd === "open_project_link").map((c) => c.args),
+      links.map(([, project]) => ({ project })),
+    );
+    assert.equal(page.url(), url);
+    // Exercise the Vite-only fallback without opening any real sites.
+    await page.evaluate(() => {
+      window.isTauri = false;
+      window.previewLinks = [];
+      window.open = (...args) => window.previewLinks.push(args);
+    });
+    for (const [label] of links) await button(label).click();
+    assert.deepEqual(
+      await page.evaluate(() => window.previewLinks),
+      links.map(([, , target]) => [target, "_blank", "noopener,noreferrer"]),
+    );
+    await page.evaluate(() => {
+      window.isTauri = true;
+    });
+    assert.equal(count("open_project_link"), 3);
+    assert.equal(page.url(), url);
     await panel.getByText("Release notes").click();
     assert.match(await panel.innerText(), /<em>Plain text<\/em>/);
     await button("Later").click();
@@ -150,11 +186,24 @@ export async function inspectUpdates(browser, url) {
     await page.locator("footer .start").click();
     await page.locator("footer .stop:enabled").waitFor();
     await button("About").click();
+    await page.setViewportSize({ width: 800, height: 600 });
     assert.ok(await review.isDisabled());
+    assert.ok(
+      await button("Stop measurement").evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }),
+    );
     await button("Stop measurement").click();
     await ready();
     await review.click();
     await install.waitFor();
+    assert.ok(
+      await install.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }),
+    );
     await install.dispatchEvent("click", { detail: 2 });
     assert.equal(
       count("install_update"),
@@ -167,6 +216,8 @@ export async function inspectUpdates(browser, url) {
     await close();
     assert.ok(await panel.isVisible());
     assert.ok(await button("Close").isDisabled());
+    for (const [label] of links) assert.ok(await button(label).isDisabled());
+    await page.setViewportSize({ width: 1380, height: 900 });
     assert.deepEqual(
       calls.filter((c) => c.cmd === "install_update").map((c) => c.args),
       [{ version: release.version }],
@@ -213,7 +264,7 @@ export async function inspectUpdates(browser, url) {
     assert.ok(await page.locator("footer .start").isEnabled());
     assert.deepEqual(errors, []);
     console.log(
-      "HM_UPDATE_OK daily reminder, offline, Later, manual-only builds, confirmation, active Stop, pending data and failed install",
+      "HM_UPDATE_OK fixed project links, daily reminder, offline, Later, manual-only builds, confirmation, active Stop, pending data and failed install",
     );
   } finally {
     await page.close();

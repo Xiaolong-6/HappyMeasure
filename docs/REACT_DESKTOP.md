@@ -27,14 +27,14 @@ The Windows preview includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/
 
 ## Set up the next run
 
-The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Front panel, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
+The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
 
-The strip shows the active run or selected trace. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Click the terminal and sense summary beside **Next run** to review those draft fields. The upper meter continues to identify the recorded wiring. Selection, editing and import leave output unchanged.
+The strip shows the active run or selected trace. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Set terminals and sensing in **Instrument setup**. Click **Output** to check the wiring for the next run. The meter shows the recorded wiring of the selected trace. Loading a preset, reusing a trace or discarding edits keeps the current instrument and wiring. Selection, editing and import leave output unchanged.
 
-1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units, terminals and sensing. Setup keeps separate values for each direction.
+1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units. Setup keeps separate values for each direction.
 2. Enter base units or explicit quantities such as `100 mV` and `5 µA`. Enter and Shift+Enter move between fields. Unfinished active values block Start. Inactive fields retain edits.
 3. Check the preview and limits. **Step** counts a decimal grid and visits a reachable stop once per forward sweep. The arrows between Start and Stop swap the requested endpoints. Check the last planned value when the stop falls between grid points. **Time** holds a constant source. **Adaptive** runs a sequence of source values.
-4. Check the Device name. **+1** increments a trailing number for the next run. Choose **Start**. For every physical run, confirm the target, wiring, program and limits in **Review output**. The session stays connected between successful runs. The editor locks while acquiring.
+4. Enter **Device** and an optional **Comment** on the row below. **+1** increments a trailing device number for the next run. Choose **Start**. For every physical run, confirm the target, wiring, program and limits in **Review output**. The session stays connected between successful runs. The editor locks while acquiring.
 
 Before the first trace, **Source preview** shows the planned sweep or hold beside Setup. Hover over the sweep or focus it and use Left, Right, Home or End. Sampled previews retain extrema and original point numbers. Use **Plots** to configure views and **Preview** to return. Preview creates no readings. Only full previews label uniform increments. Check the planned turning point against the requested stop for return sweeps.
 
@@ -59,11 +59,14 @@ Scheduled Time includes a sample at zero and the last whole interval within the 
 - In Time, up to 120 recent signed readings determine the mean, population standard deviation and peak-to-peak span. The last two require at least two readings. Zoom and Last N are independent.
 - The chart shows up to 120 recent intervals. **Peak** is the largest gap shown. **Longest interval** and **Mean rate** cover the run so far. All use recorded timestamps and include pauses. A long gap alone cannot establish sample loss.
 - Before a run the meter distinguishes the draft setpoint from recorded data. **Source set** identifies commanded source values. **Source readback** identifies an instrument reading. **Reading ≥ limit** compares magnitudes with the programmed limit. The hardware trip state remains unknown without separate telemetry.
-- **Front panel** opens a separate window. To open it automatically, enable **Open separate front panel on Start** in Settings. It follows the main window and can request Pause, Resume, Stop and supported current-range changes. Closing the panel leaves the run active. If its link goes stale, treat readings as historical and verify the instrument directly.
+- **Open in separate window** beside **Enlarge** on the meter opens the front panel on a second display. Choose the same command to return to an existing panel. To open it automatically, enable **Open separate front panel on Start** in Settings. It follows the main window and can request Pause, Resume, Stop and supported current-range changes. Closing the panel leaves the run active. If its link goes stale, treat readings as historical and verify the instrument directly.
 - **Pausing** means the worker has yet to acknowledge the request. **Paused** can hold bias. A pause accepted before enabling output keeps it off until resume. Check the output indication. Resume restarts scheduled timing without replaying missed intervals. Sample times include pauses. Finite Fast progress uses active acquisition time.
-- **Stop** requests output off. Escape in the main view requests Stop during a run. With More or a dialog open, Escape dismisses that surface first. A serial transaction in progress can delay cleanup. For immediate physical shutoff use the instrument's own controls.
+- **Stop** requests output off. Escape in the main view requests Stop during a run. With More, the range controls or a dialog open, Escape dismisses that surface first. A serial transaction in progress can delay cleanup. For immediate physical shutoff use the instrument's own controls.
 - **Off · verified** records the last successful serial output-state check. **On** and **Off · command** represent command feedback. **Unknown** requires a check at the instrument. A previous check cannot guarantee the present physical state.
+- When measuring current, click the range under the live reading. **Auto** and **Lock** send requests immediately. For a fixed range select the value and choose **Apply**. Editing the selection or dismissing it sends no command. The Stop button remains accessible. The current range is read-only for a completed trace. Click **Output** to review wiring and output status.
 - The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires range telemetry. Fast avoids per-reading range queries. **Range Auto · value not reported** means autoranging is enabled and the active scale is unavailable.
+
+The Windows main view and separate panel block page reloads, including F5 and Ctrl+R. The page context menu is suppressed, while text fields retain editing commands. Use **Stop** and close the main window normally for the shutdown and unsaved-data checks. The browser development preview cannot block the browser’s own navigation controls.
 
 ## Plot and compare
 
@@ -82,7 +85,7 @@ Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and doub
 
 ## Keep and recover data
 
-While idle, choose **Find trace** or press **Ctrl+F** outside a form field or dialog. Enter an exact trace number such as `#02`, or search by name, device or operator. Use Up and Down to navigate, Enter to select or Esc to cancel. Selecting a result expands the list without closing the next program preview. Searches never filter the history table, **Export visible** or **Export all**.
+While idle, choose **Find trace** or press **Ctrl+F** outside a form field or dialog. Enter an exact trace number such as `#02`, or search by name, device or comment. Use Up and Down to navigate, Enter to select or Esc to cancel. Selecting a result expands the list without closing the next program preview. Searches never filter the history table, **Export visible** or **Export all**.
 
 Focus a trace name and select with Up, Down, Home or End. The eye controls visibility independently of selection. **Hidden** means the eye is off. **Other axis** means the eye is on and the trace uses a different source mode. Select it to switch axes. **Export #02** saves trace 02 even when hidden. **Traces** collapses the list and keeps its toolbar.
 
@@ -111,6 +114,10 @@ To run diagnostics, disconnect the active session, verify physical output off an
 Unreadable preset entries are skipped. Valid entries remain available. On the first successful edit or migration, the original text is retained under a separate local storage key starting with `hm:presets:recovery:`. If storage cannot retain the original, the edit is cancelled.
 
 In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
+
+## Project links
+
+In **About**, **GitHub repository** opens the [HappyMeasure source](https://github.com/Xiaolong-6/HappyMeasure). **Web tools** opens [IV Fitter](https://xiaolong-6.github.io/HM-IV-Fitter/) or [Map Reconstruction](https://xiaolong-6.github.io/HM-Map-Reconstruction/) in your default browser. HappyMeasure passes no trace, device information or file path to these sites. Export a CSV and open it in the chosen tool separately.
 
 ## Check for updates
 

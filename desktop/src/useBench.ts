@@ -19,7 +19,6 @@ import {
   type Imported,
 } from "./bridge";
 import {
-  connectionFields,
   defaults,
   load,
   loadPreferences,
@@ -75,7 +74,9 @@ export function useBench() {
     setOrigin(next === baseline ? baselineOrigin : from);
     programs.current = {};
     setEditors({});
-    setDraft(next);
+    // Loading a program, reusing a trace or discarding edits must never
+    // change the terminals or sensing chosen in Instrument setup.
+    setDraft((current) => ({ ...next, ...routing(current) }));
   }
   const [loading, setLoading] = useState("");
   const [duplicates, setDuplicates] = useState(0);
@@ -128,7 +129,7 @@ export function useBench() {
   const config = normalize(draft);
   function reuse(t: Trace) {
     if (busy || active || outputFault || t.configIssue || t.recovering) return;
-    replaceDraft({ ...t.config, ...connectionFields(draft) }, "Trace " + t.no);
+    replaceDraft(t.config, "Trace " + t.no);
     setSetup(true);
     open("");
   }

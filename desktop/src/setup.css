@@ -328,7 +328,13 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   padding-block: 3px 14px;
 }
 .editor .runLabels {
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.editor .runLabels .field {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
 }
 .editor .sequenceSwitch .seg {
   padding: 2px;
@@ -573,42 +579,6 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
   background: var(--paper);
-}
-
-.editor .setupRouting {
-  border-top: 1px solid var(--edge);
-  padding-top: var(--setup-space);
-  grid-template-columns: 1.08fr 1fr;
-  gap: 15px;
-}
-.editor .setupRouting .field {
-  flex-direction: row;
-  align-items: center;
-  gap: 7px;
-}
-.editor .setupRouting select {
-  height: calc(var(--field-size) - 4px);
-  font-size: 12px;
-}
-.editor fieldset.stack > details.options {
-  border-top: 0;
-  margin-top: calc(3px - var(--setup-space));
-}
-@container setup (max-width:320px) {
-  .editor .setupRouting {
-    gap: 10px;
-  }
-  .editor .setupRouting .field {
-    gap: 5px;
-  }
-  .editor .setupRouting select {
-    padding-inline: 3px;
-  }
-}
-@container setup (min-width:450px) {
-  .editor .setupRouting {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 /* Keep the specimen fields reachable together with two segments on a laptop. */

@@ -1,0 +1,52 @@
+dialog[aria-label="About"] {
+  width: min(520px, 90vw);
+}
+.aboutIntro {
+  display: grid;
+  gap: 5px;
+}
+.aboutIntro .between,
+.webTools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.aboutIntro small {
+  color: var(--muted);
+}
+.aboutIntro button {
+  color: var(--teal);
+  padding: 0 4px;
+  font-size: 12px;
+}
+.webTools {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+}
+.webTools strong {
+  margin-right: auto;
+}
+.webTools button {
+  font-size: 12px;
+}
+.webTools button svg:first-child {
+  color: var(--teal);
+}
+.aboutIntro button svg,
+.webTools button svg:last-child {
+  width: 13px;
+  height: 13px;
+}
+@media (max-height: 700px) {
+  dialog[aria-label="About"] .content {
+    padding-block: 12px;
+  }
+  dialog[aria-label="About"] .updateSection {
+    gap: 7px;
+    padding-top: 10px;
+  }
+  .webTools {
+    padding-top: 10px;
+  }
+}

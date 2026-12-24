@@ -221,11 +221,11 @@ export function RunLabels({ c, patch }: Edit) {
           </button>
         )}
       </div>
-      <label className="field" {...tip(setupHelp.operator)}>
-        <span>Operator</span>
+      <label className="field" {...tip(setupHelp.comment)}>
+        <span>Comment</span>
         <input
           value={c.operator}
-          placeholder="Optional"
+          placeholder="Optional note"
           onKeyDown={nextField}
           onChange={(e) => patch({ operator: e.target.value })}
         />

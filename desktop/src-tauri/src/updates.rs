@@ -1,4 +1,4 @@
-//! Native update handoff. No command accepts a file name or an arbitrary URL.
+//! Native update and browser handoffs. No command accepts a file name or an arbitrary URL.
 use crate::{engine::Engine, update_feed, Session};
 use serde_json::{json, Value};
 use std::{
@@ -38,7 +38,7 @@ pub fn setup_in_progress() -> bool {
 
 fn authorize(window: &tauri::Window, session: &Session) -> Result<(), String> {
     if window.label() != "main" || session.probe.is_some() {
-        return Err("Updates are available only in the main window.".into());
+        return Err("This action is available only in the main window.".into());
     }
     if session.closing.load(Ordering::Acquire) || session.updating.load(Ordering::Acquire) {
         return Err(BUSY.into());
@@ -63,11 +63,35 @@ pub async fn open_releases(
     state: tauri::State<'_, Arc<Session>>,
 ) -> Result<(), String> {
     authorize(&window, &state)?;
+    open_in_browser(update_feed::RELEASES)
+}
+
+// Only a project identifier crosses IPC. Never append data from the renderer.
+fn project_url(project: &str) -> Result<&'static str, String> {
+    match project {
+        "repository" => Ok("https://github.com/Xiaolong-6/HappyMeasure"),
+        "fitter" => Ok("https://xiaolong-6.github.io/HM-IV-Fitter/"),
+        "map" => Ok("https://xiaolong-6.github.io/HM-Map-Reconstruction/"),
+        _ => Err("Unknown project.".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn open_project_link(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+    project: String,
+) -> Result<(), String> {
+    authorize(&window, &state)?;
+    open_in_browser(project_url(&project)?)
+}
+
+fn open_in_browser(url: &'static str) -> Result<(), String> {
     let root = std::env::var_os("SystemRoot").ok_or("Windows folder unavailable.")?;
     Command::new(Path::new(&root).join("explorer.exe"))
-        .arg(update_feed::RELEASES)
+        .arg(url)
         .spawn()
-        .map_err(|_| "Cannot open GitHub Releases.")?;
+        .map_err(|_| "Cannot open the default browser.")?;
     Ok(())
 }
 
@@ -210,6 +234,30 @@ pub async fn install_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn browser_targets_are_fixed_project_ids() {
+        assert_eq!(
+            project_url("repository").unwrap(),
+            "https://github.com/Xiaolong-6/HappyMeasure"
+        );
+        assert_eq!(
+            project_url("fitter").unwrap(),
+            "https://xiaolong-6.github.io/HM-IV-Fitter/"
+        );
+        assert_eq!(
+            project_url("map").unwrap(),
+            "https://xiaolong-6.github.io/HM-Map-Reconstruction/"
+        );
+        for key in [
+            "",
+            "map?file=sample",
+            "https://example.com",
+            "file:///sample",
+        ] {
+            assert!(project_url(key).is_err());
+        }
+    }
+
     #[test]
     fn staged_bytes_match_and_cancel_is_clean() {
         let dir = tempfile::tempdir().unwrap();

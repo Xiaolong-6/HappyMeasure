@@ -4,8 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import type { Bench } from "./useBench";
+import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
 import {
-  fmt,
   measure,
   num,
   outputLabel,
@@ -69,8 +69,8 @@ function snapshot(b: Bench) {
     read: parts(last?.[1] ?? NaN, measure(c), true),
     limit,
     range,
-    lock: !!(t?.range?.telemetry && t.range.actual_range_A),
-    canRange: !!b.active && c.mode === "VOLT" && t.state !== "stopping",
+    lock: canLockRange(b),
+    canRange: canAdjustRange(b),
     canPause: !!b.active && !t?.pausePending && t.state !== "stopping",
     paused: t?.state === "paused",
     time: (last?.[2] ?? 0).toFixed(2),
@@ -100,7 +100,7 @@ export function usePanel(b: Bench) {
       if (data.op !== "stop" && Date.now() - b.updated > 3000) return;
       if (data.op === "stop" || data.op === "pause" || data.op === "resume")
         void b.control(data.op);
-      if (data.op === "range")
+      if (data.op === "range" && canAdjustRange(b))
         void b.control("range", { action: data.action, value: data.value });
     };
     const id = setInterval(
@@ -139,7 +139,6 @@ export function DetachedPanel() {
     }
   }, [v]);
   const [stale, expired] = useState(true);
-  const [range, setRange] = useState(0.001);
   useEffect(() => {
     if (!channel) return;
     const ch = channel;
@@ -159,8 +158,8 @@ export function DetachedPanel() {
       ch.onmessage = null;
     };
   }, []);
-  function request(op: string, action?: string) {
-    channel?.postMessage({ run: v?.run, op, action, value: range });
+  function request(op: string) {
+    channel?.postMessage({ run: v?.run, op });
   }
   return (
     <div className="app dark remotePanel">
@@ -216,42 +215,13 @@ export function DetachedPanel() {
           {v.canRange && !stale && (
             <div className="row rangeRow">
               <span>Current range</span>
-              <button
-                className="outline"
-                {...tip(rangeHelp.auto)}
-                onClick={() => request("range", "auto")}
-              >
-                Auto
-              </button>
-              <button
-                className="outline"
-                disabled={!v.lock}
-                {...tip(rangeHelp.lock(v.lock))}
-                onClick={() => request("range", "lock")}
-              >
-                Lock
-              </button>
-              <select
-                {...tip(rangeHelp.fixed)}
-                aria-label="Fixed current range"
-                value={range}
-                onChange={(e) => setRange(+e.target.value)}
-              >
-                {Array.from({ length: 12 }, (_, i) =>
-                  Number("1e" + (i - 12)),
-                ).map((x) => (
-                  <option key={x} value={x}>
-                    {fmt(x, "A")}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="outline"
-                {...tip(rangeHelp.apply(fmt(range, "A")))}
-                onClick={() => request("range", "fixed")}
-              >
-                Apply
-              </button>
+              <RangeControls
+                key={v.run}
+                lock={v.lock}
+                request={(change) =>
+                  channel?.postMessage({ run: v.run, op: "range", ...change })
+                }
+              />
             </div>
           )}
           {v.problem && <div className="warning">{v.problem}</div>}

@@ -453,7 +453,7 @@
   }
   .traceField:is(
       [data-column="Limit"],
-      [data-column="Operator"],
+      [data-column="Comment"],
       [data-column="NPLC"]
     )::before {
     content: "· " attr(data-column) " ";

@@ -47,22 +47,23 @@ export async function inspectProgram(page, capture) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 800, height: 600 });
   await close.waitFor();
-  // Reviewing a different wiring draft must not relabel the old trace.
-  const wiring = ui(".reviewWiring");
+  // Reconfiguring the simulator must not relabel an already recorded trace.
+  assert.equal(await page.locator(".setupRouting, .reviewWiring").count(), 0);
   const recorded = await ui(".meter .identity .subMeter").innerText();
-  await wiring.click();
-  const terminal = ui(".setupRouting select");
-  await ui(".setupRouting select:focus").waitFor({ timeout: 3000 });
-  assert.ok(await terminal.evaluate((el) => document.activeElement === el));
-  const originalTerminal = await terminal.inputValue();
-  const draftTerminal = originalTerminal === "REAR" ? "FRON" : "REAR";
-  await terminal.selectOption(draftTerminal);
-  assert.match(
-    await wiring.innerText(),
-    draftTerminal === "FRON" ? /Front/ : /Rear/,
-  );
+  async function changeWiring(terminal, sense) {
+    await ui("header .hardware").click();
+    const setup = page.locator(".instrumentSetup");
+    await setup.getByText(terminal, { exact: true }).click();
+    await setup.getByText(sense, { exact: true }).click();
+    await setup.locator(".connect").click();
+    await setup.waitFor({ state: "hidden" });
+    await ui(".start:enabled").waitFor();
+  }
+  const front = recorded.includes("Front");
+  const four = recorded.includes("4-wire");
+  await changeWiring(front ? "Rear" : "Front", four ? "2-wire" : "4-wire");
   assert.equal(await ui(".meter .identity .subMeter").innerText(), recorded);
-  await terminal.selectOption(originalTerminal);
+  await changeWiring(front ? "Front" : "Rear", four ? "4-wire" : "2-wire");
   await ui(".start:enabled").waitFor();
   assert.ok(await ui(".readingPane").isHidden());
   await close.click();

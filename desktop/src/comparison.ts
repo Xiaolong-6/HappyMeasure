@@ -166,7 +166,7 @@ function fields(input: Setup) {
     }
   }
   add("Device", "device_name");
-  add("Operator", "operator");
+  add("Comment", "operator");
   return { values, partial: !!known || !trusted };
 }
 
@@ -185,7 +185,7 @@ export function compareSettings(left: Trace, right: Setup) {
   for (const label of new Set([...a.values.keys(), ...b.values.keys()])) {
     const l = field(a, label),
       r = field(b, label);
-    const identity = label === "Device" || label === "Operator";
+    const identity = label === "Device" || label === "Comment";
     const status =
       l === null || r === null ? "unknown" : l === r ? "equal" : "changed";
     if (!identity && status === "changed") differences++;

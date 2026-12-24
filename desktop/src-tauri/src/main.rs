@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod document;
 mod engine;
 mod update_feed;
 mod updates;
@@ -29,18 +30,21 @@ async fn open_panel(app: tauri::AppHandle, channel: String) -> Result<(), String
         panel.unminimize().map_err(|e| e.to_string())?;
         return panel.set_focus().map_err(|e| e.to_string());
     }
-    let probe = app.state::<Arc<Session>>().probe.is_some();
+    let session = app.state::<Arc<Session>>();
+    let probe = session.probe.is_some();
     let init = format!("window.__hmPanel = '{channel}'; window.__hmProbe = {probe};");
-    WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("index.html".into()))
+    let panel = WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("index.html".into()))
         .initialization_script(init.as_str())
         .title("HappyMeasure · Front panel")
         .inner_size(640.0, 434.0)
-        .min_inner_size(420.0, 336.0)
-        .build().map(|_| ()).map_err(|e| e.to_string())
+        .min_inner_size(420.0, 336.0);
+    session.panel_document.build(panel).map_err(|e| e.to_string())
 }
 
 struct Session {
     child: Mutex<Option<Engine>>,
+    main_document: document::Document,
+    panel_document: document::Document,
     closing: AtomicBool,
     updating: AtomicBool,
     probe: Option<tempfile::TempDir>,
@@ -80,6 +84,14 @@ async fn probe_close(
         session.mounted.store(true, Ordering::Release);
     } else if window.label() != "panel" || session.rejected.load(Ordering::Acquire) {
         return Ok(());
+    } else {
+        let main = window.get_webview_window("main").ok_or("Missing main window")?;
+        let panel = window.get_webview_window("panel").ok_or("Missing panel")?;
+        let session = Arc::clone(session.inner());
+        spawn_blocking(move || {
+            session.main_document.probe_reload(&main)?;
+            session.panel_document.probe_reload(&panel)
+        }).await.map_err(|e| e.to_string())??;
     }
     window.get_webview_window("main").ok_or("Missing main window")?
         .close().map_err(|e| e.to_string())
@@ -233,6 +245,8 @@ fn run(probe: bool) -> Result<(), String> {
     } else { None };
     let session = Arc::new(Session {
         child: Mutex::new(Some(Engine::spawn(data.as_ref())?)),
+        main_document: document::Document::default(),
+        panel_document: document::Document::default(),
         closing: AtomicBool::new(false),
         updating: AtomicBool::new(false),
         probe: data,
@@ -241,8 +255,17 @@ fn run(probe: bool) -> Result<(), String> {
     });
     tauri::Builder::default()
         .manage(session)
+        .setup(|app| {
+            // The configured window has create=false so the guard is installed
+            // before WebView2 starts its first navigation.
+            let config = app.config().app.windows.iter().find(|w| w.label == "main")
+                .ok_or("Missing main window configuration")?;
+            let main = WebviewWindowBuilder::from_config(app.handle(), config)?;
+            app.state::<Arc<Session>>().main_document.build(main)?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close, scale_report,
-            updates::check_update, updates::install_update, updates::open_releases])
+            updates::check_update, updates::install_update, updates::open_releases, updates::open_project_link])
         .on_window_event(|window, event| {
             if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {

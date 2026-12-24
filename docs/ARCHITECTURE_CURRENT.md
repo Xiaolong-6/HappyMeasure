@@ -14,7 +14,7 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
 | `control.ts`, `EmergencyRecovery.tsx` | Keep the current launch token outside the main React tree. On render failure, cancel the launch, stop ordinary polling and offer output checks and recovery of unsaved readings. |
 | `desktop/src/help/` | Provide contextual explanations from existing view state and render a single accessible tooltip per window. See [contextual help](#contextual-help). |
-| `InstrumentSetup.tsx`, `instrumentProfile.ts`, `useBench.ts` | Collect the target and wiring, persist the last successful choice and coordinate verification with the engine. A saved profile never establishes an active session by itself. |
+| `InstrumentSetup.tsx`, `instrumentProfile.ts`, `useBench.ts` | Collect the target and wiring, persist the last successful choice and coordinate verification with the engine. A saved profile never establishes an active session by itself. Only Instrument setup and profile initialization supply routing. Draft replacement reapplies the current routing to loaded programs, leaving recorded trace metadata intact. |
 | `Setup.tsx`, `SetupInputs.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
 | `SourcePreview.tsx`, `programSteps.ts` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. Only full adjacent samples support step labels. |
 | `ProgramSplit.tsx` | Keep canvas controllers mounted while inspecting the next run. Resize and switch panes independently of plot export and the underlying selection. |
@@ -24,6 +24,9 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | `comparison.ts`, `CompareSettings.tsx` | Compare recorded initial configurations and active draft values in base units. Preserve missing fields and keep reference selection separate from draft origin. |
 | `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx`, `TraceFinder.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
 | `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts`, `canvas.ts` | Project and reduce for display, render on animation frames and separate temporary highlights and cursor overlays from PNG export. |
+| `src-tauri/src/document.rs`, `reloadGuard.ts` | Give each native window one initial app navigation, disable browser accelerators and suppress reload gestures in the document. Main-window closure still goes through engine shutdown and recovery. |
+| `CurrentRange.tsx` | Share live range eligibility, lock availability and staged range choices across the meter, output dialog and separate panel. |
+| `About.tsx`, `src-tauri/src/updates.rs` | Resolve fixed project identifiers for browser links. The main WebView stays on its local app document. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
 | `Dialogs.tsx`, `DeskTools.tsx` | Present output review, import, recovery, diagnostics and settings controls. |
 | `Updates.tsx`, `useDesktopUpdates.ts`, `updatePolicy.ts` | Own the daily check preference, idle scheduling, user review and manual fallback. |

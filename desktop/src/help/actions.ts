@@ -7,14 +7,13 @@ const commands = {
   Setup: "Show or hide the program editor next to the chart.",
   Presets:
     "Save a program or load one into the next run. The current connection stays in place.",
-  "Front panel":
-    "Open a separate window for readings and live controls. Closing that window leaves the run active.",
   Restore:
     "Open a local recovery copy or import a CSV as a new trace. Your next program stays unchanged.",
   Log: "Review recent connections, run events and warnings. Use CSV export for sample data.",
   Settings:
     "Choose display, log and backup preferences or import classic presets.",
-  About: "Check the HappyMeasure version and look for updates.",
+  About:
+    "Check the version and updates, or open the project and analysis tools in your browser.",
 };
 
 export function commandHelp(
@@ -30,6 +29,21 @@ export function commandHelp(
     locked ? "Available after the run ends." : undefined,
   );
 }
+
+export const projectHelp = {
+  repository: hint(
+    "GitHub repository",
+    "Open the HappyMeasure source code and documentation in your browser.",
+  ),
+  fitter: hint(
+    "IV Fitter",
+    "Fit I–V curves to circuit models in your browser. Choose the data to import there.",
+  ),
+  map: hint(
+    "Map Reconstruction",
+    "Build spatial maps from scan data in your browser. Choose the data to import there.",
+  ),
+};
 
 export const headerHelp = {
   dismiss: hint("Dismiss", "Hide this message and return to the workspace."),
@@ -62,7 +76,7 @@ export const headerHelp = {
     if (simulated)
       return hint(
         "Simulator output",
-        "This indicator follows the simulated source. Open the panel for readings and controls.",
+        "This indicator follows the simulated source. Open the wiring diagram to review the selected terminals and sensing.",
       );
     if (on === null)
       return hint(
@@ -74,7 +88,7 @@ export const headerHelp = {
       verified && !on
         ? "The meter reported OFF at the last verification. Check the instrument before handling the device."
         : "This reflects the output command. Check the actual state on the instrument.",
-      "Open panel controls",
+      "Review output and wiring",
     );
   },
   ratio: hint(
@@ -89,6 +103,10 @@ export const headerHelp = {
   trip: hint(
     "Trip status unknown",
     "No hardware trip flag is available. The limit comparison uses the recorded reading.",
+  ),
+  detach: hint(
+    "Open in separate window",
+    "Show the meter and live controls on another display. Closing that window leaves the run active.",
   ),
   enlarge: hint(
     "Enlarge",
@@ -181,10 +199,6 @@ export const runHelp = {
     "Enable output and start",
     "This starts a physical measurement. Check the target, terminals, sensing, source and compliance first.",
   ),
-  wiring: hint(
-    "Next run wiring",
-    "Jump to terminals and sensing for the next run. Check the actual leads before starting.",
-  ),
   progress: hint(
     "Measurement progress",
     "Progress uses the planned point count when available. Timed Fast runs use active acquisition time, excluding pauses.",
@@ -200,6 +214,10 @@ export const runHelp = {
 };
 
 export const rangeHelp = {
+  open: hint(
+    "Adjust current range",
+    "Review the measured current range or request a change during this run. Opening the controls leaves the range unchanged.",
+  ),
   auto: hint(
     "Automatic current range",
     "Let the instrument choose the current measurement range during this run. Range changes can add settling time.",
@@ -361,10 +379,7 @@ export const settingsHelp = {
 };
 
 export const columnHelp = {
-  Operator: hint(
-    "Operator",
-    "Show the operator recorded for each measurement.",
-  ),
+  Comment: hint("Comment", "Show the comment saved with each measurement."),
   Mode: hint(
     "Mode",
     "Show which quantity was sourced and which was measured, in that order.",
@@ -410,7 +425,7 @@ export const dataHelp = {
   ),
   load: hint(
     "Load preset",
-    "Replace the next program, including wiring settings, while keeping the current instrument. Review the draft before starting.",
+    "Load the next program and keep the current instrument, terminals and sensing. Review the limits before starting.",
   ),
   delete: hint(
     "Delete preset",

@@ -16,6 +16,8 @@ Sample columns use seconds, volts and amperes. Elapsed time is written with up t
 
 ## Per-trace metadata
 
+The Windows desktop displays the existing `operator` field as **Comment**. Old initials and new notes use the same CSV metadata, long-format column, backup and preset key. The classic interface still calls this field Operator.
+
 | Group | Fields and meaning |
 | --- | --- |
 | Record | `schema`, `exported_at`, `start_time`, `device_name`, `operator`, and `trace_index` for combined files. The first reading supplies the local timestamp when available. Export time is separate. |

@@ -14,7 +14,7 @@ import {
   Info,
   Maximize2,
   Minimize2,
-  Monitor,
+  ExternalLink,
   PanelLeft,
   PlugZap,
   Power,
@@ -38,18 +38,18 @@ import { Spark } from "./Setup";
 import { cursorValues, valueText } from "./plotMath";
 import { num } from "./model";
 import { plotColor } from "./PlotStatus";
+import { canAdjustRange, MeterRange } from "./CurrentRange";
+import { openPanel } from "./panel";
 import "./instrument.css";
 const actions = [
   ["Plot", ChartSpline],
   ["Setup", PanelLeft],
   ["Presets", SlidersHorizontal],
-  ["Front panel", Monitor],
   ["Restore", History],
   ["Log", ClipboardList],
   ["Settings", Settings2],
   ["About", Info],
 ] as const;
-import { openPanel } from "./panel";
 function Commands({ b }: { b: Bench }) {
   const host = useRef<HTMLDivElement>(null),
     probe = useRef<HTMLDivElement>(null);
@@ -97,10 +97,6 @@ function Commands({ b }: { b: Bench }) {
   }, [more]);
   function act(k: string) {
     show(false);
-    if (k === "Front panel") {
-      void openPanel().catch(b.error);
-      return;
-    }
     if (k === "Plot") {
       b.setPlot(true);
       b.setSetup(false);
@@ -208,7 +204,7 @@ export function Header({ b }: { b: Bench }) {
             b.outputFault,
           ),
         )}
-        onClick={() => b.open(b.outputFault ? "Recovery" : "Front panel")}
+        onClick={() => b.open(b.outputFault ? "Recovery" : "Output & wiring")}
       >
         <Power />
         Output{" "}
@@ -295,12 +291,7 @@ export function Meter({
   const prefix = live ? "" : t && pt ? "Last " : "";
   const first = !t && b.preview?.values[0];
   const lastAtLimit = t && atLimit(t);
-  const {
-    range: [rangeName, rangeValue],
-    route,
-    program,
-    limit,
-  } = shownSettings(c, t);
+  const { range, route, program, limit } = shownSettings(c, t);
   return (
     <section
       className={
@@ -371,14 +362,24 @@ export function Meter({
         </label>
         <Digits n={pt?.[1]} u={measure(c)} />
         <div className="subMeter">
-          {lastAtLimit ? (
+          {lastAtLimit && (
             <b className="threshold" {...tip(headerHelp.limit)}>
               Reading ≥ limit
             </b>
+          )}
+          {canAdjustRange(b) ? (
+            <MeterRange
+              key={b.active}
+              b={b}
+              range={range}
+              compact={!!lastAtLimit}
+            />
           ) : (
-            <>
-              {rangeName} <b>{rangeValue}</b>
-            </>
+            !lastAtLimit && (
+              <>
+                {range[0]} <b>{range[1]}</b>
+              </>
+            )
           )}
           {t && !c.debug && !t.configIssue && (
             <span {...tip(headerHelp.trip)} className="tripStatus">
@@ -401,6 +402,13 @@ export function Meter({
           onClick={toggle}
         >
           {enlarge ? <Minimize2 /> : <Maximize2 />}
+        </button>
+        <button
+          aria-label="Open in separate window"
+          {...tip(headerHelp.detach)}
+          onClick={() => void openPanel().catch(b.error)}
+        >
+          <ExternalLink />
         </button>
         <button
           aria-label="Details"

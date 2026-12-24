@@ -167,7 +167,7 @@ export function CompareSettings({ b }: { b: Bench }) {
         </label>
       )}
       <p>
-        Counts cover the initial measurement setup. Device and operator labels,
+        Counts cover the initial measurement setup. Device names and comments,
         readings and live adjustments are excluded. A dash means blank or
         inactive.
       </p>
@@ -258,9 +258,7 @@ export function DraftChanges({ b }: { b: Bench }) {
             </p>
           )}
           {changed.some((row) => row.identity) && (
-            <p>
-              Device and operator labels are excluded from the change count.
-            </p>
+            <p>Device names and comments are excluded from the change count.</p>
           )}
         </div>
       )}

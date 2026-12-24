@@ -1,25 +1,22 @@
 import { reuseTip } from "./help/analysis";
 import { tip } from "./help/tip";
 import {
-  commandHelp,
   columnHelp,
   dataHelp,
   headerHelp,
   runHelp,
-  rangeHelp,
   settingsHelp,
   stopHelp,
 } from "./help/actions";
 import { Appearance, Classic, Duplicates, Recovery } from "./DeskTools";
-import { Updates } from "./Updates";
+import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { TimeWindow } from "./PlotStatus";
 import { CompareSettings } from "./CompareSettings";
-import { openPanel } from "./panel";
+import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
 import { statusLabel, type Plan } from "./model";
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   Check as Tick,
@@ -35,7 +32,6 @@ import { Check, Field, Seg } from "./Setup";
 import { columnNames, FileInput } from "./Workspace";
 import { call } from "./bridge";
 import {
-  connectionFields,
   sourceLabel,
   readLabel,
   storageState,
@@ -78,7 +74,7 @@ function Details({
         : span(c);
   const rows = [
     ["Device", c.device_name],
-    ["Operator", shown(c.operator || "—", "operator")],
+    ["Comment", shown(c.operator || "—", "operator")],
     ["Program", program],
     [
       "Source",
@@ -226,8 +222,7 @@ function Presets({ b }: Props) {
         Save current setup
       </button>
       <p>
-        Loading a preset keeps the connected instrument and updates the next
-        run.
+        Loading a preset keeps the current instrument, terminals and sensing.
       </p>
       {items.map((item) => (
         <div key={item.name} className="between listItem">
@@ -242,13 +237,7 @@ function Presets({ b }: Props) {
               className="outline"
               {...tip(dataHelp.load)}
               onClick={() => {
-                b.replaceDraft(
-                  {
-                    ...item.config,
-                    ...connectionFields(b.draft),
-                  },
-                  "Preset · " + item.name,
-                );
+                b.replaceDraft(item.config, "Preset · " + item.name);
                 b.setSetup(true);
                 b.open("");
               }}
@@ -427,9 +416,8 @@ function TraceActions({ b }: Props) {
     </>
   );
 }
-function FrontPanel({ b }: Props) {
-  const t = b.current,
-    [range, set] = useState(0.001);
+function OutputWiring({ b }: Props) {
+  const t = b.current;
   return (
     <>
       <div className="between">
@@ -440,69 +428,21 @@ function FrontPanel({ b }: Props) {
         </span>
       </div>
       <p>Verify physical output on the instrument.</p>
-      <button
-        className="outline"
-        {...tip(commandHelp("Front panel"))}
-        onClick={() =>
-          void openPanel()
-            .then(() => b.open(""))
-            .catch(b.error)
-        }
-      >
-        Open separate front panel
-      </button>
       <Wiring c={b.active ? t.config : b.config} />
       <span>
         {wire(b.active ? t.config : b.config)} ·{" "}
         {b.active ? "Current run" : "Next run"}
       </span>
-      {b.active && t.mode === "VOLT" && (
+      {canAdjustRange(b) && (
         <>
           <div className="rule" />
           <b>Live current range</b>
-          <div className="row">
-            <button
-              className="outline"
-              {...tip(rangeHelp.auto)}
-              onClick={() => b.control("range", { action: "auto" })}
-            >
-              Auto
-            </button>
-            <button
-              className="outline"
-              disabled={!t.range?.telemetry || !t.range.actual_range_A}
-              {...tip(
-                rangeHelp.lock(
-                  !!t.range?.telemetry && !!t.range.actual_range_A,
-                ),
-              )}
-              onClick={() => b.control("range", { action: "lock" })}
-            >
-              Lock current
-            </button>
-            <select
-              {...tip(rangeHelp.fixed)}
-              aria-label="Fixed current range"
-              value={range}
-              onChange={(e) => set(+e.target.value)}
-            >
-              {Array.from({ length: 12 }, (_, i) =>
-                Number("1e" + (i - 12)),
-              ).map((v) => (
-                <option key={v} value={v}>
-                  {fmt(v, "A")}
-                </option>
-              ))}
-            </select>
-            <button
-              className="outline"
-              {...tip(rangeHelp.apply(fmt(range, "A")))}
-              onClick={() =>
-                b.control("range", { action: "fixed", value: range })
-              }
-            >
-              Apply
-            </button>
+          <div className="row rangeRow">
+            <RangeControls
+              key={b.active}
+              lock={canLockRange(b)}
+              request={(change) => void b.control("range", change)}
+            />
           </div>
           {t.range?.warning && <div className="warning">{t.range.warning}</div>}
         </>
@@ -602,8 +542,8 @@ function Body({ b }: Props) {
           </div>
         </>
       );
-    case "Front panel":
-      return <FrontPanel b={b} />;
+    case "Output & wiring":
+      return <OutputWiring b={b} />;
     case "Presets":
       return <Presets b={b} />;
     case "Restore":
@@ -723,30 +663,7 @@ function Body({ b }: Props) {
         </>
       );
     default:
-      return (
-        <>
-          <div className="row">
-            <div className="mark">
-              <Activity />
-            </div>
-            <h2>HappyMeasure {b.info.version}</h2>
-          </div>
-          <p>
-            General-purpose I–V and time measurements for Keithley source
-            meters.
-          </p>
-          <p>
-            React · TypeScript · Tauri
-            <br />
-            Python measurement engine
-          </p>
-          <Updates b={b} />
-          <p className="warning">
-            Development build. Hardware qualification is pending. Confirm output
-            at the instrument before handling a device.
-          </p>
-        </>
-      );
+      return <About b={b} />;
   }
 }
 export function Dialogs({ b }: Props) {

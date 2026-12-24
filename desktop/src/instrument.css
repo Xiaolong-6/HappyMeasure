@@ -180,18 +180,92 @@ h1 {
   display: flex;
   align-items: center;
   flex-direction: column;
-  gap: 7px;
+  justify-self: center;
+  background: #ffffff08;
+  border: 1px solid #ffffff20;
+  border-radius: 7px;
+  padding: 1px;
 }
 .meterActions button {
-  background: #ffffff09;
   color: #c9dfe9;
-  border: 1px solid #ffffff1f;
-  width: 34px;
-  height: 33px;
+  width: 32px;
+  height: clamp(26px, 3.35vh, 34px);
+  padding: 0;
+  border-radius: 5px;
+}
+.meter:not(.large) .meterActions button {
+  height: clamp(25px, 3.27vh, 34px);
+}
+.meterActions button svg {
+  width: 15px;
+  height: 15px;
 }
 .meterActions button:hover:not(:disabled) {
   background: #ffffff22;
   color: #fff;
+}
+.measured {
+  position: relative;
+}
+.rangeMenu {
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+.rangeTrigger {
+  height: 23px;
+  padding: 0 5px;
+  margin-left: -6px;
+  gap: 5px;
+  font-weight: 450;
+  color: #b7d5de;
+}
+.rangeTrigger svg {
+  width: 13px;
+  height: 13px;
+  color: #80ecd5;
+}
+.rangeTrigger[aria-expanded="true"],
+.rangeTrigger:hover:not(:disabled) {
+  background: #55d9bd22;
+  color: #aafbea;
+}
+.rangePopover {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 6px);
+  right: 12px;
+  padding: 14px;
+  width: max-content;
+  max-width: 380px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 7px 25px #0e253837;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 13px;
+  white-space: normal;
+}
+.rangePopover .between {
+  gap: 18px;
+  margin-bottom: 12px;
+}
+.rangePopover .between span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rangePopover .warning {
+  margin-top: 10px;
+}
+.rangeRow select {
+  width: auto;
+  min-width: 88px;
+  flex: 1;
+}
+.rangePopover .rangeRow > button:last-child {
+  background: var(--mint);
+  color: var(--green);
+  border-color: transparent;
 }
 .meter.large {
   height: clamp(150px, 22vh, 320px);
@@ -466,40 +540,18 @@ footer {
     font-size: min(3.83vw, 39px);
   }
 }
-.nextHeading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 17px;
+.next:has(.nextComment) {
+  gap: 0;
 }
-.nextHeading label {
-  white-space: nowrap;
+.next:has(.nextComment) b {
+  font-size: 14px;
+  line-height: 18px;
 }
-.nextHeading .reviewWiring {
-  color: var(--mid);
+.nextComment {
+  color: var(--muted);
   font-size: 11.5px;
-  font-weight: 550;
-  line-height: 1;
-  background: none;
-  padding: 0 6px;
-  height: 20px;
-  border-radius: 3px;
-  border: 1px solid var(--edge);
-}
-.nextHeading .reviewWiring:hover:not(:disabled) {
-  background: var(--mint);
-  color: var(--green);
-}
-@media (max-width: 980px) {
-  .nextHeading {
-    gap: 6px;
-  }
-  .nextHeading label {
-    letter-spacing: 0.5px;
-  }
-  .nextHeading .reviewWiring {
-    font-size: 10.8px;
-    padding: 0 3px;
-    height: 17px;
-  }
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

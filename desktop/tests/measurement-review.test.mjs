@@ -79,6 +79,18 @@ test("startup isolates invalid preference fields without overriding valid choice
   );
 });
 
+test("the saved Operator column becomes Comment exactly once", () => {
+  for (const columns of [
+    ["Operator", "Source"],
+    ["Operator", "Comment", "Source"],
+  ]) {
+    assert.deepEqual(normalizePreferences({ columns }).columns, [
+      "Comment",
+      "Source",
+    ]);
+  }
+});
+
 const timed = {
   ...defaults,
   sweep_kind: "TIME",

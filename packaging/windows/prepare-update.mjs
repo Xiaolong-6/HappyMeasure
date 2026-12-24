@@ -78,13 +78,18 @@ try {
     smoke ? { TAURI_SIGNING_PRIVATE_KEY_PATH: testKey } : process.env,
   );
   const signature = readFileSync(setup + ".sig", "utf8").trim();
+  const [heading, summary] = readFileSync(
+    join(root, "docs/RELEASE_NOTES_NEXT.md"),
+    "utf8",
+  ).split(/\r?\n\r?\n/);
+  const notes = heading === `# HappyMeasure ${label}` ? summary : "";
   const url = `https://github.com/Xiaolong-6/HappyMeasure/releases/download/v${label}/${name}`;
   writeFileSync(
     feed,
     JSON.stringify(
       {
         version,
-        notes: process.env.HAPPYMEASURE_UPDATE_NOTES || "",
+        notes: process.env.HAPPYMEASURE_UPDATE_NOTES || notes || "",
         pub_date: new Date().toISOString(),
         platforms: { "windows-x86_64": { url, signature } },
       },

@@ -113,9 +113,9 @@ export const setupHelp = {
     "Device",
     "Name the device under test for the next trace. A trailing number enables the +1 button.",
   ),
-  operator: hint(
-    "Operator",
-    "Optional name or initials to store with the next measurement.",
+  comment: hint(
+    "Comment",
+    "Save a note with this trace, such as temperature or sample condition. You can search for it in Find trace.",
   ),
 };
 

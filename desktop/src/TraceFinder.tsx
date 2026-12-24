@@ -136,8 +136,8 @@ export function TraceFinder({
               value={query}
               autoComplete="off"
               spellCheck={false}
-              placeholder="#, name, device or operator"
-              aria-label="Find by trace number, name, device or operator"
+              placeholder="#, name, device or comment"
+              aria-label="Find by trace number, name, device or comment"
               role="combobox"
               aria-controls="trace-results"
               aria-expanded="true"

@@ -1,4 +1,8 @@
-# Next release — Draft
+# HappyMeasure 1.2b25
+
+The Windows app blocks accidental reloads in both windows. Open the separate meter beside Enlarge and adjust the current range directly under the live reading. About now links to the project repository, IV Fitter and Map Reconstruction. Set wiring once in Instrument setup. Loading presets and reusing traces keep that wiring. Device and Comment now have separate rows, with older Operator values preserved.
+
+This development build is intended for evaluation. The new desktop and serial changes still require a physical no-DUT check on the intended instrument. The following notes include changes since the older public 1.2b build.
 
 ## Acquisition and recovery
 
@@ -36,5 +40,3 @@
 - Future Map Reconstruction development and deployment belongs to `Xiaolong-6/HM-Map-Reconstruction`.
 - Simplified HappyMeasure CI/release packaging back to the desktop measurement application plus the static Pages hub.
 - Added a Pages workflow that validates local links/assets on pull requests and deploys `web/` from `main`.
-
-Add only changes intended for the next public release. Published 1.2b details belong in `CHANGELOG.md` and the immutable GitHub Release record.

@@ -10,7 +10,6 @@ import {
   source,
   span,
   titleFor,
-  wire,
 } from "./model";
 import type { Bench } from "./useBench";
 
@@ -186,28 +185,13 @@ export function Footer({ b }: { b: Bench }) {
       ) : (
         <>
           <div className="next">
-            <div className="nextHeading">
-              <label>Next run</label>
-              <button
-                className="reviewWiring"
-                type="button"
-                disabled={b.busy}
-                {...tip(runHelp.wiring)}
-                onClick={() => {
-                  b.setSetup(true);
-                  requestAnimationFrame(() => {
-                    const el = document.querySelector<HTMLSelectElement>(
-                      ".setupRouting select",
-                    );
-                    el?.scrollIntoView({ block: "center" });
-                    el?.focus({ preventScroll: true });
-                  });
-                }}
-              >
-                {wire(b.config)}
-              </button>
-            </div>
+            <label>Next run</label>
             <b title={b.config.device_name}>{b.config.device_name}</b>
+            {b.config.operator.trim() && (
+              <span className="nextComment" title={b.config.operator}>
+                {b.config.operator}
+              </span>
+            )}
           </div>
           <DraftSummary b={b} />
         </>

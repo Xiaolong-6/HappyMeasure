@@ -41,6 +41,7 @@ export async function checkRecordedSettings(page) {
     {
       nplc: 5,
       delay_s: 0.2,
+      operator: "Legacy initials",
       terminal: "invalid",
       sense_mode: "invalid",
     },
@@ -51,6 +52,7 @@ export async function checkRecordedSettings(page) {
     "Unknown",
   );
   const legacy = await details();
+  assert.match(legacy, /Comment\s+Legacy initials/);
   assert.match(legacy, /Terminals\s+Unknown/);
   assert.match(legacy, /Integration\s+5 NPLC/);
   assert.match(legacy, /Delay\s+200 ms/);

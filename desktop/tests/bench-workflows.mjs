@@ -118,3 +118,80 @@ export async function inspectLive(page) {
   await monitor.waitFor();
   console.log("HM_MONITOR_OK statistics, locked setup, Stop");
 }
+
+// Check cancellation directly. Headless Chromium can ignore browser shortcuts
+// and the edit checks must never read or overwrite the operator's clipboard.
+export async function inspectReloadGuard(locator, editable = false) {
+  const allowed = await locator.evaluate((target) => {
+    const options = { bubbles: true, cancelable: true };
+    const press = (key, modifiers = {}) =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { ...options, key, ...modifiers }),
+      );
+    const ctrl = { ctrlKey: true };
+    return {
+      menu: target.dispatchEvent(
+        new MouseEvent("contextmenu", { ...options, button: 2 }),
+      ),
+      f5: press("F5"),
+      ctrlF5: press("F5", ctrl),
+      refresh: press("BrowserRefresh"),
+      reload: press("r", ctrl),
+      hardReload: press("R", { ...ctrl, shiftKey: true }),
+      copy: press("c", ctrl),
+      paste: press("v", ctrl),
+      type: press("r"),
+    };
+  });
+  for (const [command, enabled] of Object.entries(allowed))
+    assert.equal(
+      enabled,
+      command === "menu"
+        ? editable
+        : ["copy", "paste", "type"].includes(command),
+      `${locator} unexpectedly ${enabled ? "allowed" : "blocked"} ${command}`,
+    );
+}
+
+export async function inspectLiveRange(page, panel, run, until) {
+  const trigger = page.locator(".meter .rangeTrigger");
+  const popover = page.locator(".rangePopover");
+  const fixed = popover.getByLabel("Fixed current range");
+  const button = (name) => popover.getByRole("button", { name, exact: true });
+  const closed = () => popover.waitFor({ state: "hidden" });
+  assert.equal(run.range.telemetry, false);
+  assert.ok(
+    await panel.getByRole("button", { name: "Lock", exact: true }).isDisabled(),
+  );
+  await trigger.click();
+  assert.ok(await button("Lock").isDisabled());
+  await fixed.selectOption("0.0001");
+  await page.keyboard.press("Escape");
+  await closed();
+  await trigger.click();
+  await page.locator(".meter .identity").click();
+  await closed();
+  const previous = run.points.length;
+  await until(
+    () => run.status === "running" && run.points.length > previous,
+    "sampling after range dismissal",
+  );
+  assert.deepEqual(run.rangeRequests, []);
+  await trigger.click();
+  await fixed.selectOption("0.01");
+  assert.deepEqual(run.rangeRequests, []);
+  await button("Apply").click();
+  await closed();
+  await until(
+    () => run.range.fixed_range_A === 0.01,
+    "fixed range confirmation",
+  );
+  await panel.getByLabel("Fixed current range").selectOption("0.0001");
+  await panel.getByRole("button", { name: "Apply", exact: true }).click();
+  await until(() => run.range.fixed_range_A === 0.0001, "remote fixed range");
+  await trigger.click();
+  await button("Auto").click();
+  await closed();
+  await until(() => run.range.autorange === true, "auto range confirmation");
+  assert.deepEqual(run.rangeRequests, ["fixed", "fixed", "auto"]);
+}

@@ -12,8 +12,6 @@ import {
   customHelp,
   filterHelp,
   editorHelp,
-  terminalHelp,
-  senseHelp,
 } from "./help/measurement";
 import { useState, type ReactNode } from "react";
 import {
@@ -444,37 +442,6 @@ function Reverse({ c, patch }: Edit) {
   );
 }
 
-function Wiring({ c, patch }: Edit) {
-  return (
-    <div className="pair setupRouting">
-      <Field
-        label="Terminals"
-        help={c.terminal === "REAR" ? terminalHelp.Rear : terminalHelp.Front}
-      >
-        <select
-          value={c.terminal}
-          onChange={(e) => patch({ terminal: e.target.value })}
-        >
-          <option value="REAR">Rear</option>
-          <option value="FRON">Front</option>
-        </select>
-      </Field>
-      <Field
-        label="Sense"
-        help={c.sense_mode === "4W" ? senseHelp["4-wire"] : senseHelp["2-wire"]}
-      >
-        <select
-          value={c.sense_mode}
-          onChange={(e) => patch({ sense_mode: e.target.value })}
-        >
-          <option value="2W">2-wire</option>
-          <option value="4W">4-wire</option>
-        </select>
-      </Field>
-    </div>
-  );
-}
-
 function Ranges({ c, patch }: Edit) {
   const ranges = rangeHelp(c);
   return (
@@ -818,7 +785,6 @@ export function Setup({
             )}
             <Preview key={c.sweep_kind} b={b} />
           </section>
-          <Wiring c={c} patch={patch} />
           <Ranges c={c} patch={patch} />
           <RunLabels c={draft} patch={patch} />
         </fieldset>

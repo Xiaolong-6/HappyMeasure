@@ -1,0 +1,111 @@
+name: Publish Windows update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Publish this version as Latest (example 1.2b25)
+        required: true
+        type: string
+      signed_run:
+        description: Approved signed CI run ID for main
+        required: true
+        type: string
+      previous_run:
+        description: Previous signed CI run ID (leave empty to use the current Latest release)
+        type: string
+        required: false
+
+concurrency:
+  group: publish-windows
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  SIGNED_RUN: ${{ inputs.signed_run }}
+  PREVIOUS_RUN: ${{ inputs.previous_run }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Xiaolong-6/HappyMeasure'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch approved Windows packages and check the release manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packaging/windows/stage-release.mjs
+      - name: Exercise the signed upgrade and verify retained data
+        run: .\packaging\windows\Test-Upgrade.ps1 -PreviousDir previous -CandidateDir candidate
+      - uses: actions/upload-artifact@v6
+        with:
+          name: verified-windows-update
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: verified-windows-update
+          path: candidate
+      - name: Publish only the verified files at the approved commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd candidate
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(jq -r .commit release-artifacts.json)" = "$GITHUB_SHA"
+          test "$(jq -r .version release-artifacts.json)" = "$VERSION"
+          setup="HappyMeasure-$VERSION-windows-x64-setup.exe"
+          portable="HappyMeasure-$VERSION-windows-portable.zip"
+          files=("$setup" "$setup.sig" latest.json "$portable" release-artifacts.json)
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          {
+            jq -r .notes latest.json
+            echo
+            echo "For Windows x64, run the setup executable. Installed builds with the matching update key can use **About → Check for updates**. Portable copies update manually."
+            echo
+            echo "Validated with the simulator and a Windows upgrade test. Physical instrument operation requires separate qualification."
+            echo
+            echo "[Signed build](https://github.com/$GH_REPO/actions/runs/$SIGNED_RUN) · [Upgrade verification](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
+          } > ../notes.md
+          gh release create "v$VERSION" --latest --target "$GITHUB_SHA" --title "HappyMeasure $VERSION" --notes-file ../notes.md "${files[@]}" SHA256SUMS.txt
+      - name: Re-download public assets and check the installed client's update URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir downloaded
+          cd downloaded
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          for file in ../candidate/*; do
+            name=$(basename "$file")
+            curl -fsSL --retry 4 --retry-all-errors --max-time 60 "$base/download/v$VERSION/$name" -o "$name"
+            cmp "$file" "$name"
+          done
+          sha256sum -c SHA256SUMS.txt
+          for i in {1..20}; do
+            if curl -fsSL --max-time 15 "$base/latest/download/latest.json" -o feed.json && cmp -s latest.json feed.json; then
+              echo "HM_PUBLIC_UPDATE_OK $VERSION $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "The release exists but the Latest feed has not been verified." >&2
+          exit 1

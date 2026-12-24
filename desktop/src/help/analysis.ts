@@ -149,7 +149,7 @@ export function markerTip(label: string, sample: string): Tip {
 export const traceHelp = {
   find: {
     title: "Find trace",
-    body: "Jump to a trace by name, device or operator. Type #02 for an exact trace number. Search keeps the current visibility and export scope.",
+    body: "Jump to a trace by name, device or comment. Type #02 for an exact trace number. Search keeps the current visibility and export scope.",
     shortcut: "Ctrl+F",
   },
   dismiss: {
@@ -218,7 +218,7 @@ export function csvTip(t: Trace): Tip {
 export function reuseTip(t: Trace): Tip {
   return {
     title: "Copy settings to next run",
-    body: "Replace the draft with this trace’s program. The connection stays the same. Review the copied wiring and limits before starting.",
+    body: "Replace the draft with this trace’s program. Keep the current instrument, terminals and sensing. Review the limits before starting.",
     detail: t.recovering
       ? "Recover this trace first."
       : t.configIssue
@@ -255,7 +255,7 @@ export function pickerTip(title: string): Tip {
 export function draftTip(source: string, origin: string): Tip {
   return {
     title: "Next run vs " + source,
-    body: "Review the next program against the selected trace. The count excludes device and operator labels and unknown settings.",
+    body: "Review the next program against the selected trace. The count excludes device names and comments and unknown settings.",
     detail: origin || undefined,
   };
 }

@@ -17,6 +17,7 @@ import { Footer } from "./RunBar";
 import { SetupSlot } from "./Monitor";
 import { useBench } from "./useBench";
 import { Workspace } from "./Workspace";
+import { guardDocument } from "./reloadGuard";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 
@@ -223,6 +224,7 @@ class DisplayBoundary extends Component<{ children: ReactNode }> {
     );
   }
 }
+guardDocument();
 createRoot(document.getElementById("root")!).render(
   <DisplayBoundary>
     {detached ? <DetachedPanel /> : <App />}

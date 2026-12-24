@@ -129,7 +129,7 @@ function traceNotice(r: Trace) {
 }
 
 const columns: Record<(typeof traceColumns)[number], (r: Trace) => string> = {
-  Operator: (r) => r.config.operator || "—",
+  Comment: (r) => r.config.operator || "—",
   Mode: (r) => source(r.config) + " → " + measure(r.config),
   Source: recordedSpan,
   Limit: (r) =>

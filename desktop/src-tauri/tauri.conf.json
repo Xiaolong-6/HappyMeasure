@@ -8,6 +8,7 @@
     "windows": [{
       "title": "HappyMeasure",
       "label": "main",
+      "create": false,
       "width": 1380,
       "height": 900,
       "minWidth": 800,

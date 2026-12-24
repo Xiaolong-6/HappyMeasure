@@ -11,7 +11,7 @@ const changes = (result) =>
     .filter((r) => r.status === "changed" && !r.identity)
     .map((r) => r.label);
 
-test("count measurement differences separately from operator, device and hidden drafts", () => {
+test("count measurement differences separately from comment, device and hidden drafts", () => {
   const result = diff(
     {},
     {
@@ -31,7 +31,7 @@ test("count measurement differences separately from operator, device and hidden 
   assert.equal(field(result, "Step").left, "10 mV");
   assert.equal(field(result, "Step").right, "5 mV");
   assert.equal(field(result, "Device").status, "changed");
-  assert.equal(field(result, "Operator").status, "changed");
+  assert.equal(field(result, "Comment").status, "changed");
   assert.equal(field(result, "Measure range").right, "Auto");
   assert.equal(field(result, "Interval"), undefined);
   assert.equal(field(result, "Sequence"), undefined);
@@ -77,7 +77,7 @@ test("partial and changed CSV metadata never expose a guessed program or limit",
       "Delay",
       "Model",
       "Step",
-      "Operator",
+      "Comment",
     ]) {
       assert.equal(field(d, key).left, "Unknown");
       assert.equal(field(d, key).status, "unknown");

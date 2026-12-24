@@ -4,11 +4,11 @@ HappyMeasure is a Windows measurement application for general I–V and time wor
 
 The [Windows installer and update guide](docs/WINDOWS_INSTALLER.md) covers installation, signed updates and portable builds. A push to main creates review artifacts only. The first update-enabled installation needs a release build with the trusted public key embedded.
 
-Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview. For a second display use **Front panel**. If a backup fails, choose **Recovery** to retry or save a CSV elsewhere. See the [recovery guide](docs/ERROR_RECOVERY.md) for output checks and interrupted traces.
+Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview. For a second display, choose **Open in separate window** beside the meter’s Enlarge button. If a backup fails, choose **Recovery** to retry or save a CSV elsewhere. See the [recovery guide](docs/ERROR_RECOVERY.md) for output checks and interrupted traces.
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b24**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
+The current development identity is **1.2b25**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
 
 On first launch the React desktop opens **Instrument setup**. Choose **Use simulator** to explore the preview. For a serial instrument, confirm the port, baud rate, terminals and sensing, then choose **Verify & continue**. Verification checks identity and output state without enabling output. [Startup verification](docs/REACT_DESKTOP.md#start-on-windows) is optional for recognized devices. Every physical run still requires a separate output review.
 
@@ -88,21 +88,13 @@ The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communicat
 
 ## Screenshots
 
-The portable build includes full-size PNGs under `docs/screenshots` and the accompanying TIME Fast results. These [React desktop](docs/REACT_DESKTOP.md) examples are from the Windows simulator job on [the WebView startup validation commit](https://github.com/Xiaolong-6/HappyMeasure/commit/5cb2e9111dd99bbbf38d5b658eb7115afd709de6).
+These [React desktop](docs/REACT_DESKTOP.md) views show instrument setup and simulated measurements in Chromium. Windows fonts and scaling may differ. See [validation status](docs/VALIDATION_STATUS.md) for the limits of the hardware evidence.
 
-[![Step comparison](docs/screenshots/react-compare.jpg)](docs/screenshots/react-compare.jpg)
+![Instrument setup with front terminals and four-wire sensing](docs/screenshots/happymeasure-hardware.png)
 
-[Live Time Fast](docs/screenshots/react-time-fast.jpg) · [Adaptive segments](docs/screenshots/react-adaptive.jpg) · [Compact More menu](docs/screenshots/react-more.jpg)
+![Two simulated Step sweeps with a linked sample cursor](docs/screenshots/happymeasure-sweep-result.png)
 
-### Classic workbench
-
-These images show the development build running with the built-in simulator on a Linux Tk desktop. Windows fonts and scaling may differ. Refresh these images from the final source candidate before publication. Hardware checks are tracked separately in [validation status](docs/VALIDATION_STATUS.md).
-
-![HappyMeasure Hardware page](docs/screenshots/happymeasure-hardware.png)
-
-![Two completed simulator sweeps with a linked sample cursor](docs/screenshots/happymeasure-sweep-result.png)
-
-![HappyMeasure Keithley-style front-panel popup](docs/screenshots/happymeasure-front-panel-popup.png)
+![Separate meter during simulated Time acquisition](docs/screenshots/happymeasure-front-panel-popup.png)
 
 ## Documentation
 

@@ -15,6 +15,7 @@ export const defaults = {
   terminal: "REAR",
   sense_mode: "2W",
   device_name: "Device 01",
+  // Comment in the desktop UI. Keep the existing CSV, preset and engine key.
   operator: "",
   debug: true,
   debug_model: "Linear resistor 10 kΩ",
@@ -198,12 +199,6 @@ export const span = (c: Config) =>
     : c.sweep_kind === "STEP"
       ? fmt(c.start, source(c)) + " → " + fmt(c.stop, source(c))
       : "Custom sequence";
-export const connectionFields = (c: Config) => ({
-  debug: c.debug,
-  debug_model: c.debug_model,
-  port: c.port,
-  baud_rate: c.baud_rate,
-});
 export function normalize(c: Config) {
   const time = c.sweep_kind === "TIME",
     fast = time && c.fast_acquisition;
@@ -274,7 +269,7 @@ export const prefs = {
 };
 export type Prefs = typeof prefs;
 export const traceColumns = [
-  "Operator",
+  "Comment",
   "Mode",
   "Source",
   "Limit",
@@ -322,6 +317,7 @@ export function normalizePreferences(raw: unknown): Prefs {
     result.font = data.font.trim();
   if (Array.isArray(data.columns)) {
     const selected = new Set(data.columns);
+    if (selected.has("Operator")) selected.add("Comment");
     const valid = traceColumns.filter((name) => selected.has(name));
     if (valid.length || !data.columns.length) result.columns = valid;
   }

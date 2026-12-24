@@ -28,7 +28,12 @@ import {
   checkSequenceEditor,
 } from "./sequence-workflows.mjs";
 import { inspectConnections } from "./connection-workflows.mjs";
-import { inspectTraces, inspectLive } from "./bench-workflows.mjs";
+import {
+  inspectTraces,
+  inspectLive,
+  inspectReloadGuard,
+  inspectLiveRange,
+} from "./bench-workflows.mjs";
 import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -147,7 +152,16 @@ async function exchange(request) {
     } else if (request.op === "connect") {
       modelSelected = data.label;
     } else if (request.op === "start") {
-      run = { id: data.runId, config: request.config, points: [], polls: 0 };
+      run = {
+        id: data.runId,
+        config: request.config,
+        points: [],
+        polls: 0,
+        rangeRequests: [],
+      };
+    } else if (request.op === "range") {
+      check(request.runId === run.id, "Range requested on another trace");
+      run.rangeRequests.push(request.action);
     } else if (request.op === "poll" && run && data.runId === run.id) {
       check(data.state !== "error", "Acquisition ended in error");
       check(
@@ -179,6 +193,7 @@ async function exchange(request) {
       run.polls++;
       run.status = data.state;
       run.count = data.count;
+      run.range = data.range;
       run.output = data.output;
     }
     return reply;
@@ -555,6 +570,7 @@ async function workflows() {
   await fill(/^Stop$/, "100 mV");
   await fill(/^Step$/, "10 mV");
   await fill(/Device/i, "R3 · Standard");
+  await fill(/^Comment$/, "23 °C, before anneal");
   await start();
   await finished();
   check(run.count === 21, "SI point count");
@@ -595,10 +611,25 @@ async function workflows() {
   await button("dialog", /Save current/).click();
   await close();
   await fill(/^Step$/, "5 mV");
+  await fill(/^Comment$/, "");
+  const setWiring = async (terminal, sense) => {
+    await ui("header .hardware").click();
+    const setup = page.locator(".instrumentSetup");
+    await setup.getByText(terminal, { exact: true }).click();
+    await setup.getByText(sense, { exact: true }).click();
+    await setup.locator(".connect").click();
+    await setup.waitFor({ state: "hidden" });
+    await ready();
+  };
+  await setWiring("Front", "4-wire");
   await nav("Presets");
   await button("dialog", /Load/).click();
   await ready();
   check((await field(/^Step$/).inputValue()) === "10 mV", "Preset round trip");
+  check(
+    (await field(/^Comment$/).inputValue()) === "23 °C, before anneal",
+    "Preset lost comment",
+  );
   stage = "Current source / dark";
   await ui(".editor select").selectOption("CURR");
   await button(".modes", /^Adaptive$/).click();
@@ -614,6 +645,10 @@ async function workflows() {
   await start();
   await finished();
   check(run.count === 9 && run.config.mode === "CURR", "Current source");
+  check(
+    run.config.terminal === "FRON" && run.config.sense_mode === "4W",
+    "Preset changed wiring",
+  );
   await exportAndCompare();
   await ui(".toast").waitFor({ state: "hidden" });
   await page.mouse.move(2, 2);
@@ -628,6 +663,7 @@ async function workflows() {
   await page.mouse.move(1, 1);
   await close();
   stage = "Inactive current program stays empty after restore";
+  await setWiring("Rear", "2-wire");
   const beforeCopy = await rows();
   await nav("Restore");
   await ui("dialog[open] button.listItem").click();
@@ -637,6 +673,12 @@ async function workflows() {
   await button("dialog", /Copy settings to next run/).click();
   await ready();
   check((await count()) === 9, "Restored wrong current trace");
+  await ui("header .output").click();
+  check(
+    /Rear.*2-wire.*Next run/.test(await ui("dialog").innerText()),
+    "Restored trace changed wiring",
+  );
+  await close();
   await button(".modes", /^Adaptive$/).click();
   check(
     (await ui(".editor textarea").inputValue()) === "",
@@ -767,21 +809,41 @@ async function workflows() {
   );
   await fill(/^Delay$/, "0 s");
   await connect(timingModel);
-  stage = "More + Escape and independent panel";
+  stage = "Meter and independent panel";
+  check(
+    !(await page
+      .locator("header .commands button")
+      .filter({ hasText: /^Front panel$/i })
+      .count()),
+    "Duplicate front panel command",
+  );
+  await ui("header .output").click();
+  await page.getByRole("dialog", { name: "Output & wiring" }).waitFor();
+  await close();
+  await inspectReloadGuard(field(/Device/i), true);
   await fill(/Device/i, "R2 · Time response");
   await mode(/Time/);
   await button(".editor .seg", /^Fast$/).click();
   await fill(/Duration/, "90 s");
   await start();
   await until(() => run.points.length > 10, "some points");
-  const opening = page.context().waitForEvent("page", { timeout: 8000 });
-  await nav("Front panel");
-  const panel = await opening;
+  await page.setViewportSize({ width: 800, height: 600 });
+  const detach = page
+    .locator(".meterActions")
+    .getByRole("button", { name: "Open in separate window" });
+  const [panel] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 8000 }),
+    detach.click(),
+  ]);
   await panel.locator(".remoteDigits").waitFor({ timeout: 8000 });
+  await inspectReloadGuard(page.locator(".meter"));
+  await inspectReloadGuard(panel.locator(".remoteDigits"));
   await panel.setViewportSize({ width: 640, height: 434 });
   await panel.evaluate(() => document.fonts.ready.then(() => true));
   await panel.screenshot({ path: join(dir, "Front-Panel.png") });
-  await page.setViewportSize({ width: 800, height: 600 });
+  stage = "Live current range";
+  await inspectLiveRange(page, panel, run, until);
+  stage = "More + Escape and independent panel";
   await nav(/^More$/);
   await ui("header .menu").waitFor({ state: "visible" });
   await page.keyboard.press("Escape");
@@ -802,6 +864,11 @@ async function workflows() {
   await until(() => status("running"), "remote resume");
   await panel.getByRole("button", { name: "Stop", exact: true }).click();
   await finished("stopped");
+  check(
+    !(await page.locator(".meter .rangeTrigger").count()),
+    "Stopped trace had live range controls",
+  );
+  await panel.getByLabel("Fixed current range").waitFor({ state: "hidden" });
   await panel.close();
   await page.setViewportSize(viewport);
   stage = "Stopped record and header-only source detection";
@@ -996,9 +1063,22 @@ async function exercise() {
   stage = "Step resistor";
   await button(".modes", /^\s*Step\s*$/i).click();
   await fill(/Device/i, "R1 · 10 kΩ");
-  if (await field(/Operator/i).isVisible()) await fill(/Operator/i, "Lab A");
+  const note = "Room temperature · 23 °C";
+  await fill(/^Comment$/, note);
+  const deviceBox = await field(/^Device$/).boundingBox();
+  const commentBox = await field(/^Comment$/).boundingBox();
+  check(
+    deviceBox &&
+      commentBox &&
+      deviceBox.x === commentBox.x &&
+      deviceBox.width === commentBox.width &&
+      deviceBox.y + deviceBox.height <= commentBox.y,
+    "Device and Comment must occupy separate aligned rows",
+  );
+  check((await ui(".nextComment").innerText()) === note, "Next run comment");
   await start();
   await finished();
+  check(run.config.operator === note, "Comment lost in run metadata");
   await connect("Diode-like nonlinear");
   stage = "Step diode comparison";
   await fill(/Device/i, "D1 · Diode");
@@ -1023,7 +1103,7 @@ async function exercise() {
   await sleep(100);
 
   stage = "compact commands";
-  await page.setViewportSize({ width: 940, height: 760 });
+  await page.setViewportSize({ width: 800, height: 760 });
   await page
     .locator("header .commands > button")
     .filter({ hasText: /More/i })
