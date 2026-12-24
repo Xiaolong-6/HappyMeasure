@@ -1,7 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import type { PlotCursors } from "./plotCursors";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { paint, type ChartOptions } from "./plotCanvas";
+import { paint, type ChartOptions, type CursorAnchor } from "./plotCanvas";
 import { needsPointIndex, type Extent } from "./plotMath";
 
 export type { XYPoint, PlotTrace, PlotView } from "./plotMath";
@@ -33,7 +33,7 @@ function mount(
   let options = initial;
   let axis = axisKey(initial);
   let zoom: Extent | null = null;
-  let linked: number | undefined;
+  let linked: CursorAnchor | undefined;
   function setZoom(next: Extent | null) {
     const changed = !!next !== !!zoom;
     zoom = next;
@@ -58,7 +58,7 @@ function mount(
   function group() {
     return options.cursorGroup ? options.cursorGroup + "-" + axis : "";
   }
-  function broadcast(value?: number) {
+  function broadcast(value?: CursorAnchor) {
     if (group())
       window.dispatchEvent(
         new CustomEvent("hm-plot-cursor", {

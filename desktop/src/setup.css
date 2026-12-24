@@ -1,58 +1,270 @@
-/* The setup dock and the expanded inspector share one editable draft. */
+/* One bank of setpoints, shared by the dock and the expanded editor. */
+.editor {
+  --field-size: 36px;
+  --field-gap: 6px;
+  --setup-space: clamp(11px, 1.8vh, 20px);
+  background: color-mix(in srgb, var(--soft) 60%, var(--paper));
+  padding: clamp(9px, 1.55vh, 17px) clamp(13px, 1.3vw, 21px);
+}
 .editor .setupBody {
   container: setup / inline-size;
 }
 .editor .sectionTitle {
-  margin-bottom: 10px;
+  margin-bottom: 5px;
+}
+.editor .sectionTitle strong {
+  font-size: 16px;
+  letter-spacing: -0.35px;
+}
+.editor .sectionTitle .outline {
+  background: transparent;
+  border-color: transparent;
+  padding-inline-end: 3px;
+}
+.editor .sectionTitle button:hover:enabled {
+  background: var(--base);
+}
+.editor .setupBody > fieldset {
+  gap: var(--setup-space);
 }
 .editor .modes .seg {
-  background: var(--edge);
-}
-.editor .modes .seg .active {
-  color: white;
-  border-color: #007971;
-  background: #007971;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  gap: 0;
 }
 .editor .modes .seg button {
-  gap: 6px;
+  gap: 7px;
+  height: 39px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 0;
+  border: 0;
+}
+.editor .modes .seg button.active {
+  background: transparent;
+  color: var(--green);
+  font-weight: 680;
+  box-shadow: inset 0 -2px var(--teal);
 }
 .editor .modeShape {
   width: 18px;
   height: 16px;
   stroke-width: 1.8;
 }
+.editor .field,
+.directionPicker {
+  gap: var(--field-gap);
+  font-size: 13px;
+}
+.editor .field > span,
+.editor .signalLabels {
+  line-height: 16px;
+  font-weight: 540;
+  color: var(--mid);
+  font-size: 12px;
+}
+.editor .field > input,
+.editor .field > select,
+.editor input.quantity:not([type="checkbox"]) {
+  border-radius: 5px;
+  height: var(--field-size);
+  box-shadow: none;
+  background: var(--paper);
+}
+.editor .field input:disabled {
+  color: var(--muted);
+  background: var(--base);
+}
+.unitInput {
+  position: relative;
+  min-width: 0;
+}
+.editor .unitInput:not([data-unit=""]) input {
+  padding-inline-end: 22px;
+}
+.unitInput::after {
+  content: attr(data-unit);
+  pointer-events: none;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--green);
+  font: 500 13px var(--mono);
+}
+.editor .unitInput input[aria-invalid="true"] {
+  border-color: var(--error);
+  background: var(--redbg);
+}
+.editor input:enabled:hover,
+.editor select:enabled:hover,
+.directionPicker:has(select:enabled):hover .signalPath {
+  border-color: var(--muted);
+}
 .editor .electrical {
-  grid-template-columns: minmax(155px, 1.4fr) minmax(0, 1fr);
+  display: grid;
+  grid-template-columns: minmax(0, 1.94fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.directionPicker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.directionPicker select {
+  position: absolute;
+  bottom: 0;
+  height: var(--field-size);
+  opacity: 0;
+}
+.directionPicker:focus-within .signalPath {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.directionPicker:has(select:disabled) .signalPath {
+  color: var(--muted);
+  background: var(--base);
+}
+.signalLabels,
+.signalPath {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 18px;
+  align-items: center;
+  text-align: center;
+}
+.signalLabels {
+  padding-inline: 5px 4px;
+}
+.signalLabels > span:last-child {
+  grid-column: 3;
+}
+.signalPath {
+  padding-inline: 4px 3px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  height: var(--field-size);
+}
+.signalPath b {
+  font-weight: 600;
+}
+.signalPath svg {
+  color: var(--teal);
+  width: 17px;
+  height: 17px;
+  justify-self: center;
+}
+.signalPath svg:last-child {
+  color: var(--muted);
+  width: 15px;
 }
 .editor .programControls {
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
-  gap: 11px;
+  gap: clamp(8px, 1.35vh, 14px);
 }
 .programControls > .between > strong {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 640;
 }
-.programControls > .triple input.quantity,
-.programControls > .pair input.quantity {
+.editor .parameterBank {
+  position: relative;
+  gap: 0;
+}
+.parameterBank .unitField {
+  overflow: visible;
+}
+.parameterBank .unitField > span:first-child {
+  padding-inline: 10px;
+}
+.editor .parameterBank .unitField input.quantity {
+  border-radius: 0;
   font-size: 14px;
+  padding-inline-start: 10px;
+  height: calc(var(--field-size) + 3px);
+}
+.editor .parameterBank .unitField:first-child input.quantity {
+  border-radius: 5px 0 0 5px;
+}
+.editor .parameterBank .unitField:last-child input.quantity {
+  border-radius: 0 5px 5px 0;
+}
+.editor .parameterBank .unitField:not(:first-child) {
+  margin-left: -1px;
+}
+.parameterBank .unitField:has([aria-invalid="true"]),
+.parameterBank .unitField:hover {
+  z-index: 1;
+}
+.parameterBank .unitField:focus-within {
+  z-index: 2;
+}
+.parameterBank .unitField:focus-within > span:first-child {
+  color: var(--green);
+}
+.editor .parameterBank input.quantity:focus {
+  outline-offset: -2px;
+  border-color: var(--teal);
+}
+.editor .swapEndpoints {
+  position: absolute;
+  left: calc(33.333% - 23px);
+  top: -5px;
+  width: 27px;
+  height: 24px;
+  color: var(--teal);
+  z-index: 3;
+}
+.editor .swapEndpoints svg {
+  width: 15px;
+}
+.editor .timePolicy small {
+  color: var(--muted);
+  font-size: 12px;
 }
 .editor .programControls .check {
   font-size: 12px;
   gap: 6px;
 }
 .editor .programControls .preview {
-  background: var(--tint);
-  border: 1px solid color-mix(in srgb, var(--teal) 25%, var(--edge));
+  background: transparent;
+  border: 0;
   color: var(--green);
-  padding: 3px 6px;
+  padding: 0;
 }
-
+main:has(.workspace .planView) .editor .preview > button [role="img"] {
+  display: none !important;
+}
+.editor .programControls > .seg {
+  padding: 2px;
+}
+.editor .programControls > .seg button {
+  height: 26px;
+}
+.editor .deviceLabel {
+  position: relative;
+}
+.editor .deviceLabel:has(button) input {
+  padding-inline-end: 38px;
+}
+.editor .deviceLabel button {
+  position: absolute;
+  inset: auto 3px 3px auto;
+  height: calc(var(--field-size) - 6px);
+  width: 29px;
+  border-radius: 4px;
+  font: 550 12px var(--mono);
+  color: var(--green);
+}
+.editor .deviceLabel button:hover:enabled {
+  background: var(--mint);
+}
 .editor .preview > button {
-  min-height: 32px;
+  min-height: 30px;
   height: auto;
   gap: 10px;
-  padding: 2px 5px;
+  padding: 1px 5px;
   white-space: normal;
 }
 .editor .planStats {
@@ -86,7 +298,7 @@
 .editor .planPending {
   display: flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 30px;
   padding-left: 12px;
 }
 .editor .planPending[data-adaptive="true"] {
@@ -191,7 +403,7 @@
   background: var(--mint);
   box-shadow: inset 3px 0 var(--teal);
 }
-.editor .segmentLine input.quantity {
+.editor .segmentLine input.quantity:not([type="checkbox"]) {
   background: transparent;
   border: 0;
   border-left: 1px solid var(--edge);
@@ -237,11 +449,22 @@
   height: 14px;
 }
 @container setup (max-width: 320px) {
-  .editor .electrical select,
-  .editor .modes .seg button,
-  .editor .programControls > .triple input.quantity,
-  .editor .programControls > .pair input.quantity {
+  .editor .directionPicker,
+  .editor .modes .seg button {
     font-size: 12px;
+  }
+  .signalLabels,
+  .signalPath {
+    grid-template-columns: minmax(0, 1fr) 17px minmax(0, 1fr) 14px;
+  }
+  .editor .electrical {
+    grid-template-columns: minmax(160px, 1.92fr) minmax(0, 1fr);
+    gap: 7px;
+  }
+  .editor .electrical .unitInput input.quantity,
+  .editor .parameterBank .unitField input.quantity {
+    font-size: 13px;
+    padding-inline-start: 6px;
   }
   .editor .modes .seg button {
     gap: 3px;
@@ -252,7 +475,7 @@
   .editor .sequenceSwitch button {
     min-width: 49px;
   }
-  .editor .segmentLine input.quantity {
+  .editor .segmentLine input.quantity:not([type="checkbox"]) {
     font-size: 11.5px;
     padding-inline: 3px;
   }
@@ -281,9 +504,10 @@
   }
 }
 @media (max-height: 840px) {
-  .editor .programControls {
-    gap: 9px;
-    padding-top: 9px;
+  .editor {
+    --field-size: 33px;
+    --field-gap: 4px;
+    --setup-space: 11px;
   }
   .editor .options summary {
     padding-block: 9px;
@@ -304,4 +528,112 @@
   content: "";
   display: block;
   clear: both;
+}
+
+@media (max-height: 680px) {
+  aside.editor {
+    --field-size: 29px;
+    --field-gap: 3px;
+    --setup-space: 6px;
+    padding-block: 6px;
+  }
+  .editor .sectionTitle button {
+    height: 26px;
+  }
+  .editor .setupBody > fieldset.stack {
+    gap: var(--setup-space);
+  }
+  .editor .setupBody .field {
+    gap: var(--field-gap);
+  }
+  .editor .modes .seg button {
+    height: 29px;
+  }
+  .editor .programControls {
+    gap: 5px;
+  }
+  .editor .sectionTitle {
+    margin-bottom: 2px;
+  }
+  .editor .options summary {
+    padding-block: 6px;
+  }
+  .editor .programControls .preview > button {
+    min-height: 26px;
+  }
+}
+.editor .segmentIssue {
+  display: block;
+  padding: 6px 9px;
+  color: var(--error);
+  background: var(--redbg);
+  font-size: 12px;
+}
+.editor .segmentLine input.quantity:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+  background: var(--paper);
+}
+
+.editor .setupRouting {
+  border-top: 1px solid var(--edge);
+  padding-top: var(--setup-space);
+  grid-template-columns: 1.08fr 1fr;
+  gap: 15px;
+}
+.editor .setupRouting .field {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.editor .setupRouting select {
+  height: calc(var(--field-size) - 4px);
+  font-size: 12px;
+}
+.editor fieldset.stack > details.options {
+  border-top: 0;
+  margin-top: calc(3px - var(--setup-space));
+}
+@container setup (max-width:320px) {
+  .editor .setupRouting {
+    gap: 10px;
+  }
+  .editor .setupRouting .field {
+    gap: 5px;
+  }
+  .editor .setupRouting select {
+    padding-inline: 3px;
+  }
+}
+@container setup (min-width:450px) {
+  .editor .setupRouting {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Keep the specimen fields reachable together with two segments on a laptop. */
+@media (max-height: 820px) {
+  aside.editor:has(.draftChanges):has(.segmentSheet) {
+    --field-size: 30px;
+    --setup-space: 6px;
+    padding-block: 6px;
+  }
+  .editor:has(.draftChanges) .programControls:has(.segmentSheet) {
+    gap: 6px;
+  }
+  .editor:has(.draftChanges) .setupBody:has(.segmentSheet) > fieldset.stack {
+    gap: 6px;
+  }
+  .editor:has(.draftChanges)
+    .segmentLine
+    input.quantity:not([type="checkbox"]) {
+    height: 28px;
+  }
+  .editor:has(.segmentSheet) .draftChanges {
+    margin-top: 5px;
+    padding-top: 1px;
+  }
+  .editor:has(.segmentSheet) .draftChanges button.between {
+    height: 40px;
+  }
 }

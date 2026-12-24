@@ -1,0 +1,125 @@
+.traceFinder .openFinder {
+  font-size: 12px;
+  color: var(--mid);
+  height: 27px;
+  padding-inline: 7px;
+  gap: 6px;
+  border: 1px solid var(--edge);
+}
+.openFinder kbd {
+  font: 500 10px var(--mono);
+  color: var(--muted);
+  margin-left: 12px;
+}
+.traceFinder .openFinder[aria-expanded="true"] {
+  border-color: var(--teal);
+  color: var(--green);
+}
+.findPanel {
+  width: min(440px, 100% - 12px);
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 8px;
+  background: var(--paper);
+  z-index: 6;
+  box-shadow: 0 6px 28px #10263424;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.findPanel .findBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 13px;
+  color: var(--green);
+  border-bottom: 1px solid var(--line);
+}
+.findBar input {
+  flex: 1;
+  background: var(--paper);
+  font-size: 13px;
+  border: none;
+  color: var(--ink);
+  padding-inline: 0;
+}
+.findBar input:focus {
+  outline: 0;
+  box-shadow: none;
+}
+.findBar:focus-within {
+  border-bottom-color: var(--teal);
+}
+.findBar small {
+  color: var(--muted);
+}
+.findResults {
+  max-height: min(212px, 30vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.findResults [role="option"] {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 9px;
+  padding: 8px 13px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.findResults [role="option"]:hover {
+  background: var(--soft);
+}
+.findResults [aria-selected="true"] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--teal);
+}
+.findResults i {
+  height: 3px;
+}
+.findResults [role="option"] > span {
+  font: 12px var(--mono);
+  color: var(--mid);
+}
+.findResults small,
+.findResults b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.findResults small {
+  font-size: 11.5px;
+  color: var(--mid);
+}
+.findResults b {
+  margin-bottom: 3px;
+}
+.findPanel p {
+  padding: 17px;
+}
+.findHint {
+  border-top: 1px solid var(--edge);
+  background: var(--soft);
+  display: flex;
+  gap: 18px;
+  padding: 7px 13px;
+  color: var(--mid);
+  font-size: 11.5px;
+}
+@container (max-width:980px) {
+  .openFinder kbd {
+    display: none;
+  }
+}
+@container (max-width:740px) {
+  .traceFinder .openFinder {
+    padding-inline: 6px;
+    border-color: transparent;
+  }
+  .openFinder span {
+    display: none;
+  }
+}

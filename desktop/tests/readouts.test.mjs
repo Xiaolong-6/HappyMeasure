@@ -9,10 +9,35 @@ import {
   atLimit,
   storageState,
   outputLabel,
+  stepEndpoint,
+  programEnd,
 } from "../src/model.ts";
 import { Samples } from "../src/samples.ts";
-import { intervals, gapText } from "../src/intervals.ts";
+import { intervals, gapText, recentSignal } from "../src/intervals.ts";
 
+import { stepSpans } from "../src/programSteps.ts";
+
+test("source steps never infer transitions from reduced programs", () => {
+  assert.deepEqual(stepSpans([0, 2, 4, 3, 2], 5), [
+    { start: 0, end: 2, step: 2 },
+    { start: 2, end: 4, step: -1 },
+  ]);
+  assert.deepEqual(stepSpans([0, 2, 4], 500), []);
+  assert.equal(stepSpans([0, 0.1, 0.2, 0.3], 4).length, 1);
+  assert.deepEqual(stepSpans([1], 1), []);
+});
+test("Time signal uses 120 signed raw measurements, independent of plot settings", () => {
+  const p = new Samples();
+  assert.equal(recentSignal(p), undefined);
+  p.append([[0, 99, 0]]);
+  assert.deepEqual(recentSignal(p), { count: 1, mean: 99, sigma: 0, span: 0 });
+  p.append(Array.from({ length: 120 }, (_, i) => [1, i % 2 ? 1 : -3, i + 1]));
+  const result = recentSignal(p);
+  assert.equal(result.count, 120);
+  assert.ok(Math.abs(result.mean + 1) < 1e-14);
+  assert.ok(Math.abs(result.sigma - 2) < 1e-14);
+  assert.equal(result.span, 4);
+});
 test("the recent interval window does not erase the longest gap", () => {
   const p = new Samples();
   p.append([[0, 0, 0]]);
@@ -33,6 +58,23 @@ test("the recent interval window does not erase the longest gap", () => {
 });
 const step = { ...defaults, debug: false };
 const run = { config: step, points: [[0.1, 0.001, 0.5]], state: "completed" };
+test("a return sweep checks the turning point instead of the final sample", () => {
+  const plan = {
+    min: 0,
+    max: 0.9,
+    last: 0,
+    total: 7,
+    values: [0, 0.3, 0.6, 0.9, 0.6, 0.3, 0],
+  };
+  const c = { ...step, start: 0, stop: 1, step: 0.3, hysteresis: true };
+  assert.equal(stepEndpoint(c, plan), 0.9);
+  assert.equal(programEnd(c, plan), "Turn 900 mV");
+  assert.equal(programEnd({ ...c, stop: 0.9 }, plan), null);
+  assert.equal(
+    stepEndpoint({ ...c, start: 0.9, stop: 0 }, { ...plan, last: 0.9 }),
+    0,
+  );
+});
 test("SI entries round-trip through the same decimal, invalid underflow cannot become zero", () => {
   for (const [value, unit, expected] of [
     ["5 µA", "A", 5e-6],

@@ -1,8 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChartNoAxesCombined, Eye, Settings2, Waypoints } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  Eye,
+  Settings2,
+  Waypoints,
+  X,
+} from "lucide-react";
 import { light, night, ui, dot, line, prepare } from "./canvas";
-import { axis } from "./plotMath";
-import { fmt, num, source, type Plan, type Config } from "./model";
+import { axis, valueText } from "./plotMath";
+import { stepSpans } from "./programSteps";
+import { compareSettings } from "./comparison";
+import { fmt, num, source, type Plan, type Config, titleFor } from "./model";
 import type { Bench } from "./useBench";
 import "./preview.css";
 
@@ -28,14 +36,16 @@ function draw(
   const lo = min - pad,
     hi = max + pad;
   const yAxis = axis({ lo, hi }, source(c), Math.max(3, Math.floor(h / 52)));
-  const top = 18,
-    bottom = h - 48;
+  const spans = !hold && h > 225 && w > 465 ? stepSpans(values, total) : [];
+  const top = spans.length ? 44 : 23,
+    bottom = h - (h > 165 ? 43 : 32);
+  g.lineWidth = 1;
   g.font = "460 11.5px " + ui;
   const left = Math.max(
-      54,
-      ...yAxis.ticks.map((t) => g.measureText(t.label).width + 41),
+      43,
+      ...yAxis.ticks.map((t) => g.measureText(t.label).width + 24),
     ),
-    right = w - 30;
+    right = w - Math.max(24, g.measureText(num(total ?? count)).width / 2 + 8);
   const y = (v: number) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const x = (fraction: number) => left + fraction * (right - left);
   const xAt = (i: number) =>
@@ -59,27 +69,24 @@ function draw(
     );
     g.fillText(t.label, left - 9, y(t.value));
   }
-  g.save();
-  g.translate(17, (top + bottom) / 2);
-  g.rotate(-Math.PI / 2);
-  g.font = "570 12px " + ui;
-  g.textAlign = "center";
+  g.textAlign = "left";
+  g.font = "600 12px " + ui;
   g.fillStyle = ink.fg;
   g.fillText(
     (source(c) === "V" ? "Voltage" : "Current") +
       " setpoint (" +
       yAxis.unit +
       ")",
-    0,
-    0,
-    bottom - top,
+    left,
+    top - 12,
   );
-  g.restore();
+  g.fillStyle = ink.muted;
+  g.font = "460 11.5px " + ui;
   g.textAlign = "center";
   function mark(fraction: number, text: string) {
     const px = x(fraction);
     line(g, px, top, px, bottom, ink.grid);
-    g.fillText(text, px, bottom + 15);
+    g.fillText(text, px, bottom + 13);
   }
   if (hold && c.continuous_time) {
     g.textAlign = "left";
@@ -104,13 +111,34 @@ function draw(
   }
   g.font = "570 12px " + ui;
   g.fillStyle = ink.fg;
-  g.fillText(
-    hold ? "Planned hold" : "Program point",
-    (left + right) / 2,
-    h - 10,
-  );
-  g.strokeStyle = ink.border;
-  g.strokeRect(left, top, right - left, bottom - top);
+  if (h > 165)
+    g.fillText(
+      hold ? "Planned hold" : "Program point",
+      (left + right) / 2,
+      h - 10,
+    );
+  line(g, left, bottom, right, bottom, ink.border);
+  line(g, left, top, left, bottom, ink.border);
+  // Only label spans that fit. Show the sign of the physical step.
+  for (const s of spans) {
+    const a = xAt(s.start),
+      b = xAt(s.end);
+    const caption =
+      (s.step > 0 ? "+" : "") + valueText(s.step, source(c)) + " / step";
+    g.font = "560 11.5px " + ui;
+    const tw = g.measureText(caption).width;
+    if (b - a > tw + 24) {
+      g.fillStyle = color;
+      g.fillText(caption, (a + b) / 2, 11);
+      line(g, a + 1, 11, (a + b - tw) / 2 - 8, 11, ink.border);
+      line(g, (a + b + tw) / 2 + 8, 11, b - 1, 11, ink.border);
+    }
+    if (s.start) {
+      g.setLineDash([3, 4]);
+      line(g, a, top, a, bottom, ink.cross);
+      g.setLineDash([]);
+    }
+  }
   const reduced = !!total && total > count;
   g.beginPath();
   g.moveTo(xAt(0), y(values[0]));
@@ -118,13 +146,28 @@ function draw(
     if (!reduced && !hold) g.lineTo(xAt(i), y(values[i - 1]));
     g.lineTo(xAt(i), y(values[i]));
   }
+  if (!hold && count > 1) {
+    const fill = g.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, dark ? "#50d5b921" : "#0084761d");
+    fill.addColorStop(1, dark ? "#50d5b904" : "#00847603");
+    g.fillStyle = fill;
+    const area = new Path2D();
+    area.moveTo(xAt(0), bottom);
+    for (let i = 0; i < count; i++) {
+      if (i && !reduced) area.lineTo(xAt(i), y(values[i - 1]));
+      area.lineTo(xAt(i), y(values[i]));
+    }
+    area.lineTo(xAt(count - 1), bottom);
+    area.closePath();
+    g.fill(area);
+  }
   g.lineJoin = "round";
   g.lineWidth = 2;
   g.strokeStyle = color;
   g.stroke();
   if (!hold && !reduced && (right - left) / count >= 8)
     values.forEach((value, i) => dot(g, xAt(i), y(value), 2.25, color));
-  for (const i of [0, hold ? 1 : count - 1])
+  for (const i of [0, ...spans.slice(1).map((s) => s.start), count - 1])
     dot(g, xAt(i), y(values[i]), 4, color, ink.bg);
   if (hold) return;
   if (selected !== null && selected < count) {
@@ -133,7 +176,23 @@ function draw(
     g.setLineDash([4, 3]);
     line(g, px, top, px, bottom, ink.cross);
     g.setLineDash([]);
-    dot(g, px, y(values[selected]), 6, color, ink.bg);
+    const py = y(values[selected]);
+    dot(g, px, py, 5, color, ink.bg);
+    const label =
+      "#" +
+      num((positions?.[selected] ?? selected) + 1) +
+      "   " +
+      fmt(values[selected], source(c));
+    g.font = "600 12px " + ui;
+    const width = Math.min(w - 10, g.measureText(label).width + 24);
+    const leftTip = Math.min(w - width - 4, Math.max(4, px - width / 2));
+    const topTip = py < top + 40 ? py + 12 : py - 40;
+    g.fillStyle = dark ? "#d3fff6" : "#113846";
+    g.beginPath();
+    g.roundRect(leftTip, topTip, width, 28, 5);
+    g.fill();
+    g.fillStyle = ink.bg;
+    g.fillText(label, leftTip + width / 2, topTip + 14, width - 12);
   }
   return (px: number) => {
     let closest = 0;
@@ -167,7 +226,9 @@ function description(c: Config, p: Plan, index: number | null) {
 export function SourcePreview({
   b,
   showPlots,
+  next = false,
 }: {
+  next?: boolean;
   b: Bench;
   showPlots: () => void;
 }) {
@@ -176,6 +237,19 @@ export function SourcePreview({
   const [picked, pick] = useState<number | null>(null);
   const p = b.preview;
   const sweep = b.config.sweep_kind !== "TIME";
+  const comparison =
+    next && b.current && p ? compareSettings(b.current, b.config) : undefined;
+  const changes = comparison?.differences;
+  const delta = !comparison
+    ? b.invalid
+      ? "Check setup"
+      : "Checking…"
+    : changes
+      ? (changes === 1 ? "1 change" : num(changes) + " changes") +
+        (comparison.unknown ? " · partial" : "")
+      : comparison.unknown
+        ? "Partial comparison"
+        : "Same setup";
   const summary = p?.values.length ? description(b.config, p, picked) : "";
   useLayoutEffect(() => {
     const target = canvas.current!;
@@ -192,33 +266,51 @@ export function SourcePreview({
       <div className="plotBar between planBar">
         <strong className="row">
           <Waypoints />
-          Source preview
+          {next ? (
+            <>
+              Next program <small>{titleFor(b.config)}</small>
+            </>
+          ) : (
+            "Source preview"
+          )}
         </strong>
-        <div className="row controls">
+        {next ? (
           <button
+            className="closePlan"
             onClick={showPlots}
-            title="Show plot controls"
-            aria-label="Show plot controls"
+            aria-label="Close next program"
+            title="Back to plots"
           >
-            <ChartNoAxesCombined />
-            Plots
+            <span className="backText">Plots</span>
+            <X />
           </button>
-          <button
-            title="Plot options"
-            aria-label="Plot options"
-            onClick={() => b.open("Plot options")}
-          >
-            <Settings2 />
-            <span>Options</span>
-          </button>
-          <button
-            title="Hide plot"
-            className="plot-toggle"
-            onClick={() => b.setPlot(false)}
-          >
-            <Eye />
-          </button>
-        </div>
+        ) : (
+          <div className="row controls">
+            <button
+              onClick={showPlots}
+              title="Show plot controls"
+              aria-label="Show plot controls"
+            >
+              <ChartNoAxesCombined />
+              Plots
+            </button>
+            <button
+              title="Plot options"
+              aria-label="Plot options"
+              onClick={() => b.open("Plot options")}
+            >
+              <Settings2 />
+              <span>Options</span>
+            </button>
+            <button
+              title="Hide plot"
+              className="plot-toggle"
+              onClick={() => b.setPlot(false)}
+            >
+              <Eye />
+            </button>
+          </div>
+        )}
       </div>
       <div className="planView">
         <div className="planKey between">
@@ -268,6 +360,24 @@ export function SourcePreview({
       <div className="plotStatus between">
         {b.loading ? (
           <strong role="status">{b.loading}</strong>
+        ) : next ? (
+          <>
+            <span>
+              {b.current &&
+                "vs Trace " +
+                  b.current.no +
+                  (b.current.visible ? "" : " · hidden")}
+            </span>
+            <strong
+              className="planDelta"
+              title={comparison?.rows
+                .filter((r) => !r.identity && r.status !== "equal")
+                .map((r) => r.label + "   " + r.left + " → " + r.right)
+                .join("\n")}
+            >
+              {delta}
+            </strong>
+          </>
         ) : (
           <>
             <span>

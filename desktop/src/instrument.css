@@ -2,7 +2,7 @@
   display: grid;
   align-items: center;
   grid-template-columns: var(--panel) 1fr 1.08fr 58px;
-  background: linear-gradient(108deg, #112836, #0f2432 55%, #102d38);
+  background: linear-gradient(100deg, #102a38 0%, #0c212f 52%, #092433 100%);
   color: #f4f9fb;
   height: clamp(94px, 12vh, 124px);
   flex-shrink: 0;
@@ -14,7 +14,7 @@
   justify-content: space-between;
   padding: 1px clamp(16px, 1.55vw, 26px);
   min-width: 0;
-  height: 83%;
+  height: 80%;
 }
 .readout {
   border-left: 1px solid #ffffff27;
@@ -24,7 +24,7 @@
 footer label {
   font-size: 11px;
   font-weight: 680;
-  letter-spacing: 1.05px;
+  letter-spacing: 1.15px;
   text-transform: uppercase;
   line-height: 18px;
   color: #b1c9d6;
@@ -114,8 +114,56 @@ h1 {
   letter-spacing: -0.035em;
   font-weight: 420;
 }
+.sourceReading label,
+.measured label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sourceReading label::before,
+.measured label::before {
+  content: "";
+  height: 3px;
+  width: 15px;
+  border-radius: 1px;
+  background: #87bfff;
+}
+.measured label::before {
+  background: #5ceac4;
+}
+.sourceReading label {
+  color: #b4d7f7;
+}
+.measured label {
+  color: #8edecf;
+}
+.quotient {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .meter.withRatio {
+    grid-template-columns: var(--panel) 1fr 1.06fr minmax(238px, 0.83fr) 58px;
+  }
+  .withRatio .readout {
+    padding-inline: clamp(16px, 1.52vw, 28px);
+  }
+  .quotient {
+    display: flex;
+  }
+  .quotient .digits {
+    font-size: clamp(24px, min(2.42vw, 4vh), 44px);
+    color: #d1dfed;
+    font-weight: 420;
+  }
+  .quotient .digits span {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
 .measured .digits {
-  color: #67e9cb;
+  color: #62f4d0;
   font-size: clamp(32px, min(3.55vw, 5.25vh), 61px);
   font-weight: 540;
 }
@@ -156,7 +204,7 @@ h1 {
   padding-inline: 16px;
 }
 footer {
-  height: 59px;
+  height: 58px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -164,6 +212,7 @@ footer {
   border-top: 1px solid var(--line);
   position: relative;
   box-shadow: 0 -3px 14px #14303e05;
+  z-index: 1;
 }
 .next,
 .summary {
@@ -221,9 +270,9 @@ footer {
 }
 .runActions button:disabled {
   opacity: 1;
-  color: color-mix(in srgb, var(--muted) 72%, transparent);
-  background: transparent;
-  border-color: transparent;
+  background: var(--soft);
+  color: color-mix(in srgb, var(--muted) 70%, var(--paper));
+  border-color: var(--edge);
 }
 .runActions .pause:not(:disabled) {
   border: 1px solid var(--line);

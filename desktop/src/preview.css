@@ -5,6 +5,23 @@
 .planBar strong svg {
   color: var(--teal);
 }
+.planBar strong small {
+  color: var(--mid);
+  font-size: 12px;
+  border-left: 1px solid var(--line);
+  padding-left: 9px;
+  font-weight: 510;
+}
+.planBar .closePlan {
+  font-size: 12px;
+  padding: 0 6px;
+}
+.planDelta {
+  color: var(--green);
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .planView {
   flex: 1;
   min-height: 0;
@@ -35,7 +52,7 @@
   color: var(--mid);
 }
 .planKey {
-  padding: 15px 28px 3px 20px;
+  padding: 13px 24px 8px 18px;
   font-size: 12px;
   color: var(--mid);
 }
@@ -58,7 +75,7 @@
 }
 @container (max-width:570px) {
   .planKey {
-    padding: 10px 12px 0;
+    padding: 8px 12px 4px;
     font-size: 11px;
     flex-wrap: wrap;
   }

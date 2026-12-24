@@ -11,7 +11,7 @@ import {
   fmt,
   measure,
   num,
-  programEnd,
+  stepEndpoint,
   source,
   span,
   titleFor,
@@ -21,8 +21,13 @@ import type { Bench } from "./useBench";
 function DraftSummary({ b }: { b: Bench }) {
   const c = b.config,
     total = b.preview?.total;
-  const last = programEnd(c, b.preview);
-  const target = last ? fmt(c.start, source(c)) + " → " + last : span(c);
+  const end = stepEndpoint(c, b.preview);
+  const target =
+    end == null
+      ? span(c)
+      : fmt(c.start, source(c)) +
+        (c.hysteresis ? " ⇄ " : " → ") +
+        fmt(end, source(c));
   const label = titleFor(c) + " · " + target;
   const schedule = [
     total ? num(total) + " pts" : "",

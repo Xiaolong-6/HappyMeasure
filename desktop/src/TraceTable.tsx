@@ -14,6 +14,12 @@ import {
   FileUp,
   ListChecks,
   Table2,
+  Archive,
+  AlertTriangle,
+  CircleCheck,
+  FileInput as FileIcon,
+  History,
+  Radio,
 } from "lucide-react";
 import {
   fmt,
@@ -31,6 +37,7 @@ import { timingIssue } from "./plotMath";
 import { plotColor } from "./PlotStatus";
 import type { Bench } from "./useBench";
 import { compareSettings } from "./comparison";
+import { TraceFinder, displayState } from "./TraceFinder";
 import "./traces.css";
 
 export function FileInput({ b }: { b: Bench }) {
@@ -188,8 +195,7 @@ function TraceExport({ b }: { b: Bench }) {
       >
         <Download />
         <span>
-          Export <span className="scopeLabel">selected</span>
-          <span className="scopeId">{t.no}</span>
+          Export <span className="scopeId">#{t.no}</span>
         </span>
       </button>
       <button
@@ -209,6 +215,10 @@ function TraceExport({ b }: { b: Bench }) {
           role="group"
           aria-label="CSV export scope"
         >
+          <div className="exportHint">
+            CSV export · selected #{t.no}
+            {!t.visible && " (hidden)"}
+          </div>
           <button
             title="Export visible traces as CSV"
             className="export-visible"
@@ -219,7 +229,10 @@ function TraceExport({ b }: { b: Bench }) {
             onClick={() => save([...visible].reverse())}
           >
             <ListChecks />
-            Export visible <b>{visible.length}</b>
+            <span>
+              Export visible<small>All traces with the eye on</small>
+            </span>
+            <b>{visible.length}</b>
           </button>
           <button
             title="Export all traces as CSV"
@@ -231,7 +244,10 @@ function TraceExport({ b }: { b: Bench }) {
             onClick={() => save([...b.runs].reverse())}
           >
             <FileDown />
-            Export all <b>{b.runs.length}</b>
+            <span>
+              Export all<small>Includes hidden traces</small>
+            </span>
+            <b>{b.runs.length}</b>
           </button>
         </div>
       )}
@@ -239,16 +255,58 @@ function TraceExport({ b }: { b: Bench }) {
   );
 }
 
+const storageIcons: Partial<
+  Record<ReturnType<typeof storageState>, typeof Archive>
+> = {
+  Recording: Radio,
+  "Backed up": Archive,
+  Imported: FileIcon,
+  Restored: History,
+  Exported: CircleCheck,
+};
+function Storage({ trace: t }: { trace: Trace }) {
+  const state = storageState(t);
+  const attention = !!t.backupError || !!t.recovering || state === "In memory";
+  const Icon = attention ? AlertTriangle : storageIcons[state];
+  const description =
+    t.backupError ||
+    (t.exported && t.backedUp ? "Exported and backed up" : state);
+  return (
+    <td
+      className={"storage" + (attention ? " attention" : "")}
+      title={description}
+    >
+      <span>
+        {Icon && <Icon aria-hidden="true" />}
+        {state}
+      </span>
+    </td>
+  );
+}
+
 export function TraceTable({
   b,
+  mode,
   highlight,
 }: {
   b: Bench;
+  mode: Trace["mode"];
   highlight: (id?: string) => void;
 }) {
   const [fold, collapse] = useState(false),
     t = b.current,
     root = useRef<HTMLDivElement>(null);
+  function jump(r: Trace) {
+    collapse(false);
+    b.select(r.id);
+    requestAnimationFrame(() => {
+      const row = root.current?.querySelector<HTMLButtonElement>(
+        ".chosen .trace-name",
+      );
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
+    });
+  }
   const cols = columnNames.filter((k) => b.settings.columns.includes(k));
   const locked = b.busy || !!b.active;
   useEffect(() => {
@@ -265,15 +323,18 @@ export function TraceTable({
   return (
     <section className="traces" aria-label="Trace history">
       <div className="traceBar between">
-        <button
-          className="trace-title"
-          aria-expanded={!fold && !!b.runs.length}
-          disabled={!b.runs.length}
-          onClick={() => collapse(!fold)}
-        >
-          {fold ? <ChevronUp /> : <ChevronDown />}Traces{" "}
-          <span>{b.runs.length}</span>
-        </button>
+        <div className="historyControls">
+          <button
+            className="trace-title"
+            aria-expanded={!fold && !!b.runs.length}
+            disabled={!b.runs.length}
+            onClick={() => collapse(!fold)}
+          >
+            {fold ? <ChevronUp /> : <ChevronDown />}Traces{" "}
+            <span>{b.runs.length}</span>
+          </button>
+          {!!b.runs.length && <TraceFinder b={b} mode={mode} jump={jump} />}
+        </div>
         <div className={"traceTools" + (!b.runs.length ? " empty" : "")}>
           {!!b.runs.length && (
             <>
@@ -329,187 +390,187 @@ export function TraceTable({
           <table className="trace-table" aria-label="Measurement traces">
             <thead>
               <tr>
-                <th aria-label="Visibility and reference" />
+                <th>Plot</th>
                 <th>Trace</th>
                 {b.reference && <th>vs {b.reference.no}</th>}
                 <th>Program</th>
                 {cols.map((k) => (
-                  <th key={k}>{k}</th>
+                  <th key={k} data-column={k}>
+                    {k}
+                  </th>
                 ))}
                 <th>Storage</th>
                 <th aria-label="Trace actions" />
               </tr>
             </thead>
             <tbody>
-              {b.runs.map((r, index) => (
-                <tr
-                  key={r.id}
-                  className={r.id === t.id ? "chosen" : ""}
-                  data-state={r.state}
-                  data-visible={r.visible}
-                  aria-selected={r.id === t.id}
-                  onPointerEnter={() => highlight(r.visible ? r.id : undefined)}
-                  onPointerLeave={() => highlight()}
-                  onClick={() => {
-                    if (!b.active) b.select(r.id);
-                  }}
-                  onDoubleClick={(e) => {
-                    const action = (e.target as HTMLElement).closest("button");
-                    if (
-                      !b.active &&
-                      (!action || action.classList.contains("trace-name"))
-                    )
-                      b.open("Details");
-                  }}
-                >
-                  <td>
-                    <div className="row">
+              {b.runs.map((r, index) => {
+                const display = displayState(r, b, mode);
+                return (
+                  <tr
+                    key={r.id}
+                    className={r.id === t.id ? "chosen" : ""}
+                    data-state={r.state}
+                    data-display={display}
+                    data-visible={r.visible}
+                    aria-selected={r.id === t.id}
+                    onPointerEnter={() =>
+                      highlight(display === "Shown" ? r.id : undefined)
+                    }
+                    onPointerLeave={() => highlight()}
+                    onClick={() => {
+                      if (!b.active) b.select(r.id);
+                    }}
+                    onDoubleClick={(e) => {
+                      const action = (e.target as HTMLElement).closest(
+                        "button",
+                      );
+                      if (
+                        !b.active &&
+                        (!action || action.classList.contains("trace-name"))
+                      )
+                        b.open("Details");
+                    }}
+                  >
+                    <td>
+                      <div className="row">
+                        <button
+                          className="eye"
+                          title={r.visible ? "Hide trace" : "Show trace"}
+                          aria-pressed={r.visible}
+                          aria-label={
+                            (r.visible ? "Hide trace " : "Show trace ") +
+                            r.no +
+                            " · " +
+                            display
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            b.change(r.id, { visible: !r.visible });
+                          }}
+                        >
+                          {r.visible ? <Eye /> : <EyeOff />}
+                          <small>{display}</small>
+                        </button>
+                        <button
+                          className="pinTrace"
+                          aria-label={
+                            (b.reference === r
+                              ? "Unpin reference "
+                              : "Pin reference ") + r.no
+                          }
+                          title={
+                            b.reference === r
+                              ? "Unpin reference"
+                              : "Pin reference"
+                          }
+                          aria-pressed={b.reference === r}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            b.setReference(b.reference === r ? "" : r.id);
+                          }}
+                        >
+                          <Pin />
+                        </button>
+                      </div>
+                    </td>
+                    <td data-count={r.points.length}>
                       <button
-                        title={r.visible ? "Hide trace" : "Show trace"}
+                        disabled={!!b.active}
+                        className="trace-name"
+                        title={r.name}
+                        aria-current={r.id === t.id ? "true" : undefined}
                         aria-label={
-                          (r.visible ? "Hide trace " : "Show trace ") + r.no
+                          "Trace " +
+                          r.no +
+                          " " +
+                          r.name +
+                          (r.visible ? "" : " (hidden)")
                         }
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          b.change(r.id, { visible: !r.visible });
+                        onKeyDown={(event) => {
+                          const targets: Record<string, number> = {
+                            ArrowDown: index + 1,
+                            ArrowUp: index - 1,
+                            Home: 0,
+                            End: b.runs.length - 1,
+                          };
+                          const next = targets[event.key];
+                          if (!Number.isInteger(next)) return;
+                          event.preventDefault();
+                          if (!b.runs[next]) return;
+                          b.select(b.runs[next].id);
+                          root.current
+                            ?.querySelectorAll<HTMLButtonElement>(".trace-name")
+                            [next]?.focus({ preventScroll: true });
                         }}
                       >
-                        {r.visible ? <Eye /> : <EyeOff />}
+                        <i
+                          style={{ background: plotColor(r, b.settings.dark) }}
+                        />
+                        <span>{r.no}</span>
+                        <b>{r.name}</b>
                       </button>
-                      <button
-                        className="pinTrace"
-                        aria-label={
-                          (b.reference === r
-                            ? "Unpin reference "
-                            : "Pin reference ") + r.no
-                        }
+                    </td>
+                    {b.reference && (
+                      <td>
+                        <button
+                          className="compareCell"
+                          title={
+                            "Compare trace " +
+                            r.no +
+                            " with reference " +
+                            b.reference.no
+                          }
+                          disabled={locked || b.reference === r}
+                          onClick={() => {
+                            b.select(r.id);
+                            b.open("Compare settings");
+                          }}
+                        >
+                          <Difference base={b.reference} t={r} />
+                        </button>
+                      </td>
+                    )}
+                    <td className="traceField">
+                      {hasSettings(r, "sweep_kind")
+                        ? titleFor(r.config)
+                        : "Imported"}
+                      {traceNotice(r)}
+                    </td>
+                    {cols.map((k) => (
+                      <td
+                        key={k}
+                        className="traceField"
+                        data-column={k}
                         title={
-                          b.reference === r
-                            ? "Unpin reference"
-                            : "Pin reference"
+                          k === "Source" &&
+                          r.config.sweep_kind === "STEP" &&
+                          hasSettings(r, "sweep_kind", "start", "stop")
+                            ? "Recorded readbacks · requested bounds " +
+                              span(r.config)
+                            : undefined
                         }
-                        aria-pressed={b.reference === r}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          b.setReference(b.reference === r ? "" : r.id);
-                        }}
                       >
-                        <Pin />
-                      </button>
-                    </div>
-                  </td>
-                  <td data-count={r.points.length}>
-                    <button
-                      disabled={!!b.active}
-                      className="trace-name"
-                      title={r.name}
-                      aria-current={r.id === t.id ? "true" : undefined}
-                      aria-label={
-                        "Trace " +
-                        r.no +
-                        " " +
-                        r.name +
-                        (r.visible ? "" : " (hidden)")
-                      }
-                      onKeyDown={(event) => {
-                        const targets: Record<string, number> = {
-                          ArrowDown: index + 1,
-                          ArrowUp: index - 1,
-                          Home: 0,
-                          End: b.runs.length - 1,
-                        };
-                        const next = targets[event.key];
-                        if (!Number.isInteger(next)) return;
-                        event.preventDefault();
-                        if (!b.runs[next]) return;
-                        b.select(b.runs[next].id);
-                        root.current
-                          ?.querySelectorAll<HTMLButtonElement>(".trace-name")
-                          [next]?.focus({ preventScroll: true });
-                      }}
-                    >
-                      <i
-                        style={{ background: plotColor(r, b.settings.dark) }}
-                      />
-                      <span>{r.no}</span>
-                      <b>{r.name}</b>
-                    </button>
-                  </td>
-                  {b.reference && (
+                        {columns[k](r)}
+                      </td>
+                    ))}
+                    <Storage trace={r} />
                     <td>
                       <button
-                        className="compareCell"
-                        title={
-                          "Compare trace " +
-                          r.no +
-                          " with reference " +
-                          b.reference.no
-                        }
-                        disabled={locked || b.reference === r}
+                        title="Trace actions"
+                        aria-label={"Trace actions " + r.no}
+                        disabled={!!b.active}
                         onClick={() => {
                           b.select(r.id);
-                          b.open("Compare settings");
+                          b.open("Trace actions");
                         }}
                       >
-                        <Difference base={b.reference} t={r} />
+                        <Ellipsis />
                       </button>
                     </td>
-                  )}
-                  <td className="traceField">
-                    {hasSettings(r, "sweep_kind")
-                      ? titleFor(r.config)
-                      : "Imported"}
-                    {traceNotice(r)}
-                  </td>
-                  {cols.map((k) => (
-                    <td
-                      key={k}
-                      className="traceField"
-                      data-column={k}
-                      title={
-                        k === "Source" &&
-                        r.config.sweep_kind === "STEP" &&
-                        hasSettings(r, "sweep_kind", "start", "stop")
-                          ? "Recorded readbacks · requested bounds " +
-                            span(r.config)
-                          : undefined
-                      }
-                    >
-                      {columns[k](r)}
-                    </td>
-                  ))}
-                  <td
-                    className={
-                      "storage" +
-                      (r.backupError ||
-                      r.recovering ||
-                      storageState(r) === "In memory"
-                        ? " attention"
-                        : "")
-                    }
-                    title={
-                      r.exported && r.backedUp
-                        ? "Exported and backed up"
-                        : r.backupError || storageState(r)
-                    }
-                  >
-                    {storageState(r)}
-                  </td>
-                  <td>
-                    <button
-                      title="Trace actions"
-                      aria-label={"Trace actions " + r.no}
-                      disabled={!!b.active}
-                      onClick={() => {
-                        b.select(r.id);
-                        b.open("Trace actions");
-                      }}
-                    >
-                      <Ellipsis />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

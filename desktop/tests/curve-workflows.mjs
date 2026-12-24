@@ -6,6 +6,21 @@ export async function inspectLegend(page) {
   const rows = page.locator(".trace-table tbody tr");
   const active = page.locator('.plotLegend [aria-pressed="true"]');
   const pair = page.locator(".cursorDeltas");
+  const values = await page.locator(".pinValues strong").allTextContents();
+  assert.equal(values.length, 4);
+  values.forEach((value, i) => assert.match(value, i % 2 ? /A$/ : /V$/));
+  const pin = page.locator(".cursorChips button").first();
+  const number = async () =>
+    Number((await pin.locator(".pinIndex").innerText()).slice(1));
+  const start = await number();
+  await pin.press("ArrowRight");
+  assert.equal(await number(), start + 1);
+  await pin.press("ArrowLeft");
+  assert.equal(await number(), start);
+  assert.deepEqual(
+    await page.locator(".pinValues strong").allTextContents(),
+    values,
+  );
   assert.equal(await keys.count(), 2);
   assert.match(await active.getAttribute("aria-label"), /Trace 02/);
   await keys.last().hover();

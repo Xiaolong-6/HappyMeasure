@@ -1,3 +1,4 @@
+import "./cursor.css";
 import { useLayoutEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
@@ -18,6 +19,8 @@ export function usePlotCursors(series: PlotTrace[], selectedId?: string) {
   const [active, setActive] = useState(false);
   const [pair, setPair] = useState<Pair>();
   const trace = series.find((item) => item.id === pair?.id);
+  const target =
+    trace ?? series.find((item) => item.id === selectedId) ?? series[0];
   useLayoutEffect(() => {
     if (!trace) setPair(undefined);
   }, [trace]);
@@ -41,6 +44,28 @@ export function usePlotCursors(series: PlotTrace[], selectedId?: string) {
     trace,
     pair: trace ? pair : undefined,
     pin,
+    target,
+    move(slot: Slot, direction: number) {
+      if (!target || (!pair && slot === "b")) return;
+      // Use original acquisition order even when both branches coincide.
+      // Step the chosen pin without changing the current trace or zoom.
+      const current = pair?.[slot] ?? pair?.a;
+      const last = target.points.length - 1;
+      if (last < 0) return;
+      const index =
+        current === undefined
+          ? direction < 0
+            ? last
+            : 0
+          : Math.max(0, Math.min(last, current + direction));
+      setPair({
+        id: target.id,
+        a: pair?.a ?? index,
+        b: pair?.b,
+        [slot]: index,
+        next: slot,
+      });
+    },
     toggle() {
       setActive(!active);
       setPair(undefined);
@@ -59,7 +84,7 @@ function fmt(n: number | null, unit: string) {
 }
 
 export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
-  const { active, pair, trace, clear, edit } = cursors;
+  const { active, pair, trace, clear, edit, move, target } = cursors;
   if (!active) return null;
   const delta =
     trace && pair && pair.b !== undefined
@@ -73,36 +98,53 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
     const index = pair?.[slot];
     const label = slot.toUpperCase();
     const sample = samples[slot];
+    const voltage = fmt(sample?.v ?? null, "V");
+    const current = fmt(sample?.i ?? null, "A");
     const hint = sample
-      ? [
-          fmt(sample.v, "V"),
-          fmt(sample.i, "A"),
-          fmt(sample.t, "s"),
-          fmt(sample.r, "Ω"),
-        ].join(" · ")
+      ? [voltage, current, fmt(sample.t, "s"), fmt(sample.r, "Ω")].join(" · ")
       : "";
+    const action = index === undefined ? "Place " : "Move ";
+    const title =
+      action +
+      label +
+      (hint ? " · " + hint : "") +
+      " · Arrow keys step by sample";
     return (
       <button
         type="button"
-        title={"Place " + label + (hint ? " · " + hint : "")}
+        title={title}
         aria-pressed={(pair?.next ?? "a") === slot}
+        aria-keyshortcuts="ArrowLeft ArrowRight"
         onClick={() => edit(slot)}
-        disabled={!pair}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          move(slot, e.key === "ArrowLeft" ? -1 : 1);
+        }}
+        disabled={!target || (!pair && slot === "b")}
       >
         <b>{label}</b>
-        {index !== undefined ? "#" + (index + 1) : "—"}
+        <span className="pinIndex">
+          {index !== undefined ? "#" + (index + 1) : "—"}
+        </span>
+        <span className="pinValues">
+          <strong>{voltage}</strong>
+          <strong>{current}</strong>
+        </span>
       </button>
     );
   }
   return (
     <div className="cursorReadout" role="group" aria-label="A/B cursors">
       <div className="cursorChips">
-        {trace && <span title={trace.name}>Trace {trace.no ?? trace.id}</span>}
+        <span className="cursorTarget" title={target?.name}>
+          {target ? "Trace " + (target.no ?? target.id) : "No trace"}
+        </span>
         {chip("a")}
         {chip("b")}
       </div>
       {delta ? (
-        <div className="cursorDeltas">
+        <div className="cursorDeltas" aria-label="B minus A" aria-live="polite">
           <span title="Voltage B − A">
             ΔV <strong>{fmt(delta.v, "V")}</strong>
           </span>

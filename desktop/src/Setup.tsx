@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { SegmentRows, rowLimit } from "./SegmentRows";
 import "./setup.css";
-import { exactQuantity } from "./comparison";
+import { Electrical, Quantity, RunLabels, SweepFields } from "./SetupInputs";
 import { DraftChanges } from "./CompareSettings";
 import type { Bench } from "./useBench";
 import {
@@ -18,10 +18,8 @@ import {
   kinds,
   measure,
   num,
-  parse,
   programEnd,
   source,
-  wire,
   type Config,
   type Kind,
   type Patch,
@@ -104,70 +102,6 @@ export function Seg({
         </button>
       ))}
     </div>
-  );
-}
-
-// Keep typed strings while editing. Send a number in base units to the draft
-// immediately. An empty field or unrecognized unit must inhibit Start.
-function Quantity({
-  label,
-  value,
-  unit = "",
-  set,
-  disabled = false,
-  integer = false,
-}: {
-  label: string;
-  value: number;
-  unit?: string;
-  set: (n: number) => void;
-  disabled?: boolean;
-  integer?: boolean;
-}) {
-  const [buffer, write] = useState<{
-    raw: string;
-    parsed: number;
-    unit: string;
-  }>();
-  const valid = Number.isFinite(value);
-  const raw =
-    buffer && buffer.unit === unit && Object.is(value, buffer.parsed)
-      ? buffer.raw
-      : valid
-        ? exactQuantity(value, unit)
-        : "";
-  return (
-    <Field label={label}>
-      <input
-        className="quantity"
-        inputMode="text"
-        autoComplete="off"
-        spellCheck={false}
-        aria-invalid={!valid}
-        style={!valid ? { borderColor: "#d34d48" } : undefined}
-        title={
-          unit
-            ? (valid ? raw + " · " : "") +
-              "Base unit " +
-              unit +
-              " · SI prefixes accepted with unit"
-            : undefined
-        }
-        disabled={disabled}
-        value={raw}
-        onFocus={(e) => e.target.select()}
-        onBlur={() => {
-          if (valid) write(undefined);
-        }}
-        onChange={(e) => {
-          const text = e.target.value;
-          const n = parse(text.replace("−", "-"), unit);
-          const parsed = integer && !Number.isInteger(n) ? NaN : n;
-          write({ raw: text, parsed, unit });
-          set(parsed);
-        }}
-      />
-    </Field>
   );
 }
 
@@ -412,7 +346,9 @@ function Time({ c, patch, canFast }: Edit & { canFast: boolean }) {
           })
         }
       />
-      <div className={c.fast_acquisition ? "pair" : "triple"}>
+      <div
+        className={"parameterBank " + (c.fast_acquisition ? "pair" : "triple")}
+      >
         <Quantity
           label="Bias"
           unit={source(c)}
@@ -435,16 +371,22 @@ function Time({ c, patch, canFast }: Edit & { canFast: boolean }) {
           />
         )}
       </div>
-      <Check
-        label="Run until stopped"
-        on={c.continuous_time}
-        set={(v) => patch({ continuous_time: v })}
-      />
-      {c.fast_acquisition && (
-        <small className="muted">
-          0.1 NPLC · Best effort, variable sample intervals
+      <div className="timePolicy between">
+        <Check
+          label="Run until stopped"
+          on={c.continuous_time}
+          set={(v) => patch({ continuous_time: v })}
+        />
+        <small
+          title={
+            c.fast_acquisition
+              ? "0.1 NPLC · Best effort, variable sample intervals"
+              : undefined
+          }
+        >
+          {c.fast_acquisition ? "Best effort" : "Scheduled"}
         </small>
-      )}
+      </div>
       {c.custom_acquisition && <Custom c={c} patch={patch} />}
     </>
   );
@@ -460,13 +402,39 @@ function Reverse({ c, patch }: Edit) {
   );
 }
 
+function Wiring({ c, patch }: Edit) {
+  return (
+    <div className="pair setupRouting">
+      <Field label="Terminals">
+        <select
+          value={c.terminal}
+          onChange={(e) => patch({ terminal: e.target.value })}
+        >
+          <option value="REAR">Rear</option>
+          <option value="FRON">Front</option>
+        </select>
+      </Field>
+      <Field label="Sense">
+        <select
+          value={c.sense_mode}
+          onChange={(e) => patch({ sense_mode: e.target.value })}
+        >
+          <option value="2W">2-wire</option>
+          <option value="4W">4-wire</option>
+        </select>
+      </Field>
+    </div>
+  );
+}
+
 function Ranges({ c, patch }: Edit) {
   return (
     <details className="options">
       <summary>
         Ranges &amp; timing{" "}
         <span>
-          {Number.isFinite(c.nplc) ? c.nplc : "—"} NPLC · {wire(c)}
+          {Number.isFinite(c.nplc) ? c.nplc : "—"} NPLC ·{" "}
+          {Number.isFinite(c.delay_s) ? fmt(c.delay_s, "s") : "—"} delay
         </span>
       </summary>
       <div className="stack">
@@ -484,26 +452,6 @@ function Ranges({ c, patch }: Edit) {
             value={c.delay_s}
             set={(v) => patch({ delay_s: v })}
           />
-        </div>
-        <div className="pair">
-          <Field label="Terminals">
-            <select
-              value={c.terminal}
-              onChange={(e) => patch({ terminal: e.target.value })}
-            >
-              <option value="REAR">Rear</option>
-              <option value="FRON">Front</option>
-            </select>
-          </Field>
-          <Field label="Sense">
-            <select
-              value={c.sense_mode}
-              onChange={(e) => patch({ sense_mode: e.target.value })}
-            >
-              <option value="2W">2-wire</option>
-              <option value="4W">4-wire</option>
-            </select>
-          </Field>
         </div>
         <div className="rangeFields">
           <div className="pair">
@@ -741,23 +689,7 @@ export function Setup({
               }
             />
           </div>
-          <div className="pair electrical">
-            <Field label="Source → Measure">
-              <select
-                value={c.mode}
-                onChange={(e) => switchMode(e.target.value as Config["mode"])}
-              >
-                <option value="VOLT">Voltage → Current</option>
-                <option value="CURR">Current → Voltage</option>
-              </select>
-            </Field>
-            <Quantity
-              label="Compliance"
-              unit={measure(c)}
-              value={draft.compliance}
-              set={(v) => patch({ compliance: v })}
-            />
-          </div>
+          <Electrical c={draft} patch={patch} switchMode={switchMode} />
           <section className="programControls stack">
             {c.sweep_kind === "STEP" && (
               <>
@@ -767,26 +699,7 @@ export function Setup({
                   </strong>
                   <Reverse c={c} patch={patch} />
                 </div>
-                <div className="triple">
-                  <Quantity
-                    label="Start"
-                    unit={source(c)}
-                    value={c.start}
-                    set={(v) => patch({ start: v })}
-                  />
-                  <Quantity
-                    label="Stop"
-                    unit={source(c)}
-                    value={c.stop}
-                    set={(v) => patch({ stop: v })}
-                  />
-                  <Quantity
-                    label="Step"
-                    unit={source(c)}
-                    value={c.step}
-                    set={(v) => patch({ step: v })}
-                  />
-                </div>
+                <SweepFields c={c} patch={patch} />
               </>
             )}
             {c.sweep_kind === "TIME" && (
@@ -819,22 +732,9 @@ export function Setup({
             )}
             <Preview key={c.sweep_kind} b={b} />
           </section>
+          <Wiring c={c} patch={patch} />
           <Ranges c={c} patch={patch} />
-          <div className="pair runLabels">
-            <Field label="Device">
-              <input
-                value={draft.device_name}
-                onChange={(e) => patch({ device_name: e.target.value })}
-              />
-            </Field>
-            <Field label="Operator">
-              <input
-                value={draft.operator}
-                placeholder="Optional"
-                onChange={(e) => patch({ operator: e.target.value })}
-              />
-            </Field>
-          </div>
+          <RunLabels c={draft} patch={patch} />
         </fieldset>
       </div>
       <DraftChanges b={b} />

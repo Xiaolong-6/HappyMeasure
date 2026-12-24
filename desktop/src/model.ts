@@ -379,11 +379,17 @@ export function storageState(t: Trace) {
   if (t.loadedFrom) return t.loadedFrom === "CSV" ? "Imported" : "Restored";
   return t.points.length ? "In memory" : "No data";
 }
+// The last point of a return sweep is the start. Check the requested stop
+// against the validated turning point, including non-divisible grids.
+export function stepEndpoint(c: Config, plan?: Plan) {
+  if (c.sweep_kind !== "STEP") return;
+  return !c.hysteresis ? plan?.last : c.start <= c.stop ? plan?.max : plan?.min;
+}
 export function programEnd(c: Config, plan?: Plan) {
-  return c.sweep_kind === "STEP" &&
-    plan?.last != null &&
-    Math.abs(plan.last - c.stop) > Math.max(Math.abs(c.step) * 1e-8, 1e-18)
-    ? "Last " + fmt(plan.last, source(c))
+  const end = stepEndpoint(c, plan);
+  return end != null &&
+    Math.abs(end - c.stop) > Math.max(Math.abs(c.step) * 1e-8, 1e-18)
+    ? (c.hysteresis ? "Turn " : "Last ") + fmt(end, source(c))
     : null;
 }
 export function outputLabel(

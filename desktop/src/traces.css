@@ -7,12 +7,18 @@
   background: var(--paper);
 }
 .traceBar {
-  height: 42px;
+  height: 40px;
+  position: relative;
   padding-inline: 10px 14px;
 }
 .traceBar svg {
   width: 15px;
   height: 15px;
+}
+.historyControls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 .trace-title {
   color: var(--ink);
@@ -28,12 +34,9 @@
   display: none;
 }
 .trace-title span {
-  font-size: 12px;
-  color: var(--mid);
-  font-weight: 600;
-  background: var(--base);
-  padding: 4px 6px;
-  border-radius: 5px;
+  font: 500 12px var(--mono);
+  color: var(--muted);
+  padding-left: 1px;
 }
 .traceTools,
 .traceExport {
@@ -43,9 +46,13 @@
 .traceTools button {
   color: var(--mid);
   height: 30px;
-  padding-inline: 8px;
+  padding-inline: 9px;
   gap: 6px;
   font-size: 12px;
+}
+.traceTools .workflowAction {
+  color: var(--ink);
+  font-weight: 600;
 }
 .traceTools button:not(:disabled):hover,
 .trace-table button:not(:disabled):hover,
@@ -62,7 +69,7 @@
 .traceExport {
   position: relative;
   margin-left: 6px;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--tint);
 }
 .traceExport button {
@@ -73,15 +80,15 @@
   border-color: color-mix(in srgb, var(--teal) 35%, var(--edge));
 }
 .traceExport .scopeId {
-  display: none;
+  font: 600 12px var(--mono);
 }
 .traceExport .export-selected {
-  border-radius: 6px 0 0 6px;
+  border-radius: 5px 0 0 5px;
   padding-inline: 10px;
 }
 .traceExport .exportToggle {
   padding-inline: 6px;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 5px 5px 0;
   border-left: 0;
 }
 .exportOptions {
@@ -94,14 +101,28 @@
   border: 1px solid var(--line);
   padding: 5px;
   box-shadow: 0 6px 18px #10263424;
-  min-width: 190px;
+  min-width: 238px;
+}
+.exportHint {
+  padding: 6px 7px 10px 7px;
+  color: var(--mid);
+  font-size: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.exportOptions small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 450;
+  font-size: 11.5px;
+  color: var(--mid);
 }
 .exportOptions button {
   width: 100%;
   justify-content: flex-start;
   color: var(--ink);
-  height: 35px;
+  height: 49px;
   gap: 9px;
+  text-align: left;
 }
 .exportOptions b {
   margin-left: auto;
@@ -109,7 +130,7 @@
   color: var(--mid);
 }
 .traces .scrollTable {
-  max-height: calc(27px + 34px * var(--rows));
+  max-height: calc(27px + 33px * var(--rows));
   scroll-padding-top: 27px;
 }
 .trace-table {
@@ -117,7 +138,7 @@
 }
 .trace-table th,
 .trace-table td {
-  padding: 0 9px;
+  padding: 0 8px;
 }
 .trace-table th {
   font-size: 11.5px;
@@ -125,7 +146,10 @@
   font-weight: 580;
 }
 .trace-table td {
-  height: 34px;
+  height: 33px;
+}
+.trace-table th:first-child {
+  padding-left: 15px;
 }
 .trace-table tr > :where(:first-child, :last-child) {
   width: 1%;
@@ -137,8 +161,58 @@
   padding-left: 0;
 }
 .trace-table td:first-child .row {
-  gap: 0;
+  gap: 3px;
 }
+.trace-table .eye {
+  gap: 5px;
+  justify-content: flex-start;
+}
+.trace-table .eye small {
+  font-weight: 500;
+  min-width: 43px;
+  text-align: left;
+}
+.trace-table
+  :is(
+    [data-column="Points"],
+    [data-column="Time"],
+    [data-column="NPLC"],
+    [data-column="Limit"]
+  ) {
+  text-align: right;
+}
+.trace-table
+  td:is(
+    [data-column="Points"],
+    [data-column="Time"],
+    [data-column="NPLC"],
+    [data-column="Limit"]
+  ) {
+  color: var(--ink);
+  font-size: 12px;
+}
+.trace-table [data-column="Time"] {
+  padding-right: 16px;
+}
+.trace-table .storage span {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  gap: 6px;
+}
+.trace-table .storage svg {
+  color: var(--muted);
+  width: 14px;
+  height: 14px;
+}
+.trace-table .storage.attention svg,
+.trace-table [data-state="running"] .storage svg {
+  color: currentColor;
+}
+.trace-table [data-state="running"] .storage:not(.attention) {
+  color: var(--green);
+}
+
 .trace-table tbody tr {
   cursor: pointer;
 }
@@ -169,12 +243,19 @@
 .trace-table .pinTrace[aria-pressed="false"] {
   color: var(--muted);
 }
-.trace-table [data-visible="true"] td:first-child .row button:first-child {
-  color: var(--green);
+.trace-table [data-display="Shown"] .eye svg {
+  color: var(--teal);
 }
+.trace-table [data-visible="false"] .eye {
+  color: var(--muted);
+}
+.trace-table [data-display="Other axis"] .eye small {
+  font-weight: 600;
+}
+
 .trace-table .trace-name {
   font-size: 13px;
-  max-width: clamp(168px, 21cqw, 310px);
+  max-width: clamp(162px, 20cqw, 340px);
   padding-inline: 0;
   gap: 7px;
   color: var(--ink);
@@ -200,7 +281,8 @@
   border-radius: 2px;
 }
 .trace-table [data-visible="false"] .trace-name i {
-  opacity: 0.35;
+  opacity: 0.46;
+  mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
 }
 .trace-table [data-visible="false"] .trace-name b {
   color: var(--mid);
@@ -261,23 +343,27 @@
     --rows: 1;
   }
 }
-@container (max-width:910px) {
-  .traceExport .scopeId {
-    display: inline;
+@container (max-width:985px) {
+  .historyControls {
+    gap: 5px;
   }
   .traceTools button {
     padding-inline: 5px;
     gap: 4px;
   }
-  .traceTools:not(.empty) > .columnPicker span,
-  .traceTools .scopeLabel {
+  .traceTools:not(.empty) > .columnPicker span {
     display: none;
   }
   .trace-table :is(th, td) {
     padding-inline: 5px;
   }
 }
-@container (max-width:755px) {
+@container (max-width:835px) {
+  .traceTools > button.workflowAction svg {
+    display: none;
+  }
+}
+@container (max-width:740px) {
   .traceTools:not(.empty) > button:not(.workflowAction) span {
     display: none;
   }
@@ -286,8 +372,8 @@
   }
 }
 @container (max-width:590px) {
-  .traceTools > button.workflowAction svg {
-    display: none;
+  .historyControls {
+    gap: 0;
   }
   .trace-title {
     gap: 4px;
@@ -344,6 +430,9 @@
     flex: 1;
     min-width: 0;
   }
+  .trace-table td:first-child .row {
+    gap: 0;
+  }
   .trace-table .compareCell {
     margin-right: 4px;
   }
@@ -373,6 +462,17 @@
     content: " pts";
   }
 }
+@container (max-width:635px) {
+  .trace-table [data-display="Shown"] .eye small {
+    display: none;
+  }
+  .trace-table .eye small {
+    min-width: 0;
+  }
+  .traceTools .export-selected > svg {
+    display: none;
+  }
+}
 @container (max-width:510px) {
   .trace-table td button {
     padding-inline: 3px;
@@ -389,10 +489,27 @@
   }
 }
 @container (max-width:480px) {
+  .trace-table .storage:not(.attention) svg {
+    display: none;
+  }
   .traceTools > button.workflowAction svg {
     display: inline;
   }
   .traceTools > button.workflowAction span {
     display: none;
+  }
+}
+@container (max-width:420px) {
+  .traceTools .export-selected {
+    padding-inline: 3px;
+  }
+  .traceTools .exportToggle {
+    padding-inline: 4px;
+  }
+  .traceTools button {
+    padding-inline: 4px;
+  }
+  .traceTools .toolDivider {
+    margin-inline: 0;
   }
 }

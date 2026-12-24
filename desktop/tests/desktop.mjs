@@ -46,7 +46,8 @@ let modelSelected = null;
 let page, browser, server, run, saved, failure;
 let closing = false,
   cancelOnce = false,
-  imageHeight = 0;
+  imageHeight = 0,
+  imageWidth = 0;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -188,6 +189,7 @@ async function save(name, bytes) {
   }
   if (name.endsWith(".png")) {
     imageHeight = Buffer.from(bytes).readUInt32BE(20);
+    imageWidth = Buffer.from(bytes).readUInt32BE(16);
     return "plot.png";
   }
   check(/\.csv$/i.test(name), "Expected a CSV export");
@@ -956,7 +958,20 @@ async function exercise() {
   stage = "Adaptive";
   await button(".modes", /^\s*Adaptive\s*$/i).click();
   await fill(/Device/i, "D1 · Adaptive");
+  await ready();
+  await ui(".nextPreview").click();
+  await ui(".planPane .planView canvas").waitFor();
+  await page.mouse.move(2, 2);
+  await capture("Plan-Split");
+  const measured = await ui(".plotGrid canvas").evaluate(
+    (canvas) => canvas.width,
+  );
+  imageWidth = 0;
+  await ui("[title='Save plot']").click();
+  await until(() => imageWidth > 0, "measured plot export");
+  check(imageWidth === measured, "Plan included in measured export");
   await start();
+  await ui(".planPane").waitFor({ state: "detached" });
   await finished();
   await capture("Adaptive");
 

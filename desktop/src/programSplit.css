@@ -1,0 +1,167 @@
+/* The history stays full-width, so adding a plan never changes its columns. */
+.workspace {
+  container-name: desk;
+}
+.plotGroup,
+.readingPane,
+.planPane {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  position: relative;
+}
+.readingPane,
+.planPane {
+  container-type: inline-size;
+  flex-direction: column;
+}
+.planPane {
+  background: var(--paper);
+  min-width: 306px;
+}
+.withPlan .readingPane {
+  flex: 0 1 auto;
+  min-width: 400px;
+}
+.planGrip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 11px;
+  cursor: col-resize;
+  touch-action: none;
+  color: var(--muted);
+  background: linear-gradient(
+    to right,
+    transparent 5px,
+    var(--line) 5px,
+    var(--line) 6px,
+    transparent 6px
+  );
+  outline-offset: -2px;
+}
+.planGrip svg {
+  width: 12px;
+  height: 29px;
+  background: var(--paper);
+}
+.planGrip:hover,
+.planGrip:focus-visible {
+  background: var(--mint);
+  color: var(--teal);
+}
+.plotBar .viewButtons .nextPreview {
+  display: flex;
+  align-self: center;
+  height: 29px;
+  border: 1px solid var(--line);
+  padding-inline: 9px;
+  border-radius: 6px;
+  gap: 6px;
+  margin-right: 9px;
+  font-size: 12px;
+}
+.nextPreview svg {
+  color: var(--teal);
+  width: 15px;
+  height: 15px;
+}
+.plotBar .viewButtons .nextPreview[aria-pressed="true"] {
+  background: var(--mint);
+  border-color: var(--teal);
+}
+.plotBar .viewButtons .nextPreview[aria-pressed="true"]::after {
+  display: none;
+}
+@container (max-width:850px) {
+  .nextPreview span span,
+  .readingPane .controls button[title="Plot options"] span {
+    display: none;
+  }
+  .readingPane .plotBar {
+    padding-inline: 9px;
+  }
+  .readingPane .viewButtons button {
+    padding-inline: 8px;
+  }
+  .readingPane .controls button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width:685px) {
+  .readingPane .controls button[title="Save plot"] span {
+    display: none;
+  }
+  .plotBar .viewButtons .nextPreview {
+    padding-inline: 7px;
+    margin-right: 4px;
+  }
+}
+@container (max-width:580px) {
+  .readingPane .controls button[title="Fit axes"] span {
+    display: none;
+  }
+  .readingPane .viewButtons button {
+    padding-inline: 6px;
+  }
+  .readingPane .plotBar .controls button {
+    padding-inline: 5px;
+    margin-left: 0;
+  }
+  .readingPane .controls button::before {
+    display: none;
+  }
+}
+@container (max-width:515px) {
+  .readingPane .nextPreview > svg,
+  .readingPane .controls button[title="A/B cursors"] span {
+    display: none;
+  }
+  .readingPane .plotBar {
+    padding-inline: 5px;
+  }
+  .readingPane .viewButtons button {
+    padding-inline: 5px;
+  }
+}
+@container (max-width:440px) {
+  .readingPane .nextPreview > span {
+    display: none;
+  }
+  .readingPane .nextPreview > svg {
+    display: block;
+  }
+  .readingPane .plotBar .controls button {
+    padding-inline: 4px;
+  }
+  .readingPane .viewButtons button {
+    padding-inline: 4px;
+    font-size: 11.5px;
+  }
+  .plotBar .viewButtons .nextPreview {
+    padding-inline: 5px;
+    margin-right: 1px;
+  }
+}
+.planBar .backText {
+  display: none;
+}
+@container desk (max-width:740px) {
+  .withPlan .readingPane {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    min-width: 0;
+    visibility: hidden;
+  }
+  .planGrip {
+    display: none;
+  }
+  .planBar .backText {
+    display: inline;
+  }
+  .planPane {
+    min-width: 0;
+  }
+}

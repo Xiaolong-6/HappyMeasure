@@ -1,5 +1,6 @@
 import { inspectTraceActions } from "./trace-workflows.mjs";
 import assert from "node:assert/strict";
+import { inspectProgram } from "./program-workflows.mjs";
 import { inspectLegend } from "./curve-workflows.mjs";
 
 // The two traces are deliberately from different models. Selecting, pinning
@@ -62,6 +63,7 @@ export async function inspectTraces(page, capture) {
   await row.locator('[title="Show trace"]').click();
   await clear();
   await capture("Dual-Cursor");
+  await inspectProgram(page, capture);
   await inspectLegend(page);
   await byTitle("Clear cursors").click();
   assert.equal(await deltas.count(), 0);
@@ -92,6 +94,8 @@ export async function inspectLive(page) {
   await monitor.waitFor();
   assert.match(await monitor.innerText(), /Mean rate/);
   await monitor.locator(".timingChart").waitFor();
+  await monitor.locator(".signalStats").waitFor();
+  assert.equal(await page.locator(".planPane").count(), 0);
   await page.locator("footer progress").waitFor();
   assert.doesNotMatch(await page.locator(".meter").innerText(), /No live data/);
   await monitor.getByText("View setup").click();

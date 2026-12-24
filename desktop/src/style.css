@@ -10,17 +10,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .app {
-  --ink: #192f40;
-  --mid: #425a6c;
-  --muted: #607588;
+  --ink: #132d40;
+  --mid: #38536a;
+  --muted: #546d80;
   --edge: #dce4ea;
   --line: #cbd6df;
   --paper: white;
   --base: #f3f6f8;
-  --soft: #f7f9fa;
+  --soft: #f7f9fb;
   --teal: #007871;
-  --green: #006f69;
-  --mint: #e2f5f1;
+  --green: #006c61;
+  --mint: #ddf5ef;
   --tint: #f0faf8;
   --error: #ac382f;
   --redbg: #ffede9;
@@ -185,10 +185,12 @@ header {
   align-items: center;
   padding: 0 16px;
   gap: 9px;
-  min-height: 57px;
+  min-height: 49px;
+  color: #e7f2f8;
+  background: #102a38;
   z-index: 5;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid #ffffff19;
 }
 .brand {
   display: flex;
@@ -197,18 +199,18 @@ header {
   font-size: 18px;
   font-weight: 760;
   letter-spacing: -0.65px;
-  border-right: 1px solid var(--edge);
+  border-right: 1px solid #ffffff24;
   padding-right: 19px;
   margin-right: 6px;
 }
 .mark {
-  background: #007d75;
+  background: #67ecd1;
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  color: white;
+  color: #09303a;
 }
 .mark svg {
   width: 25px;
@@ -217,20 +219,21 @@ header {
 }
 .hardware {
   font-weight: 620;
-  color: var(--ink);
-  border-color: var(--edge);
+  color: #e0edf5;
+  border-color: #ffffff30;
   gap: 8px;
-  background: var(--soft);
+  background: #ffffff0b;
   height: 33px;
   padding: 0 10px;
 }
 .hardware svg:first-child {
-  color: var(--teal);
+  color: #70efd3;
 }
 .hardware svg:last-child {
   width: 13px;
 }
 .output {
+  color: #d5e6ee;
   font-size: 12px;
   font-weight: 600;
   gap: 6px;
@@ -239,10 +242,17 @@ header {
   width: 14px;
   stroke-width: 2.3;
 }
-.on,
-.unknown {
-  color: var(--error);
-  background: var(--redbg);
+.output.on,
+header .output.on:hover:not(:disabled) {
+  color: #fff;
+  background: #b9322e;
+  border-color: #f27b75;
+}
+.output.unknown,
+header .output.unknown:hover:not(:disabled) {
+  color: #ffe2ae;
+  background: #553712;
+  border-color: #a6752f;
 }
 .commands,
 .measureNav {
@@ -264,30 +274,26 @@ header {
   pointer-events: none;
 }
 .commands button {
+  color: #d0dee8;
   padding-inline: 11px;
   height: 35px;
   font-size: 13px;
   font-weight: 560;
 }
-.commands .selected {
-  color: var(--green);
-  background: var(--mint);
+header button:hover:not(:disabled) {
+  color: white;
+  background: #ffffff18;
 }
-.menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  border-radius: 10px;
-  padding: 6px;
-  min-width: 170px;
-  border: 1px solid var(--edge);
-  background: var(--paper);
-  box-shadow: 0 8px 26px #0f233324;
+.commands .selected,
+.commands > button[aria-expanded="true"] {
+  color: #7bfae0;
+  background: #14504f;
 }
-.menu button {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 12px;
+header .hardware:disabled {
+  opacity: 0.85;
+}
+header button:focus-visible {
+  outline-color: #80ebdd;
 }
 main {
   flex: 1;
@@ -524,6 +530,8 @@ td {
 }
 .toast:not(.warning) {
   background: #173243;
+  bottom: auto;
+  top: calc(50px + clamp(94px, 12vh, 124px) + 52px);
   color: #f8fcff;
   padding: 12px 20px;
   pointer-events: none;
@@ -691,17 +699,14 @@ header:has(.menu) {
   border: 0;
   border-bottom: 1px solid var(--edge);
   border-radius: 0;
-  background: var(--soft);
+  background: #153341;
   box-shadow: none;
 }
 .commands .menu button {
   width: auto;
   gap: 7px;
 }
-.commands > button[aria-expanded="true"] {
-  background: var(--mint);
-  color: var(--teal);
-}
+
 @media (min-height: 850px) {
   .editor:has([aria-label="Start row 1"]) fieldset.stack {
     gap: 10px;

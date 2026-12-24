@@ -12,13 +12,14 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | Component | Responsibility |
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
-| `Setup.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
-| `SourcePreview.tsx` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. |
+| `Setup.tsx`, `SetupInputs.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
+| `SourcePreview.tsx`, `programSteps.ts` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. Only full adjacent samples support step labels. |
+| `ProgramSplit.tsx` | Keep canvas controllers mounted while inspecting the next run. Resize and switch panes independently of plot export and the underlying selection. |
 | `transfers.ts`, `samples.ts` | Send bounded CSV blocks, validate imported sample pages and publish three Float64 columns. Live samples append directly from ordinary poll replies. |
 | `Header.tsx`, `RunBar.tsx` | Show the selected or active readings with their source provenance, connection output state and separate next-run summary. Keep run controls and recovery actions in the footer. |
-| `Monitor.tsx`, `intervals.ts` | Scan appended timestamps incrementally for the run's longest interval. Scale the chart to the peak of the latest 120 intervals. Neither operation issues serial queries. |
+| `Monitor.tsx`, `intervals.ts` | Scan appended timestamps incrementally for the run's longest interval. Scale the chart to the peak of the latest 120 intervals. Compute bounded Time signal statistics from the measured column. These views issue no serial queries. |
 | `comparison.ts`, `CompareSettings.tsx` | Compare recorded initial configurations and active draft values in base units. Preserve missing fields and keep reference selection separate from draft origin. |
-| `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
+| `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx`, `TraceFinder.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
 | `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts`, `canvas.ts` | Project and reduce for display, render on animation frames and separate temporary highlights and cursor overlays from PNG export. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
 | `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ChartNoAxesCombined,
+  Columns2,
   BetweenVerticalStart,
   Eye,
   EyeOff,
@@ -16,6 +17,7 @@ import type { Bench } from "./useBench";
 import { usePlotCursors, CursorReadout, type PlotCursors } from "./plotCursors";
 import "./charts.css";
 import { SourcePreview } from "./SourcePreview";
+import { ProgramSplit } from "./ProgramSplit";
 import { TraceTable } from "./TraceTable";
 export { FileInput, columnNames } from "./TraceTable";
 const views: PlotView[] = ["Linear", "Log", "V/I", "dV/dI", "Time"];
@@ -104,9 +106,18 @@ function Plot({
 export function Workspace({ b }: { b: Bench }) {
   const plots = useRef<HTMLDivElement>(null);
   const [showPlan, setShowPlan] = useState(true);
-  const canPreview =
-    !b.runs.length && !b.active && !b.outputFault && !b.incomplete && b.setup;
+  const [nextOpen, openNext] = useState(false);
+  const allowPlan = !b.active && !b.outputFault && !b.incomplete;
+  const canPreview = !b.runs.length && allowPlan && b.setup;
   const planning = canPreview && showPlan && b.plot;
+  const nextAvailable = !!b.runs.length && allowPlan && b.plot;
+  const latest = b.runs[0]?.id;
+  // A new acquisition or import returns focus to data. Merely selecting
+  // a different trace or revalidating the draft must leave both panes intact.
+  useLayoutEffect(() => {
+    openNext(false);
+  }, [latest, nextAvailable]);
+  const split = nextAvailable && nextOpen;
   const visible = b.runs.filter((r) => r.visible);
   const mode = plotMode(
     visible,
@@ -201,7 +212,7 @@ export function Workspace({ b }: { b: Bench }) {
           showPlots={() => setShowPlan(false)}
         />
       ) : (
-        <>
+        <ProgramSplit b={b} open={split} close={() => openNext(false)}>
           <div className="plotBar between">
             <div
               className="row viewButtons"
@@ -217,6 +228,20 @@ export function Workspace({ b }: { b: Bench }) {
                   }}
                 >
                   Preview
+                </button>
+              )}
+              {nextAvailable && (
+                <button
+                  className="nextPreview"
+                  title="Preview next program"
+                  aria-label="Preview next program"
+                  aria-pressed={split}
+                  onClick={() => openNext(!split)}
+                >
+                  <Columns2 />
+                  <span>
+                    Next<span> program</span>
+                  </span>
                 </button>
               )}
               {views.map((v) => (
@@ -323,9 +348,9 @@ export function Workspace({ b }: { b: Bench }) {
             heldTime={heldTime}
             scrollable={scrollable}
           />
-        </>
+        </ProgramSplit>
       )}
-      <TraceTable b={b} highlight={setHighlight} />
+      <TraceTable b={b} mode={mode} highlight={setHighlight} />
     </div>
   );
 }

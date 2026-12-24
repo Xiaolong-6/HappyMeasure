@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Activity,
   BookOpen,
   ChartSpline,
   CheckCircle2,
@@ -32,6 +31,8 @@ import {
 } from "./model";
 import type { Bench } from "./useBench";
 import { Spark } from "./Setup";
+import { cursorValues, valueText } from "./plotMath";
+import { num } from "./model";
 import { plotColor } from "./PlotStatus";
 import "./instrument.css";
 const actions = [
@@ -155,8 +156,17 @@ export function Header({ b }: { b: Bench }) {
           b.info.version ? `HappyMeasure ${b.info.version}` : "HappyMeasure"
         }
       >
-        <div className="mark">
-          <Activity />
+        <div className="mark" aria-hidden="true">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            stroke="currentColor"
+          >
+            <path d="M3 19h5l4-13 6 20 4-13h6" strokeWidth="2.8" />
+            <circle cx="28" cy="13" r="2.1" fill="currentColor" stroke="none" />
+          </svg>
         </div>
         <span>HappyMeasure</span>
       </div>
@@ -193,6 +203,39 @@ export function Header({ b }: { b: Bench }) {
     </header>
   );
 }
+function Ratio({ b }: { b: Bench }) {
+  const t = b.current;
+  const last = cursorValues(t, t.points.length - 1);
+  const quotient = last?.r == null ? "— Ω" : valueText(last.r, "Ω");
+  const [digits, unit] = quotient.split(" ");
+  return (
+    <div
+      className="readout quotient"
+      title="Calculated from the displayed trace. The source column may be a setting. Undefined when current is zero."
+    >
+      <label>{b.active ? "" : "Last "}V / I · calculated</label>
+      <div className="digits">
+        <span>{digits}</span>
+        <small>{unit}</small>
+      </div>
+      <div className="subMeter">
+        {last ? (
+          <>
+            Point <b>{num(t.points.length)}</b>
+            {last.t != null && (
+              <>
+                <i />
+                {valueText(last.t, "s")}
+              </>
+            )}
+          </>
+        ) : (
+          "Awaiting reading"
+        )}
+      </div>
+    </div>
+  );
+}
 function Digits({ n, u }: { n?: number; u: string }) {
   const [digits, unit] = parts(n ?? NaN, u, true);
   return (
@@ -224,6 +267,7 @@ export function Meter({
         ? "Offline"
         : "Ready";
   const mini = !b.plot && !enlarge && !!t && t.points.length > 2;
+  const ratio = !!t && b.plot && !enlarge;
   const instrument = b.device?.label || "Disconnected";
   const prefix = live ? "" : t && pt ? "Last " : "";
   const first = !t && b.preview?.values[0];
@@ -240,7 +284,8 @@ export function Meter({
         "meter" +
         (enlarge ? " large" : "") +
         (b.outputFault ? " fault" : "") +
-        (mini ? " trend" : "")
+        (mini ? " trend" : "") +
+        (ratio ? " withRatio" : "")
       }
     >
       <div className="identity">
@@ -252,7 +297,11 @@ export function Meter({
             />
           )}
           <span>
-            {t ? "Trace " + t.no : "Instrument"}
+            {t
+              ? "Trace " + t.no
+              : b.device?.debug
+                ? "Simulation"
+                : "Instrument"}
             {t && !t.visible ? " · hidden" : ""}
           </span>
           <em className={!t && b.invalid ? "error" : state}>
@@ -273,7 +322,7 @@ export function Meter({
           {route}
         </div>
       </div>
-      <div className="readout">
+      <div className="readout sourceReading">
         <label>
           {prefix}
           {sourceLabel(c, t)}
@@ -310,6 +359,7 @@ export function Meter({
           )}
         </div>
       </div>
+      {ratio && <Ratio b={b} />}
       {mini && (
         <div className="mini">
           <Spark fill values={t.points.slice(-160).map((p) => p[1])} />

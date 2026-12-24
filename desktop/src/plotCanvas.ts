@@ -25,6 +25,14 @@ import {
 } from "./plotMath";
 import type { PlotView, PlotTrace, Extent, Series } from "./plotMath";
 
+// Link the original sample, not just the abscissa. A reversing sweep
+// can pass through the same voltage several times on distinct branches.
+export interface CursorAnchor {
+  id: string;
+  index: number;
+  x: number;
+}
+
 export interface ChartOptions {
   traces: PlotTrace[];
   view: PlotView;
@@ -126,22 +134,23 @@ export function paint(
   const extent = zoom ??
     data ?? { x: { lo: 0, hi: 1 }, y: { lo: log ? -6 : 0, hi: log ? -1 : 1 } };
   const compact = w < 390 || h < 210;
-  const font = compact ? 10 : 11.5;
-  c.font = "450 " + font + "px " + ui;
+  const font = compact ? 11 : 11.5;
+  const tickFont = "450 " + font + "px ";
+  c.font = tickFont + (log ? ui : mono);
   const yAxis = axis(
     extent.y,
     yUnit,
-    Math.max(2, Math.floor((h - 56) / (compact ? 29 : 44))),
+    Math.max(2, Math.floor((h - 65) / (compact ? 29 : 40))),
     log,
   );
   const labelWidth = Math.max(
     0,
     ...yAxis.ticks.map((t) => c.measureText(t.label).width),
   );
-  const left = Math.round(Math.min(w * 0.38, labelWidth + (compact ? 35 : 48)));
-  const right = w - (compact ? 16 : 26),
-    top = compact ? 11 : 17,
-    bottom = h - (compact ? 38 : 54);
+  const left = Math.round(Math.min(w * 0.38, labelWidth + (compact ? 19 : 25)));
+  const right = w - (compact ? 15 : 23),
+    top = compact ? 30 : 35,
+    bottom = h - (compact ? 40 : 49);
   const width = right - left,
     height = bottom - top;
   const xAxis = axis(
@@ -160,44 +169,55 @@ export function paint(
   const snap = (n: number) => (Math.floor(n * dpr) + 0.5) / dpr;
   c.lineWidth = 1 / dpr;
   c.fillStyle = ink.muted;
+  c.font = tickFont + mono;
   c.textAlign = "center";
   let prev = -Infinity;
   for (const { value, label } of xAxis.ticks) {
     const x = snap(X(value));
     line(c, x, top, x, bottom, value === 0 ? ink.zero : ink.grid);
+    line(c, x, bottom, x, bottom + 4, ink.zero);
     const size = c.measureText(label).width;
-    const center = Math.min(x, w - size / 2 - 2);
+    const center = Math.max(size / 2 + 2, Math.min(x, w - size / 2 - 2));
     if (center - size / 2 > prev + 4) {
-      c.fillText(label, center, bottom + (compact ? 11 : 15));
+      c.fillText(label, center, bottom + (compact ? 12 : 14));
       prev = center + size / 2;
     }
   }
   c.textAlign = "right";
+  if (log) c.font = tickFont + ui;
   for (const { value, label } of yAxis.ticks) {
     const y = snap(Y(value));
     line(c, left, y, right, y, !log && value === 0 ? ink.zero : ink.grid);
-    c.fillText(label, left - (compact ? 7 : 11), y, Math.max(1, left - 20));
+    line(c, left - 4, y, left, y, ink.zero);
+    c.fillText(label, left - (compact ? 8 : 10), y, Math.max(1, left - 12));
   }
-  c.strokeStyle = ink.border;
-  c.strokeRect(snap(left), snap(top), width, height);
+  line(c, snap(left), top, snap(left), snap(bottom), ink.zero);
+  line(c, left, snap(bottom), right, snap(bottom), ink.zero);
   c.fillStyle = ink.fg;
-  c.font = "550 " + (font + 1) + "px " + ui;
+  c.font = "560 " + (font + 1) + "px " + ui;
   c.textAlign = "center";
+  const xTitle = index
+    ? "Point index · " + (reason || "Timing unavailable").toLowerCase()
+    : xLabel + (xAxis.unit ? " (" + xAxis.unit + ")" : "");
+  c.fillText(xTitle, left + width / 2, h - (compact ? 10 : 14), width);
+  // Keep the quantity and engineering unit horizontal, even in a short
+  // multi-view pane. No labels or zoom controls cover sample geometry.
+  c.textAlign = "left";
+  const inset = compact ? 10 : 15;
+  const headingWidth = Math.max(40, w - 2 * inset - (zoom ? 118 : 0));
+  const mixed = traces.some((t) => t.mode !== mode);
+  const title = view === "dV/dI" && headingWidth < 285 ? "dV/dI" : yLabel;
+  const sourceNote = mixed
+    ? " · " + (mode === "VOLT" ? "V" : "I") + " source only"
+    : "";
+  c.font = "610 " + (font + 1) + "px " + ui;
   c.fillText(
-    index
-      ? "Point index · " + (reason || "Timing unavailable").toLowerCase()
-      : xLabel + (xAxis.unit ? " (" + xAxis.unit + ")" : ""),
-    left + width / 2,
-    h - (compact ? 10 : 15),
-    width,
+    title + " (" + yAxis.unit + ")" + (log ? " · log" : "") + sourceNote,
+    inset,
+    compact ? 14 : 16,
+    headingWidth,
   );
-  c.save();
-  c.translate(compact ? 11 : 19, top + height / 2);
-  c.rotate(-Math.PI / 2);
-  if (height > 74)
-    c.fillText(yLabel + " (" + yAxis.unit + ")", 0, 0, height + 10);
-  else c.fillText(yAxis.unit, 0, 0);
-  c.restore();
+  c.textAlign = "center";
 
   const pixelKey = [left, dx, extent.x.lo, width].join("/");
   const samples = new Map<Series, number[] | null>();
@@ -281,20 +301,6 @@ export function paint(
       c.fillText(hint, xx, yy + 12, box - 6);
     }
   }
-  if (traces.some((t) => t.mode !== mode)) {
-    c.fillStyle = ink.hint;
-    c.fillRect(left + 6, top + 6, Math.min(width - 12, 182), 23);
-    c.textAlign = "left";
-    c.fillStyle = ink.fg;
-    c.font = "500 11px " + ui;
-    c.fillText(
-      (mode === "VOLT" ? "Voltage" : "Current") + " source traces only",
-      left + 12,
-      top + 18,
-      width - 24,
-    );
-  }
-
   // Hit testing for selecting curves follows the displayed polyline, including
   // sparse segments. Measurements always snap to original samples below.
   function pickCurve(point: Point) {
@@ -336,19 +342,28 @@ export function paint(
     return id;
   }
 
-  function pickSample(point: Point | null, linked?: number) {
-    if (!data || (linked == null && (!point || !inside(point)))) return;
-    const target = linked ?? extent.x.lo + (point!.x - left) * dx;
+  function pickSample(point: Point | null, linked?: CursorAnchor) {
+    if (!data) return;
+    if (linked) {
+      const s = series.find((t) => t.trace.id === linked.id);
+      if (!s) return;
+      const i = linked.index - s.start;
+      if (s.x[i] === linked.x && inside({ x: X(s.x[i]), y: Y(s.y[i]) }))
+        return { s, i };
+      // A ratio or derivative may be undefined at precisely this sample.
+      return;
+    }
+    if (!point || !inside(point)) return;
+    const target = extent.x.lo + (point.x - left) * dx;
     let selected: { s: Series; i: number } | undefined;
     let distance = Infinity;
     const lock = options.cursors?.pair?.id;
     for (const s of series) {
-      if (lock && lock !== s.trace.id && !point) continue;
       const hit = sampleAt(
         s,
         extent,
         target,
-        point ? extent.y.lo + (bottom - point.y) * dy : undefined,
+        extent.y.lo + (bottom - point.y) * dy,
         dx,
         dy,
       );
@@ -385,9 +400,7 @@ export function paint(
       const color = colors[j];
       const labelX = Math.max(left + 10, Math.min(right - 10, x));
       const other = placed.find((p) => Math.abs(labelX - p.x) < 22);
-      const lower = other
-        ? other.y === top + 12
-        : y - top < 30 || (zoom && right - labelX < 132);
+      const lower = other ? other.y === top + 12 : y - top < 30;
       const labelY = lower ? bottom - 12 : top + 12;
       placed.push({ x: labelX, y: labelY });
       o.lineWidth = 1.2;
@@ -405,7 +418,31 @@ export function paint(
     o.restore();
   }
 
-  function cursor(point: Point | null, linked?: number) {
+  // Prefer empty corners. Bound the work to 64 guide points per trace,
+  // independent of acquisition length. This never changes the snap result.
+  function covered(bx: number, by: number, bw: number, bh: number) {
+    const within = (x: number, y: number) =>
+      x >= bx - 6 && x <= bx + bw + 6 && y >= by - 6 && y <= by + bh + 6;
+    let score = 0;
+    for (const s of series) {
+      const ids = samples.get(s);
+      const n = ids?.length ?? s.x.length;
+      for (let j = 0; j < n; j += Math.ceil(n / 64)) {
+        const i = ids ? ids[j] : j;
+        if (within(X(s.x[i]), Y(s.y[i]))) score++;
+      }
+      const pair = options.cursors?.pair;
+      if (pair?.id === s.trace.id)
+        for (const pin of [pair.a, pair.b]) {
+          if (pin === undefined) continue;
+          const i = pin - s.start;
+          if (within(X(s.x[i]), Y(s.y[i]))) score += 65 * series.length;
+        }
+    }
+    return score;
+  }
+
+  function cursor(point: Point | null, linked?: CursorAnchor) {
     o.clearRect(0, 0, w, h);
     const pair = options.cursors?.pair;
     // Keep persistent emphasis on the overlay only, so PNG exports always
@@ -431,47 +468,74 @@ export function paint(
     const source = s.x[i];
     const equal = (a: number, b: number) =>
       Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
-    if (linked != null && (!s.monotone || !equal(source, linked))) return;
+    const anchor = { id: s.trace.id, index: s.start + i, x: source };
     const posX = X(source),
       posY = Y(s.y[i]);
     o.save();
-    o.lineWidth = 1;
-    o.setLineDash([4, 4]);
-    line(o, posX, top, posX, bottom, ink.cross);
-    if (point) line(o, left, posY, right, posY, ink.cross);
+    o.lineWidth = Math.max(1, Math.round(dpr)) / dpr;
+    o.setLineDash([3, 4]);
+    line(o, snap(posX), top, snap(posX), bottom, ink.cross);
+    line(o, left, snap(posY), right, snap(posY), ink.cross);
     o.setLineDash([]);
-    if (options.cursors?.active) {
-      dot(o, posX, posY, 4.7, s.trace.color, ink.bg);
-      o.restore();
-      return s.monotone ? source : undefined;
-    }
+
     const hits: { no: string; name: string; color: string; value: number }[] =
       [];
     for (const t of series) {
-      if (s !== t && !(s.monotone && t.monotone)) continue;
+      if (s !== t && (options.cursors?.active || !(s.monotone && t.monotone)))
+        continue;
       const k = s === t ? i : nearest(t.x, source);
       if (!equal(t.x[k], source) || !Number.isFinite(t.y[k])) continue;
       const py = Y(t.y[k]);
-      if (py >= top && py <= bottom)
-        dot(o, posX, py, 4.7, t.trace.color, ink.bg);
+      if (t !== s && py >= top && py <= bottom)
+        dot(o, posX, py, 4, t.trace.color, ink.bg);
       const no = t.trace.no ?? t.trace.id;
-      hits.push({
+      const row = {
         no,
         name: no + " · " + t.trace.name,
         color: t.trace.color,
-        value: log ? 10 ** t.y[k] : t.y[k],
-      });
+        value: log ? Math.abs(t.trace.points.at(t.start + k)![1]) : t.y[k],
+      };
+      if (s === t) hits.unshift(row);
+      else hits.push(row);
     }
+    dot(o, posX, posY, 5, s.trace.color, ink.bg);
+    dot(o, posX, posY, 1.8, ink.bg);
     const delta =
       series.length === 2 && view === "Linear" ? difference(hits) : null;
     if (delta) hits.push({ no: "", color: "", ...delta });
-    const rows = Math.min(hits.length, Math.floor((height - 54) / 22), 6);
-    if (rows > 0 && width >= 205) {
-      const bw = Math.min(244, width - 16);
-      const bx = posX > (right + left) / 2 ? left + 8 : right - bw - 8;
-      const by = top + 8;
+    // Keep the snapped sample visible. On small split plots the readout
+    // fits above or below the point when neither side has enough room.
+    const bw = Math.min(253, width - 12);
+    const horizontal = Math.max(right - posX, posX - left) >= bw + 17;
+    const room = horizontal
+      ? height - 14
+      : Math.max(bottom - posY, posY - top) - 13;
+    const rows = Math.min(hits.length, Math.floor((room - 30) / 21), 6);
+    if (rows > 0 && bw >= 155) {
+      const bh = 30 + rows * 21;
+      const sides = [left + 6, right - bw - 6];
+      if (posX < (right + left) / 2) sides.reverse();
+      let bx = sides[0],
+        by = top + 6,
+        best = Infinity;
+      for (const x of sides)
+        for (const y of [top + 6, bottom - bh - 6]) {
+          if (
+            posX > x - 7 &&
+            posX < x + bw + 7 &&
+            posY > y - 7 &&
+            posY < y + bh + 7
+          )
+            continue;
+          const score = covered(x, y, bw, bh);
+          if (score < best) {
+            bx = x;
+            by = y;
+            best = score;
+          }
+        }
       o.beginPath();
-      o.roundRect(bx, by, bw, 36 + rows * 22, 7);
+      o.roundRect(bx, by, bw, bh, 6);
       o.fillStyle = ink.bg;
       o.shadowColor = "#12293926";
       o.shadowBlur = 10;
@@ -484,45 +548,58 @@ export function paint(
       o.stroke();
       o.textAlign = "left";
       o.fillStyle = ink.fg;
+      const label =
+        bw >= 214
+          ? xLabel
+          : view === "Time"
+            ? "t"
+            : mode === "VOLT"
+              ? "V"
+              : "I";
       o.fillText(
-        xLabel + "   " + (index ? String(source) : valueText(source, xUnit)),
+        index ? "Point index" : label + "   " + valueText(source, xUnit),
         bx + 12,
-        by + 17,
+        by + 14,
         bw - 78,
       );
       o.textAlign = "right";
       o.fillStyle = ink.muted;
       o.font = "500 11px " + mono;
-      o.fillText("#" + (s.start + i + 1), bx + bw - 11, by + 17, 60);
+      o.fillText("#" + (s.start + i + 1), bx + bw - 11, by + 14, 60);
       for (let n = 0; n < rows; n++) {
         const { name, color, value } = hits[n];
-        const y = by + 39 + n * 22;
+        const y = by + 35 + n * 21;
         if (color) dot(o, bx + 15, y, 3.8, color);
         else line(o, bx + 10, y - 11, bx + bw - 10, y - 11, ink.grid);
         o.textAlign = "left";
-        o.font = "500 11.5px " + ui;
-        o.fillStyle = ink.muted;
+        const text = valueText(value, yUnit);
+        const valueFont = (n === 0 ? "600" : "500") + " 12px " + mono;
+        o.font = valueFont;
+        const space =
+          bw - Math.min(108, o.measureText(text).width) - (color ? 43 : 30);
+        o.font = (n === 0 ? "600" : "500") + " 11.5px " + ui;
+        o.fillStyle = n === 0 ? ink.fg : ink.muted;
         let label = color ? name.slice(0, 30) : name;
         while (
           color &&
           label.length > 1 &&
-          o.measureText(label).width > bw - 146
+          o.measureText(label + "…").width > space
         )
           label = label.slice(0, -1);
         o.fillText(
           label + (label === name ? "" : "…"),
           bx + (color ? 25 : 12),
           y,
-          bw - (color ? 146 : 134),
+          space,
         );
         o.textAlign = "right";
-        o.font = "550 12px " + mono;
+        o.font = valueFont;
         o.fillStyle = ink.fg;
-        o.fillText(valueText(value, yUnit), bx + bw - 11, y, 110);
+        o.fillText(text, bx + bw - 11, y, 108);
       }
     }
     o.restore();
-    return s.monotone ? source : undefined;
+    return anchor;
   }
 
   function zoomAt(

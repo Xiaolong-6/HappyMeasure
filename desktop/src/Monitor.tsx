@@ -4,14 +4,15 @@ import {
   ArrowLeft,
   ChevronRight,
   ShieldAlert,
+  Activity,
   Timer,
 } from "lucide-react";
-import { atLimit, fmt, num, source, span } from "./model";
-import { sampleRate, timingIssue } from "./plotMath";
+import { atLimit, fmt, measure, num, source, span } from "./model";
+import { sampleRate, timingIssue, valueText } from "./plotMath";
 import { Setup } from "./Setup";
 import type { Bench } from "./useBench";
 
-import { intervals, gapText } from "./intervals";
+import { intervals, gapText, recentSignal } from "./intervals";
 
 function TimingChart({
   stats,
@@ -44,6 +45,37 @@ function TimingChart({
         <path d={path} stroke="currentColor" fill="none" strokeWidth={0.75} />
       </svg>
     </figure>
+  );
+}
+
+function Signal({ b }: { b: Bench }) {
+  const t = b.current;
+  const s = recentSignal(t.points);
+  if (!s) return null;
+  const unit = measure(t.config);
+  const label = (n: number) => (Number.isFinite(n) ? valueText(n, unit) : "—");
+  return (
+    <section className="signalStats">
+      <strong className="row">
+        <Activity aria-hidden />
+        {unit === "A" ? "Current" : "Voltage"} · last {s.count}{" "}
+        {s.count === 1 ? "reading" : "readings"}
+      </strong>
+      <dl>
+        <div>
+          <dt>Mean</dt>
+          <dd>{label(s.mean)}</dd>
+        </div>
+        <div title="Population standard deviation of this window">
+          <dt>Std. deviation (σ)</dt>
+          <dd>{s.count > 1 ? label(s.sigma) : "—"}</dd>
+        </div>
+        <div title="Maximum minus minimum">
+          <dt>Peak to peak</dt>
+          <dd>{s.count > 1 ? label(s.span) : "—"}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
@@ -103,6 +135,7 @@ function Monitor({
             "Elapsed time and intervals include pauses."}
         </p>
       </section>
+      {timed && <Signal b={b} />}
       <strong className="row">
         <Timer aria-hidden />
         Active program

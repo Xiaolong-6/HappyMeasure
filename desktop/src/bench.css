@@ -151,6 +151,31 @@ header:has(.menu) .commands {
   font-weight: 450;
   letter-spacing: -0.02em;
 }
+.signalStats {
+  border-bottom: 1px solid var(--edge);
+  margin-block: 14px;
+  padding-bottom: 5px;
+}
+.signalStats dl > div {
+  padding-block: 4px;
+}
+@media (max-height: 820px) {
+  .monitor dl > div {
+    padding-block: 3px;
+  }
+  .sampleStats {
+    margin-block: 10px;
+    padding-bottom: 10px;
+  }
+  .signalStats {
+    margin-block: 9px;
+    padding-bottom: 0;
+  }
+  .monitor dl {
+    margin-block: 5px;
+  }
+}
+.signalStats dd,
 .sampleStats dd {
   font: 500 13px var(--mono);
 }
