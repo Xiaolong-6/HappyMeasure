@@ -6,7 +6,7 @@ The Python session owns the connection and active run. React keeps the selected 
 
 First launch opens **Instrument setup** with no active target. A remembered simulator can start a simulated session. A saved serial profile prefills setup unless the operator opted into automatic verification. In that case only the saved port and baud rate are eligible, and the engine must match the saved identity. Both serial paths require a supported instrument and a fresh output-off response. Failure returns to setup without an active target or simulator fallback. Explicit **Disconnect** disables automatic verification.
 
-Verification never authorizes output. Each physical **Start** requires the same target as the verified session, a successful plan, explicit **Review output** confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
+Verification never authorizes output. A Time run with **Run until stopped** uses the same launch, control, recovery and shutdown states as other measurements. There is no independent manual output state. Each physical **Start** requires the same target as the verified session, a successful plan, explicit **Review output** confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
 
 Before a physical Start, the engine re-reads identity, model capabilities and output status on the open handle. A mismatch drops the handle before any configuration command. Deleting the latest trace releases its sample buffer while retaining any requirement to reconnect after an error.
 
@@ -30,73 +30,3 @@ The renderer keeps the draft locked while draining the last poll slices. A termi
 The main window retains the launch token outside its render tree until the terminal result is accounted for. If the workbench unmounts, it stops normal polling and cancels that launch by token. The fallback can check terminal status only after cancellation is acknowledged. A failed acknowledgement leaves ordinary heartbeats disabled. The independent panel keeps the previous readings labeled as historical while a new launch is pending.
 
 For the transport see [React desktop](REACT_DESKTOP.md). For shutdown and backup failures see [Error recovery](ERROR_RECOVERY.md).
-
-## Classic desktop
-
-HappyMeasure uses `AppState` as the authoritative run/connection state model. Controllers dispatch `AppAction` values; UI labels render from state and worker threads report back through queue/callback boundaries instead of mutating Tk widgets directly.
-
-## Run states
-
-```text
-IDLE
-PREPARING
-SWEEPING
-PAUSED
-STOPPING
-STOPPED
-COMPLETED
-ERROR
-ABORTED
-```
-
-`SWEEPING` is the canonical active-measurement state. `RunState.RUNNING` remains only as a deprecated compatibility alias with the same enum value; legacy text `running` is normalized to `SWEEPING`.
-
-Ready-to-start states are `IDLE`, `STOPPED`, `COMPLETED`, and `ABORTED`, provided the connection is `CONNECTED` or `SIMULATED` and no stop request is pending.
-
-Typical run transitions:
-
-```text
-IDLE -> PREPARING -> SWEEPING -> COMPLETED
-IDLE -> PREPARING -> SWEEPING -> PAUSED -> SWEEPING
-SWEEPING/PAUSED -> STOPPING -> STOPPED
-PAUSED -> COMPLETED (worker already finished)
-SWEEPING/PAUSED/STOPPING -> ERROR
-SWEEPING/PAUSED/STOPPING/PREPARING -> ABORTED
-ERROR -> IDLE
-STOPPED/COMPLETED/ABORTED -> next PREPARING/allowed ready transition
-```
-
-Pause requests leave the source setting in place. If the worker finishes a finite sweep before Tk processes the pending completion message, that message ends the paused run directly. No resume command or additional sample is needed. A pending Stop still ends in STOPPED after successful cleanup.
-
-Stop/pause request flags are transient operator state. Completion/stop/abort/force-idle paths clear them so a later run does not inherit stale control state.
-
-## Connection states
-
-```text
-DISCONNECTED
-SIMULATED
-CONNECTING
-CONNECTED
-ERROR
-```
-
-Typical connection transitions:
-
-```text
-DISCONNECTED -> CONNECTING -> CONNECTED
-DISCONNECTED -> CONNECTING -> SIMULATED
-CONNECTING/CONNECTED/SIMULATED -> ERROR
-CONNECTED/SIMULATED/ERROR -> DISCONNECTED
-```
-
-Successful connected/simulated states own the detected device identity/model. Disconnection clears active device identity; connection errors retain a readable connection error for the UI.
-
-## State discipline
-
-- `AppState.dispatch(...)` is the normal transition gate.
-- `can_start_sweep()`, `can_pause_sweep()`, `can_resume_sweep()`, and `can_stop_sweep()` define operator-action eligibility.
-- Worker paths must not infer state by status-label text.
-- `_run_state` / `_connected`-style compatibility accessors may remain in older UI mixins, but new logic must use the authoritative state/actions rather than adding another parallel state source.
-- Error handling must preserve the distinction between `STOPPED`, `COMPLETED`, `ABORTED`, and `ERROR`.
-
-State-graph behavior is covered by tests; this document should describe the accepted contract, not a migration roadmap.

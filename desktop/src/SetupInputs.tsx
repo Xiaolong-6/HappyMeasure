@@ -96,7 +96,7 @@ export function Quantity({
           }}
           onChange={(e) => {
             const text = e.target.value;
-            const n = parse(text.replace("−", "-"), unit);
+            const n = parse(text, unit);
             const parsed = integer && !Number.isInteger(n) ? NaN : n;
             write({ raw: text, parsed, unit });
             set(parsed);

@@ -91,7 +91,8 @@ def test_remote_newer_release(monkeypatch) -> None:
     assert result["status"] == "newer"
     assert result["latest_version"] == "v0.7.0-alpha.2"
     assert (
-        result["message"] == "New version available: v0.7.0-alpha.2. Ready to download and install."
+        result["message"]
+        == "New version available: v0.7.0-alpha.2. Open the release page to download manually."
     )
     assert result["release_url"].endswith("/v0.7.0-alpha.2")
     assert result["asset_download_url"] == "portable"
@@ -169,31 +170,25 @@ def test_invalid_version_rejected() -> None:
         parse_version("latest")
 
 
-def test_ui_update_cache_expires_once_and_coalesces_repeated_checks(monkeypatch) -> None:
-    from unittest.mock import Mock
+def test_engine_update_command_exposes_metadata_only(monkeypatch) -> None:
+    from happymeasure.engine.tools import updates
 
-    from keith_ivt.ui import update_controller
-    from keith_ivt.ui.simple_app import SimpleKeithIVtApp
-
-    app = SimpleKeithIVtApp.__new__(SimpleKeithIVtApp)
-    app._set_update_check_message = Mock()
-    worker = Mock()
-    monkeypatch.setattr(update_controller.threading, "Thread", worker)
-    clock = Mock(return_value=100)
-    monkeypatch.setattr(update_controller.time, "monotonic", clock)
-    app._handle_update_check_result({"status": "current", "latest_version": "fixture"})
-    app._set_update_check_message.reset_mock()
-    clock.return_value += 30 * 60 - 1
-    app._check_for_updates()
-    app._set_update_check_message.assert_called_once_with("You are up to date (fixture).")
-    worker.assert_not_called()
-    clock.return_value += 1
-    app._check_for_updates()
-    app._check_for_updates()
-    worker.return_value.start.assert_called_once()
-    assert app._update_check_in_progress
-    app._handle_update_check_result({"status": "offline"})
-    assert not app._update_check_in_progress
+    install_urlopen(
+        monkeypatch,
+        [
+            {
+                "tag_name": "v999.0",
+                "assets": [
+                    {
+                        "name": "HappyMeasure-windows-portable.zip",
+                        "browser_download_url": "fixture",
+                        "digest": "sha256:" + "a" * 64,
+                    }
+                ],
+            }
+        ],
+    )
+    assert updates() == {"status": "newer", "message": "Available on GitHub Releases · v999.0"}
 
 
 def test_select_portable_zip_asset_ignores_source_archives() -> None:

@@ -1,44 +1,52 @@
+"""Both Windows build entry points use the same React/Tauri build."""
+
 from pathlib import Path
+import subprocess
+import sys
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD_DIR = ROOT / "tools" / "build"
+BAT = BUILD_DIR / "Build_Portable_Windows_App.bat"
+PS1 = BAT.with_suffix(".ps1")
 
 
-def test_batch_build_script_has_single_python_selection_flow():
-    text = (BUILD_DIR / "Build_Portable_Windows_App.bat").read_text(encoding="utf-8")
-    assert text.count(":pick_python") == 1
-    assert text.count(":find_python") == 0
-    assert "Creating build virtual environment with !PY_CMD!" in text
-    assert "for %%V in (3.12 3.11 3.13)" in text
+def test_builders_use_one_python_selection_and_one_package_manifest():
+    batch = BAT.read_text(encoding="utf-8")
+    script = PS1.read_text(encoding="utf-8")
+    assert batch.count('"%~dp0Build_Portable_Windows_App.ps1"') == 1
+    assert "pyinstaller" not in batch.lower()
+    assert script.count("function Pick-Python") == 1
+    assert '@("3.12", "3.11", "3.13")' in script
+    assert "[string[]]$Args" not in script
+    assert "[string[]]$CommandArgs" in script
+    assert "[string[]]$InvocationArgs" in script
+    assert "RELEASE REMINDER" in script and "sha256: digest" in script
+    assert "pydantic pytest pytest-cov" not in script
+    assert "assemble_portable.py" in script
+    assert "build-windows.ps1" in script
+    assert "-Classic" not in batch and "$Classic" not in script
+    assert not list(BUILD_DIR.glob("Build_Portable_Windows_App_Python314.*"))
 
 
-def test_batch_build_script_has_no_accidental_duplicate_header():
-    text = (BUILD_DIR / "Build_Portable_Windows_App.bat").read_text(encoding="utf-8")
-    assert text.count("Building HappyMeasure portable Windows app") == 1
-    assert text.count('if not exist ".venv-build\\Scripts\\python.exe"') == 1
-
-
-def test_all_build_scripts_remind_release_owner_to_verify_asset_digest():
-    for path in (
-        BUILD_DIR / "Build_Portable_Windows_App.bat",
-        BUILD_DIR / "Build_Portable_Windows_App.ps1",
-        BUILD_DIR / "Build_Portable_Windows_App_Python314.bat",
-        BUILD_DIR / "Build_Portable_Windows_App_Python314.ps1",
-    ):
-        text = path.read_text(encoding="utf-8")
-        assert "RELEASE REMINDER" in text
-        assert "sha256: digest" in text
-        # Dependencies are owned by pyproject.toml (installed via -e ".[dev]");
-        # build scripts must not maintain a hand-written dependency list.
-        assert "pydantic pytest pytest-cov" not in text
-
-
-def test_powershell_python_probe_does_not_shadow_automatic_args_variable():
-    for name in (
-        "Build_Portable_Windows_App.ps1",
-        "Build_Portable_Windows_App_Python314.ps1",
-    ):
-        text = (BUILD_DIR / name).read_text(encoding="utf-8")
-        assert "[string[]]$Args" not in text
-        assert "[string[]]$CommandArgs" in text
-        assert "[string[]]$InvocationArgs" in text
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe and Windows PowerShell")
+@pytest.mark.parametrize("exit_code", [0, 7])
+def test_double_click_delegates_in_a_path_with_spaces_and_preserves_exit(tmp_path, exit_code):
+    folder = tmp_path / "build scripts!"
+    folder.mkdir()
+    launch = folder / BAT.name
+    launch.write_bytes(BAT.read_bytes())
+    # Exercise the actual wrapper without starting a second desktop build.
+    (folder / PS1.name).write_text(
+        f"Write-Output 'desktop build selected'\nexit {exit_code}\n", encoding="ascii"
+    )
+    result = subprocess.run(
+        ["cmd.exe", "/d", "/c", "call", str(launch)],
+        input=b"\r\n",
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=30,
+    )
+    assert b"desktop build selected" in result.stdout, result.stderr
+    assert result.returncode == exit_code

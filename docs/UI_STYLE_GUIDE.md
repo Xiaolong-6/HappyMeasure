@@ -15,10 +15,6 @@ Each edition should make three things obvious. Which instrument is connected? Wh
 
 Use Plot, Setup, Presets, Restore, Log, Settings and About in workflow order. Keep **Open in separate window** beside Enlarge. Place terminal and sensing controls in Instrument setup and Comment below Device. Keep the program comparison beside the recorded result when there is room. At narrow widths preserve selection when switching surfaces. See the [React guide](REACT_DESKTOP.md) for current controls and hint behavior.
 
-## Classic Tk
-
-Use the shared palette and named ttk styles, a dark instrument display and a separate action bar. Preserve the Setup draft and focus through Expand, Dock and Hide. Discard rolls back the edit visit. A confirmed trace deletion is independent. Show changed fields under Key changes, the active program during acquisition and the draft under Next run when idle.
-
-Keep Fit, Save plot and Options next to the views. The plot context menu owns limits, units, markers and refresh cadence. Columns affects only the trace table. Plot exports omit transient hover labels.
+Treat Device, +1 and Comment as record edits. Keep the validated source preview and Start state stable for valid text changes. A change to a measurement parameter or wiring requires a new plan. Keep label validation visible without sending each keystroke to the measurement engine.
 
 See [runtime boundaries](ARCHITECTURE_CURRENT.md) for ownership and [manual smoke tests](MANUAL_SMOKE_TESTS.md#layout-and-keyboard) for visual and interaction checks.

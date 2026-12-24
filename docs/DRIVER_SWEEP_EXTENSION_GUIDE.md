@@ -2,9 +2,9 @@
 
 ## Runtime path and extension APIs
 
-The React desktop sends structured requests through Tauri to `src/happymeasure/engine/run.py`. The classic worker starts in `src/keith_ivt/ui/sweep_controller.py`. Both use `MeasurementService.run_source_meter` and the shared `core/sweep_runner.py`. Keep SCPI, capability checks and measurement timing outside UI components.
+The React desktop sends structured requests through Tauri to `src/happymeasure/engine/run.py`. The measurement worker uses `MeasurementService.run_source_meter` and the shared `core/sweep_runner.py`. Keep SCPI, capability checks and measurement timing outside UI components.
 
-The driver-neutral protocols in `src/keith_ivt/drivers/` and finite plans in `sweeps/` are extension interfaces. Adding an adapter or passing a plan test alone does not change either desktop's hardware recognition policy. See [runtime boundaries](ARCHITECTURE_CURRENT.md).
+The driver-neutral protocols in `src/keith_ivt/drivers/` and finite plans in `sweeps/` are extension interfaces. Adding an adapter or passing a plan test alone does not change the desktop's hardware recognition policy. See [runtime boundaries](ARCHITECTURE_CURRENT.md).
 
 ## Driver boundary
 
@@ -25,7 +25,7 @@ output_off()
 close()
 ```
 
-Capabilities should describe what the device actually supports (source modes, terminals, 4-wire sense, fixed range, CV, manual output, etc.). UI availability must follow validated capabilities rather than model-name guesses.
+Capabilities should describe what the device actually supports (source modes, terminals, 4-wire sense, fixed ranges and measurement families). UI availability must follow validated capabilities rather than model-name guesses.
 
 Never put device-specific SCPI directly in a UI panel/controller. Hardware identification should use canonical parsers/helpers so diagnostics and acquisition code agree on the connected model.
 

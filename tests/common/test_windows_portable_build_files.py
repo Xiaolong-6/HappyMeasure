@@ -3,28 +3,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_pyinstaller_entry_exists_and_imports_main():
-    text = (ROOT / "packaging" / "happymeasure_entry.py").read_text(encoding="utf-8")
-    assert "from happymeasure.__main__ import run" in text
-    assert "run()" in text
-
-
-def test_windows_build_scripts_are_space_path_safe():
-    bat = (ROOT / "tools/build/Build_Portable_Windows_App.bat").read_text(encoding="utf-8")
-    ps1 = (ROOT / "tools/build/Build_Portable_Windows_App.ps1").read_text(encoding="utf-8")
-    assert 'cd /d "%PROJECT_ROOT%"' in bat
-    assert '".venv-build\\Scripts\\python.exe"' in bat
-    assert "Set-Location -LiteralPath $ProjectRoot" in ps1
-    assert "Join-Path" in ps1
-
-
-def test_happymeasure_spec_avoids_matplotlib_development_tree():
-    spec = (ROOT / "packaging" / "HappyMeasure.spec").read_text(encoding="utf-8")
-    assert "collect_all" not in spec
-    assert '"matplotlib.backends.backend_tkagg"' in spec
-    assert '"matplotlib.tests"' in spec
-    assert '"matplotlib.testing"' in spec
-    assert '"matplotlib.sphinxext"' in spec
+def test_only_the_measurement_engine_is_frozen_with_python():
+    assert not (ROOT / "packaging" / "HappyMeasure.spec").exists()
+    assert not (ROOT / "packaging" / "happymeasure_entry.py").exists()
+    build = (ROOT / "desktop/build-windows.ps1").read_text(encoding="utf-8")
+    for library in ("tkinter", "matplotlib", "PIL"):
+        assert f"--exclude-module {library}" in build
+    assert "--name HappyMeasure.Engine" in build
 
 
 def test_portable_build_docs_exist():
@@ -35,8 +20,9 @@ def test_portable_build_docs_exist():
 def test_application_icon_assets_and_portable_icon_are_declared():
     assert (ROOT / "src/keith_ivt/assets/happymeasure.png").is_file()
     assert (ROOT / "src/keith_ivt/assets/happymeasure.ico").is_file()
-    spec = (ROOT / "packaging/HappyMeasure.spec").read_text(encoding="utf-8")
-    assert "icon=str(HAPPYMEASURE_ICON)" in spec
+    build = (ROOT / "desktop/build-windows.ps1").read_text(encoding="utf-8")
+    assert "happymeasure.ico" in build
+    assert "icons.mjs" in build
 
 
 def test_release_artifact_audit_and_package_ci_are_wired():

@@ -186,3 +186,64 @@ def test_optional_time_parameters_missing_from_v2_remain_finite():
     assert config["duration_s"] == 10 and config["continuous_time"] is False
     assert config["terminal"] == "FRON" and config["sense_mode"] == "4W"
     assert config["fast_acquisition"] is False and config["custom_acquisition"] is False
+
+
+@pytest.mark.parametrize("profile", ["Standard", "Fast", "Custom"])
+def test_classic_time_preset_roundtrips_into_the_active_engine_with_si_values(profile, tmp_path):
+    from keith_ivt.data.presets import save_preset
+
+    preset = default_sweep_preset()
+    sweep = preset["sweep"]
+    sweep.update(
+        kind="TIME",
+        mode="CURR",
+        compliance=1.5,
+        parameters=dict(constant_value=-25e-6, duration_s=10, interval_s=0.5, until_stop=False),
+    )
+    advanced = dict(
+        zero_refresh_before_run=False,
+        autozero_during_run=True,
+        digital_filter=True,
+        digital_filter_count=5,
+        concurrent_measurement=True,
+        display_during_run=False,
+        measurement_only_read=False,
+        range_telemetry=True,
+        source_write_each_sample=True,
+        trigger_delay_s=0.004,
+    )
+    sweep["acquisition"]["profile"] = profile
+    if profile == "Custom":
+        sweep["acquisition"].update(advanced)
+    file = save_preset("Probe", preset, tmp_path / "presets.json")
+    reply = tools.migrate(file.read_text(encoding="utf-8"))
+    (entry,) = reply["presets"]
+    assert entry["name"] == "Probe"
+    cfg = entry["config"]
+    assert cfg["fast_acquisition"] == (profile == "Fast")
+    assert cfg["custom_acquisition"] == (profile == "Custom")
+    assert cfg["debug"] and "port" not in cfg and "baud_rate" not in cfg
+    assert cfg["mode"] == "CURR" and cfg["constant_value"] == -25e-6
+    assert cfg["compliance"] == 1.5
+    if profile == "Custom":
+        assert {k: cfg[k] for k in advanced} == advanced
+
+
+def test_legacy_cache_options_cannot_enable_backups_or_override_time_window():
+    file = dict(
+        default_mode="VOLT",
+        default_compliance=0.001,
+        default_start=0,
+        default_stop=1,
+        default_step=0.1,
+        cache_enabled=True,
+        cache_interval_points=1,
+        auto_save_backup=False,
+        time_plot_history_mode="Last N points",
+        time_plot_history_points=37,
+        default_operator="Imported note",
+    )
+    reply = tools.migrate(json.dumps(file))
+    assert reply["prefs"]["lastN"] == 37 and not reply["prefs"]["autoBackup"]
+    assert reply["presets"][0]["config"]["operator"] == "Imported note"
+    assert "cache_enabled" not in json.dumps(reply)

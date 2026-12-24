@@ -124,7 +124,9 @@ function send(request) {
   });
 }
 
+let previewCalls = 0;
 async function exchange(request) {
+  if (request.op === "preview") previewCalls++;
   // A test that inadvertently opts out of simulation must never reach a meter.
   if (
     ["start", "connect"].includes(request.op) &&
@@ -727,7 +729,7 @@ async function workflows() {
   await nav("Settings");
   await button("dialog", /Import classic/).click();
   await ui('dialog input[type="file"]').setInputFiles(
-    join(desktop, "..", "config", "settings.json"),
+    join(desktop, "..", "tests", "fixtures", "classic-settings.json"),
   );
   await button("dialog", /Add to presets/).click();
   await page.getByText("Classic defaults", { exact: true }).waitFor();
@@ -1063,9 +1065,51 @@ async function exercise() {
   if (process.argv.includes("--workflows")) return workflows();
   stage = "Step resistor";
   await button(".modes", /^\s*Step\s*$/i).click();
+  await ready();
+  stage = "Stable run labels";
+  const priorChecks = previewCalls;
+  const planCanvas = await ui(".planView canvas").elementHandle();
+  const startButton = ui(".start");
+  await startButton.evaluate((start) => {
+    start.dataset.locks = "0";
+    new MutationObserver((changes) => {
+      start.dataset.locks = String(+start.dataset.locks + changes.length);
+    }).observe(start, { attributes: true, attributeFilter: ["disabled"] });
+  });
+  for (const [label, text] of [
+    [/^Device$/, "R00"],
+    [/^Comment$/, "abc"],
+  ]) {
+    const input = field(label);
+    await input.fill("");
+    await input.pressSequentially(text, { delay: 75 });
+    check(await startButton.isEnabled(), "Run labels disabled Start");
+  }
+  await ui(".deviceLabel button").click();
+  check(
+    (await field(/^Device$/).inputValue()) === "R01",
+    "Device increment failed",
+  );
   await fill(/Device/i, "R1 · 10 kΩ");
   const note = "Room temperature · 23 °C";
   await fill(/^Comment$/, note);
+  await sleep(220);
+  check(previewCalls === priorChecks, "Run labels requested a new preview");
+  check(
+    (await startButton.getAttribute("data-locks")) === "0",
+    "Start flickered",
+  );
+  check(
+    await planCanvas.evaluate((c) => c.isConnected),
+    "Plan remounted during label edits",
+  );
+  check(
+    (await ui(".meter .tagLine em").innerText()).toLowerCase() === "ready",
+    "Lost ready state",
+  );
+  console.log(
+    "HM_LABELS_OK Device, increment and Comment kept the validated plan and Start",
+  );
   const deviceBox = await field(/^Device$/).boundingBox();
   const commentBox = await field(/^Comment$/).boundingBox();
   check(
@@ -1079,7 +1123,10 @@ async function exercise() {
   check((await ui(".nextComment").innerText()) === note, "Next run comment");
   await start();
   await finished();
-  check(run.config.operator === note, "Comment lost in run metadata");
+  check(
+    run.config.operator === note && run.config.device_name === "R1 · 10 kΩ",
+    "Run labels lost in metadata",
+  );
   await connect("Diode-like nonlinear");
   stage = "Step diode comparison";
   await fill(/Device/i, "D1 · Diode");

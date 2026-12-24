@@ -13,8 +13,6 @@ from keith_ivt.services.serial_discovery import (
     probe_serial_identity,
     supported_2400_identity,
 )
-from keith_ivt.ui import serial_auto_detect
-from keith_ivt.ui.serial_auto_detect import SerialAutoDetectMixin
 
 
 @pytest.fixture
@@ -69,7 +67,7 @@ def test_preflight_checks_discovery_identity_again_on_reopen(serial_open):
 
 
 @pytest.mark.parametrize("expected", [None, "KEITHLEY,MODEL 2401,FAKE-1,A"])
-def test_classic_context_rejects_unknown_or_swapped_unit_without_cleanup_writes(
+def test_serial_context_rejects_unknown_or_swapped_unit_without_cleanup_writes(
     serial_open, expected
 ):
     identities, events = serial_open
@@ -80,7 +78,7 @@ def test_classic_context_rejects_unknown_or_swapped_unit_without_cleanup_writes(
     assert events == ["*IDN?", "close"]
 
 
-def test_classic_context_reviews_meter_before_run_then_sends_off(serial_open):
+def test_serial_context_reviews_meter_before_run_then_sends_off(serial_open):
     identities, events = serial_open
     expected = "KEITHLEY,MODEL 2401,FAKE-1,A"
     identities.append(expected)
@@ -88,67 +86,6 @@ def test_classic_context_reviews_meter_before_run_then_sends_off(serial_open):
         assert meter.context_idn == expected
         assert events == ["*IDN?", ":OUTP?"]
     assert events == ["*IDN?", ":OUTP?", ":OUTP OFF", "close"]
-
-
-class _Var:
-    def __init__(self, value):
-        self.value = value
-
-    def get(self):
-        return self.value
-
-    def set(self, value) -> None:
-        self.value = value
-
-
-class _Widget:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **kwargs) -> None:
-        self.options.update(kwargs)
-
-    def winfo_exists(self) -> bool:
-        return True
-
-
-class _Root:
-    def __init__(self) -> None:
-        self.update_calls = 0
-
-    def update_idletasks(self) -> None:
-        self.update_calls += 1
-
-
-class _Delegate:
-    def connect_or_disconnect(self) -> None:
-        self.delegate_calls += 1
-
-
-class _AutoDetectHarness(SerialAutoDetectMixin, _Delegate):
-    def __init__(self) -> None:
-        self._connected = False
-        self._run_state = "idle"
-        self.debug = _Var(False)
-        self.port = _Var("COM3")
-        self.baud_rate = _Var(9600)
-        self.hardware_profile_text = _Var("--")
-        self.detect_btn = _Widget()
-        self.port_combo = _Widget()
-        self.root = _Root()
-        self.logs: list[str] = []
-        self.delegate_calls = 0
-
-    def log_event(self, message: str) -> None:
-        self.logs.append(message)
-
-    def _safe_configure(self, attr: str, **kwargs) -> None:
-        widget = getattr(self, attr, None)
-        if widget is not None:
-            widget.configure(**kwargs)
-
-    def _update_run_button_states(self) -> None:
-        pass
 
 
 def test_available_serial_ports_filters_blanks_and_degrades(monkeypatch) -> None:
@@ -255,65 +192,6 @@ def test_discovery_uses_enumerated_ports_and_can_return_none(monkeypatch) -> Non
 
     assert result is None
     assert calls == [("COM6", 9600)]
-
-
-def test_detect_com_selects_only_port_without_changing_baud(monkeypatch) -> None:
-    harness = _AutoDetectHarness()
-    monkeypatch.setattr(serial_auto_detect, "available_serial_ports", lambda: ["COM8"])
-
-    assert harness.auto_detect_hardware() is True
-
-    assert harness.port.get() == "COM8"
-    assert harness.baud_rate.get() == 9600
-    assert harness.port_combo.options["values"] == ["COM8"]
-    assert "Connect to identify model" in harness.hardware_profile_text.get()
-    assert harness.root.update_calls == 1
-    assert harness.detect_btn.options["text"] == "Detect COM"
-    assert any("no SCPI sent" in message for message in harness.logs)
-
-
-def test_detect_com_keeps_existing_real_port_when_multiple_found(monkeypatch) -> None:
-    harness = _AutoDetectHarness()
-    monkeypatch.setattr(serial_auto_detect, "available_serial_ports", lambda: ["COM3", "COM8"])
-
-    assert harness.auto_detect_hardware() is True
-
-    assert harness.port.get() == "COM3"
-    assert harness.baud_rate.get() == 9600
-    assert "2 COM ports detected" in harness.hardware_profile_text.get()
-
-
-def test_detect_com_reports_no_ports(monkeypatch) -> None:
-    harness = _AutoDetectHarness()
-    warnings: list[tuple[str, str]] = []
-    monkeypatch.setattr(serial_auto_detect, "available_serial_ports", lambda: [])
-    monkeypatch.setattr(
-        serial_auto_detect.messagebox,
-        "showwarning",
-        lambda title, text: warnings.append((title, text)),
-    )
-
-    assert harness.auto_detect_hardware() is False
-
-    assert harness.port.get() == "COM3"
-    assert harness.baud_rate.get() == 9600
-    assert harness.hardware_profile_text.get() == "No serial COM ports detected"
-    assert warnings and warnings[0][0] == "No COM ports detected"
-
-
-def test_connect_does_not_run_com_or_baud_discovery(monkeypatch) -> None:
-    harness = _AutoDetectHarness()
-
-    def unexpected_scan():
-        raise AssertionError("Connect must not scan COM ports or baud rates")
-
-    monkeypatch.setattr(serial_auto_detect, "available_serial_ports", unexpected_scan)
-
-    harness.connect_or_disconnect()
-
-    assert harness.delegate_calls == 1
-    assert harness.port.get() == "COM3"
-    assert harness.baud_rate.get() == 9600
 
 
 def test_preflight_cli_auto_detect_uses_selected_baud_only(monkeypatch, capsys) -> None:

@@ -1,4 +1,5 @@
-param([switch]$Classic, [switch]$FromCI)
+[CmdletBinding()]
+param([switch]$FromCI)
 
 $ErrorActionPreference = "Stop"
 
@@ -102,8 +103,8 @@ $env:TEMP = Join-Path $ProjectRoot ".tmp-build"
 $env:TMP = $env:TEMP
 if (!$FromCI) { $env:PIP_CACHE_DIR = Join-Path $ProjectRoot ".pip-cache" }
 $env:PYTHONPATH = Join-Path $ProjectRoot "src"
-if ($FromCI -and -not $Classic) {
-    # The source matrix has already exercised the Tk application and developer tools.
+if ($FromCI) {
+    # The source matrix has already exercised the full developer installation.
     # The frozen engine reads src directly and only requires the serial driver.
     python -m pip install -r requirements-engine.txt pyinstaller
     Assert-LastCommand "Engine and PyInstaller install"
@@ -117,11 +118,7 @@ if ($FromCI -and -not $Classic) {
 }
 
 Write-Step "Running import smoke check..."
-if ($Classic) {
-    python -c "import keith_ivt; from keith_ivt.ui.simple_app import main; import matplotlib; import serial; print('Smoke check OK')"
-} else {
-    python -c "from happymeasure.engine import main; import serial; print('Desktop engine import OK')"
-}
+python -c "from happymeasure.engine import main; import serial; print('Desktop engine import OK')"
 Assert-LastCommand "Import smoke check"
 
 Write-Step "Automated validation is a packaging precondition, not part of this script."
@@ -129,22 +126,14 @@ Write-Step "Run the owned gates first: tests/common + tests/happymeasure."
 
 New-Item -ItemType Directory -Force -Path "build" | Out-Null
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-if ($Classic) {
-    Write-Step "Building the classic Tk desktop..."
-    pyinstaller --noconfirm --clean --distpath dist --workpath build packaging\HappyMeasure.spec
-    Assert-LastCommand "PyInstaller build"
-} else {
-    Write-Step "Building the React desktop, Tauri shell and measurement engine..."
-    & (Join-Path $ProjectRoot "desktop\build-windows.ps1") -FromCI:$FromCI
-}
+Write-Step "Building the React desktop, Tauri shell and measurement engine..."
+& (Join-Path $ProjectRoot "desktop\build-windows.ps1") -FromCI:$FromCI
 
 if (-not (Test-Path -LiteralPath "dist\HappyMeasure\HappyMeasure.exe")) {
     throw "dist\HappyMeasure\HappyMeasure.exe was not created."
 }
 
-$Variant = @()
-if ($Classic) { $Variant = @("--classic") }
-$ZipPath = python tools\release\assemble_portable.py @Variant
+$ZipPath = python tools\release\assemble_portable.py
 Assert-LastCommand "Portable assembly and offline documentation verification"
 Remove-Item -Recurse -Force -LiteralPath "build" -ErrorAction SilentlyContinue
 
@@ -155,5 +144,4 @@ Write-Step "Main executable: $ProjectRoot\dist\HappyMeasure\HappyMeasure.exe"
 Write-Step "Portable zip: $ZipPath"
 Write-Step "=========================================="
 Write-Step "Deliver the zip or the whole dist\HappyMeasure folder, not only HappyMeasure.exe."
-Write-Step "RELEASE REMINDER: After uploading the zip, verify GitHub release metadata exposes a sha256: digest."
-Write-Step "Without that digest, HappyMeasure will intentionally offer manual download only."
+Write-Step "RELEASE REMINDER: Verify the portable ZIP sha256: digest. Installed updates require a separate signed installer and latest.json."

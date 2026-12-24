@@ -37,3 +37,38 @@ def test_audit_targets_happymeasure_only() -> None:
     text = AUDIT_PATH.read_text(encoding="utf-8")
     assert 'app_name = "HappyMeasure"' in text
     assert "MapReconstruction" not in text
+
+
+def test_react_folder_and_zip_both_reject_gui_runtime_files(tmp_path):
+    import zipfile
+
+    audit = _load_audit_module()
+    root = tmp_path / "HappyMeasure"
+    runtime = root / "_internal"
+    runtime.mkdir(parents=True)
+    for name in ("HappyMeasure.exe", "HappyMeasure.Engine.exe", "README_FIRST.txt"):
+        (root / name).touch()
+    (runtime / "base_library.zip").touch()
+    assert not audit.audit_folder(root, "HappyMeasure")
+    files = (
+        "tk86t.dll",
+        "tcl90.dll",
+        "_tkinter.pyd",
+        "_tk_data/tk.tcl",
+        "PIL/Image.py",
+        "matplotlib/pyplot.py",
+    )
+    for name in files:
+        bad = runtime / name
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.touch()
+    package = tmp_path / "app.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        for path in root.rglob("*"):
+            archive.write(path, path.relative_to(tmp_path))
+    for errors in (
+        audit.audit_folder(root, "HappyMeasure"),
+        audit.audit_zip(package, "HappyMeasure"),
+    ):
+        for name in files:
+            assert any(name in failure for failure in errors), name

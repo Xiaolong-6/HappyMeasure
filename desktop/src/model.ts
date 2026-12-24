@@ -156,19 +156,47 @@ const scales: Record<string, number> = {
   k: 1e3,
   M: 1e6,
 };
+// Accept the full SI input vocabulary of saved lab notes. Meter labels
+// retain their compact display scale independently of the editor.
+const inputScales: Record<string, number> = {
+  ...scales,
+  q: 1e-30,
+  r: 1e-27,
+  y: 1e-24,
+  z: 1e-21,
+  a: 1e-18,
+  f: 1e-15,
+  c: 1e-2,
+  d: 1e-1,
+  da: 1e1,
+  h: 1e2,
+  G: 1e9,
+  T: 1e12,
+  P: 1e15,
+  E: 1e18,
+  Z: 1e21,
+  Y: 1e24,
+  R: 1e27,
+  Q: 1e30,
+};
 export function parse(text: string, unit: string) {
   const m = text
     .trim()
+    .replaceAll("−", "-")
     .match(
-      /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([pnµμumkM]?)([AVs]?)$/,
+      /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(?:([a-zA-Zµμ]{0,2})([AVs]))?$/,
     );
-  if (!m || (m[3] && m[3] !== unit) || (m[2] && !m[3])) return NaN;
+  if (!m || (m[3] && m[3] !== unit)) return NaN;
+  const factor = inputScales[m[2] ?? ""];
+  if (factor === undefined) return NaN;
   // Shift decimal digits before parsing. Multiplying parsed floats makes
   // equivalent entries such as "5 µA" and "5e-6 A" compare unequal.
   const [mantissa, exponent = "0"] = m[1].toLowerCase().split("e");
-  const shift = Math.round(Math.log10(scales[m[2]]));
+  const shift = Math.round(Math.log10(factor));
   const result = Number(mantissa + "e" + (Number(exponent) + shift));
-  return result === 0 && /[1-9]/.test(mantissa) ? NaN : result;
+  return !Number.isFinite(result) || (result === 0 && /[1-9]/.test(mantissa))
+    ? NaN
+    : result;
 }
 export function parts(n: number, unit: string, digits = false) {
   if (!Number.isFinite(n)) return ["—", unit];

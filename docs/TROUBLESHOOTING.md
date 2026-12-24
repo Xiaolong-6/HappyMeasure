@@ -13,17 +13,13 @@ If a run freezes or communication fails, check physical output immediately. Use 
 
 A display window such as **Last N** can hide earlier samples. Compare the full trace and exported rows. For timing, inspect successive `Elapsed_s` values. Fast has no fixed sample period. A long interval alone cannot establish missing data.
 
-## Classic Tk
+## Launchers and earlier files
 
-Use `Run_HappyMeasure.bat` or `Run_HappyMeasure.ps1` from the repository root for source-path and import problems. The source runner `tools\diagnostics\Run_Diagnostics.bat` writes `logs/diagnostics_report.txt`. The diagnostics check classic `backups/auto`, `config/settings.json`, `config/presets.json`, `logs` and the React user backup directory. Review `logs/log.txt`, `logs/error.log` and `logs/console_last_run.log` where present. Remove private paths and serial numbers before sharing diagnostics.
+The Windows scripts and Python launch commands check `%LOCALAPPDATA%\Programs\HappyMeasure` first. The installed app requires its installation marker. The fallback is the repository's `dist\HappyMeasure` directory. Both locations must contain `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal`. If neither is complete, install a release or follow the [Windows build guide](WINDOWS_PORTABLE_BUILD.md). Installing only the Python package does not create a desktop build.
 
-If a rendering error pauses the Time plot, check run state separately. Change the Time history length and press Enter to retry. Check Auto and Off markers on a long trace. Export the readings before restarting.
+If you see an older version while testing source changes, open the newly built `dist\HappyMeasure\HappyMeasure.exe` directly. For a portable copy outside the checkout, launch the executable in its own folder.
 
-Use **Settings → Restart UI** only while idle with all work saved. It starts a replacement process with current arguments, using the current interpreter for a source script or the packaged entry point otherwise. Unsaved edits are lost. If launch fails, read the error and restart manually once the session is safe.
-
-## Building the intended edition
-
-The default PowerShell launcher builds React. The BAT launchers and `-Classic` build Tk. If the shell blocks the default script, use an approved PowerShell environment. See the [Windows build guide](WINDOWS_PORTABLE_BUILD.md), including the [Classic Python 3.14 appendix](WINDOWS_PORTABLE_BUILD.md#classic-with-python-314).
+To recover an earlier workspace, use [settings and data migration](SETTINGS_COMPATIBILITY.md). Keep your old folder until you have checked the imported presets, trace counts and saved CSV files.
 
 ## Hardware connection
 

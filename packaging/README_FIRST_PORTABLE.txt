@@ -5,8 +5,8 @@ Extract the entire portable ZIP before starting HappyMeasure.exe. Keep the
 _internal directory and the other files together. If Windows warns about
 the file, verify its origin before opening it.
 
-React desktop
--------------
+Windows desktop
+---------------
 Keep HappyMeasure.Engine.exe next to HappyMeasure.exe. The app starts the
 engine for you. This edition requires the Microsoft Edge WebView2 Runtime.
 Choose Use simulator in Instrument setup. See REACT_DESKTOP.md for the
@@ -15,10 +15,11 @@ Run-8h-Simulator.cmd runs an optional simulator-only endurance check.
 See ENGINE_ENDURANCE.md. Portable updates require a manual download.
 For signed in-app upgrades use the per-user installer in WINDOWS_INSTALLER.md.
 
-Classic Tk desktop
-------------------
-This edition has no separate engine. In Hardware select the debug simulator
-and Connect. Hardware Diagnostics is under Settings > Show developer tools.
+Earlier data
+------------
+Use Settings > Import classic settings or presets for old JSON files.
+Open older backups with Import CSV. Keep the originals in a separate folder.
+See SETTINGS_COMPATIBILITY.md for the supported fields and storage locations.
 
 Before real hardware
 --------------------

@@ -1,4 +1,4 @@
-"""Runtime storage locations. Keep the two desktop backup policies distinct."""
+"""Current desktop backup location and legacy Python file paths."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ def desktop_backup_dir() -> Path:
 
 @dataclass(frozen=True)
 class AppPaths:
+    """Preserve historical settings, presets and backup locations for Python clients."""
+
     root: Path
     logs: Path
     exports: Path

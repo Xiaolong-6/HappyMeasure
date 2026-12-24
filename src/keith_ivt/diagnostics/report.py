@@ -10,8 +10,6 @@ from tempfile import TemporaryFile
 from datetime import datetime
 
 from keith_ivt.paths import AppPaths, desktop_backup_dir
-from keith_ivt.data.presets import PRESETS_PATH
-from keith_ivt.data.settings import DEFAULT_SETTINGS_PATH
 from keith_ivt.version import APP_NAME, LEGACY_PACKAGE_NAME, PACKAGE_NAME, VERSION
 
 
@@ -29,14 +27,11 @@ def _module_available(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 
-def _writable(label: str, folder: Path, target: Path | None = None) -> Check:
+def _writable(label: str, folder: Path) -> Check:
     """Probe the closest existing parent without creating user folders or replacing files."""
     name = f"writable_{label}"
-    detail = str(target or folder)
+    detail = str(folder)
     try:
-        if target is not None and target.exists():
-            if not target.is_file() or not os.access(target, os.W_OK):
-                return Check(name, False, f"{detail} is not a writable file")
         parent = folder
         while not parent.exists() and parent.parent != parent:
             parent = parent.parent
@@ -57,34 +52,13 @@ def collect_diagnostics(root: str | os.PathLike[str] | None = None) -> list[Chec
         Check("python", sys.version_info >= (3, 11), sys.version.replace("\n", " ")),
         Check("platform", True, platform.platform()),
         Check("working_directory", paths.root.exists(), str(paths.root)),
-        Check(
-            "public_package",
-            (paths.root / "src" / PACKAGE_NAME).exists(),
-            str(paths.root / "src" / PACKAGE_NAME),
-        ),
-        Check(
-            "legacy_package",
-            (paths.root / "src" / LEGACY_PACKAGE_NAME).exists(),
-            str(paths.root / "src" / LEGACY_PACKAGE_NAME),
-        ),
-        Check(
-            "pyproject",
-            (paths.root / "pyproject.toml").exists(),
-            str(paths.root / "pyproject.toml"),
-        ),
-        Check("matplotlib", _module_available("matplotlib"), "required for plotting"),
-        Check("serial", _module_available("serial"), "pyserial; required for real hardware"),
-        Check("tkinter", _module_available("tkinter"), "required for UI"),
+        Check("public_package", _module_available(PACKAGE_NAME), PACKAGE_NAME),
+        Check("legacy_package", _module_available(LEGACY_PACKAGE_NAME), LEGACY_PACKAGE_NAME),
+        Check("desktop_engine", _module_available("happymeasure.engine"), "happymeasure.engine"),
+        Check("serial", _module_available("serial"), "pyserial for real hardware"),
+        _writable("logs", paths.logs),
+        _writable("desktop_backups", desktop_backup_dir()),
     ]
-    for name, folder in (
-        ("logs", paths.logs),
-        ("classic_backups", paths.autosaves),
-        ("desktop_backups", desktop_backup_dir()),
-    ):
-        checks.append(_writable(name, folder))
-    for label, relative in (("settings", DEFAULT_SETTINGS_PATH), ("presets", PRESETS_PATH)):
-        target = paths.root / relative
-        checks.append(_writable(label, target.parent, target))
     try:
         import serial.tools.list_ports
 

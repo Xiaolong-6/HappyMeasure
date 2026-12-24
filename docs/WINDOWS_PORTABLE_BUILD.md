@@ -1,6 +1,6 @@
 # HappyMeasure Windows Portable Build
 
-This branch builds the [React desktop](REACT_DESKTOP.md) with a Tauri 2 shell and a separate PyInstaller **onedir** measurement engine. The classic Tk application remains available as a separate build.
+The Windows package contains the [React desktop](REACT_DESKTOP.md) in a Tauri 2 shell and a separate Python measurement engine frozen with PyInstaller **onedir**.
 
 The portable deliverable is `HappyMeasure-<version>-windows-portable.zip`. After the audit, CI also builds a [per-user installer](WINDOWS_INSTALLER.md) from the same directory. Publishing an update remains a separate release decision.
 
@@ -16,27 +16,17 @@ For the React desktop, install Node.js 22.13 or newer, stable Rust with the MSVC
 
 The PowerShell build installs dependencies, type-checks and bundles the UI, runs simulator tests in Playwright Chromium, compiles Rust and freezes the Python sidecar. The committed npm and Cargo locks are required. Update the desktop version in both manifests and both lock files whenever the Python development identity changes. The ZIP records both locks in `docs/dependencies/` and simulator evidence in `docs/screenshots/`. Before archiving it runs `HappyMeasure.exe --engine-self-test` to check child launch, a UTF-8 handshake, simulator model discovery and clean shutdown. It then launches `HappyMeasure.exe --ui-self-test` with a 150-second timeout. The native WebView imports a million synthetic rows, checks every point and saves through the normal native CSV path. The probe also exercises a live simulator, the second window and recovery after a failed backup. The build records the import timing in `docs/screenshots/native-scale.json` and runs a short [endurance CLI](ENGINE_ENDURANCE.md) replay. No probe opens a serial connection. Exit code zero indicates success.
 
-Classic source installations offer the release page for manual upgrades. In-place updates require the running packaged HappyMeasure executable and its runtime folder. The updater refuses a repository root and restricts replacement and rollback to known program entries from the incoming package. Keep personal files outside the packaged runtime directory.
+The BAT launcher `tools\build\Build_Portable_Windows_App.bat` delegates to this PowerShell build. Preserve any previous ZIP and personal files outside `build` and `dist` before rebuilding. The script cleans both directories. Open `dist\HappyMeasure\HappyMeasure.exe` directly to test the local build even when a released version is installed.
 
-For the classic Tk package, use `.\tools\build\Build_Portable_Windows_App.ps1 -Classic` or `tools\build\Build_Portable_Windows_App.bat`. Both variants write the same output paths. Copy any ZIP you want to keep elsewhere before switching.
+### Python selection
+
+The build reuses a supported `.venv-build` or searches for Python 3.12, 3.11 and 3.13 in that order. Python 3.14 remains in the source test matrix. The developer `.venv` stays separate. See [validation status](VALIDATION_STATUS.md) for the automated source gates.
 
 ### Desktop icon
 
-The header and browser preview use `desktop/src/happymeasure.svg`. After changing it, run `node icons.mjs --write` from `desktop` with the project dependencies and Playwright Chromium installed. Commit the regenerated ICO and PNG in `src/keith_ivt/assets`. The largest frame comes first for window icon readers. The classic Tk window uses that same frame as a PNG.
+The header and browser preview use `desktop/src/happymeasure.svg`. After changing it, run `node icons.mjs --write` from `desktop` with the project dependencies and Playwright Chromium installed. Commit the regenerated ICO and PNG in `src/keith_ivt/assets`. The largest frame comes first for window icon readers.
 
 Run `node icons.mjs` to compare each stored size with the SVG. The Windows build also checks that the main and engine executables contain all 12 PNG frames before archiving.
-
-The standard launcher uses a supported Windows Python in this order:
-
-```text
-Python 3.12
-Python 3.11
-Python 3.13
-```
-
-For a [Classic Python 3.14 build](#classic-with-python-314), use the dedicated launcher.
-
-Source release gates must already be green before packaging. Packaging is not a substitute for CI/source validation. Build scripts use dedicated `.venv-build*` environments and never touch the developer `.venv`.
 
 ## HappyMeasure deliverable
 
@@ -49,26 +39,15 @@ dist\HappyMeasure\_internal\
 dist\HappyMeasure-<version>-windows-portable.zip
 ```
 
-Distribute the complete `dist\HappyMeasure\` folder or the versioned portable ZIP. The React desktop requires both executables and the `_internal` directory. Only launch `HappyMeasure.exe`. The classic package omits the separate engine executable.
+Distribute the complete `dist\HappyMeasure\` folder or the versioned portable ZIP. The React desktop requires both executables and the `_internal` directory. Only launch `HappyMeasure.exe`.
 
-The portable package includes maintained first-run/support files copied by the build scripts, including:
-
-```text
-README_FIRST.txt
-config\
-examples\
-HARDWARE_VALIDATION_PROTOCOL.md
-HARDWARE_DRY_RUN_GUIDE.md
-HARDWARE_PREFLIGHT.md
-```
-
-`tools/release/assemble_portable.py` supplies the common file list and checks offline Markdown links. React also ships the desktop and recovery guides. The generated simulator evidence in the package is separate from the three manually reviewed README images in source.
+Read `README_FIRST.txt` before launching. The package includes examples, simulator evidence and offline [operation](REACT_DESKTOP.md), [recovery](ERROR_RECOVERY.md), [migration](SETTINGS_COMPATIBILITY.md) and [hardware](HARDWARE_DRY_RUN_GUIDE.md) instructions. The file list and offline Markdown checks live in `tools/release/assemble_portable.py`. The app imports historical JSON on request. No previous settings or preset templates ship in the ZIP.
 
 `build\` is PyInstaller working state, not a deliverable. Local `.build-deps`, `.pip-cache`, `.tmp-build`, `build`, and `dist` are build/runtime artifacts and must not be committed.
 
 ## Why onedir
 
-The portable folder avoids onefile extraction overhead, makes dependencies inspectable and keeps the shell and engine together. The React desktop excludes Tk, Matplotlib and Pillow from the Python sidecar.
+The portable folder avoids onefile extraction overhead, makes dependencies inspectable and keeps the shell and engine together. The engine runs separately from the native host and has no GUI dependency.
 
 ## Automated package audit
 
@@ -112,13 +91,7 @@ If a later commit materially changes those hardware paths, rerun only the releva
 
 ## Windows notes
 
-If PowerShell execution policy blocks a `.ps1` launcher, use an approved PowerShell environment for the React build. The `.bat` launcher builds the classic UI.
-
-## Classic with Python 3.14
-
-For Classic only, use `tools\build\Build_Portable_Windows_App_Python314.bat` or `.\tools\build\Build_Portable_Windows_App_Python314.ps1`. The launcher requires 3.14. Check `py -3.14 --version` and `python --version` if detection fails. The script uses `.venv-build-314`, installs the project dependencies and runs its own import smoke test. Keep the Python 3.14 source tests and coverage gate in CI.
-
-For a temporary-directory permission error during virtual environment setup or `ensurepip`, open a fresh PowerShell session in a writable checkout and retry with local temporary folders.
+Use an approved PowerShell environment for both launcher forms. For permission errors in temporary folders, retry from a writable checkout in a fresh PowerShell session after checking that no build process holds the old files. Use local temporary folders even for virtual environment creation if necessary.
 
 ```powershell
 $root = (Resolve-Path .).Path
@@ -126,16 +99,7 @@ $env:TEMP = Join-Path $root ".tmp-build"
 $env:TMP = $env:TEMP
 $env:PIP_CACHE_DIR = Join-Path $root ".pip-cache"
 New-Item -ItemType Directory -Force $env:TEMP, $env:PIP_CACHE_DIR | Out-Null
-.\tools\build\Build_Portable_Windows_App_Python314.ps1
+.\tools\build\Build_Portable_Windows_App.ps1
 ```
 
-If creating the virtual environment still fails but Python 3.14 and pip work, use a fresh checkout with empty build and output directories. Set the same local temporary folders and run each step only after the previous one succeeds.
-
-```powershell
-py -3.14 -m pip install --target .build-deps matplotlib Pillow pyserial pyinstaller
-$env:PYTHONPATH = (Join-Path $root ".build-deps") + ";" + (Join-Path $root "src")
-py -3.14 -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging\HappyMeasure.spec
-py -3.14 tools\release\assemble_portable.py --classic
-```
-
-Use the same audit and [Classic smoke checks](MANUAL_SMOKE_TESTS.md#classic-tk) after either path. Confirm launch, clean close, simulated acquisition, Stop, CSV export and logging before any hardware preflight. Keep the local dependency and temporary directories out of version control.
+Check `logs/build_portable_windows_app.log` and the console for the failed step. Do not copy old binaries into a failed build.

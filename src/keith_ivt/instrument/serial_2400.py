@@ -77,7 +77,7 @@ class Keithley2400Serial(SourceMeter):
         self._output_started = False
 
     def __enter__(self) -> Keithley2400Serial:
-        # SourceMeter.__exit__ always writes OFF. Before entering a classic
+        # SourceMeter.__exit__ always writes OFF. Before entering a
         # measurement context, prove this handle belongs to the reviewed unit.
         self.context_idn = None
         try:

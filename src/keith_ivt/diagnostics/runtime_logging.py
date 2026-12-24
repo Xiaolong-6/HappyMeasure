@@ -4,7 +4,6 @@ import datetime as _dt
 import io
 import logging
 import sys
-import traceback
 from pathlib import Path
 from typing import TextIO
 
@@ -120,24 +119,7 @@ def install_excepthook(log_dir: str | Path = _LOG_DIR) -> None:
     _EXCEPTHOOK_INSTALLED = True
 
 
-def install_tk_exception_logging(root, log_dir: str | Path = _LOG_DIR) -> None:
-    """Capture Tk callback exceptions, which otherwise only print to stderr."""
-
-    def _report(exc_type, exc, tb):
-        try:
-            logger = _runtime_logger(log_dir)
-            logger.error("Tk callback exception", exc_info=(exc_type, exc, tb))
-        except Exception:
-            pass
-        try:
-            traceback.print_exception(exc_type, exc, tb)
-        except Exception:
-            pass
-
-    root.report_callback_exception = _report
-
-
 def append_app_event(text: str, log_dir: str | Path = _LOG_DIR) -> None:
-    """Append a UI/app event through the same AppLog writer used by the UI."""
+    """Append an event to the compatibility text log and runtime logger."""
     AppLog(path=Path(log_dir) / "log.txt").write(text)
     _runtime_logger(log_dir).info(text)

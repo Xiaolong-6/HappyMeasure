@@ -571,7 +571,7 @@ def test_decimal_schedule_includes_only_reachable_triggers(
 ):
     from happymeasure.engine.config import preview
     from happymeasure.engine.storage import export_csv, import_csv
-    from keith_ivt.ui.workbench.plan_size import timed_count
+    from keith_ivt.models import timed_count
 
     config = _continuous_config(continuous_time=False, duration_s=duration, interval_s=interval)
     assert timed_count(duration, interval) == count

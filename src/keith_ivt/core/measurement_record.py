@@ -1,4 +1,4 @@
-"""Retained for legacy Python callers. Both desktop shells register traces in DatasetStore."""
+"""Retained for legacy Python callers. The desktop registers traces in DatasetStore."""
 
 from __future__ import annotations
 

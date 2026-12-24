@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from keith_ivt.core.sweep_runner import SweepRunner
-from keith_ivt.data.dataset_store import DatasetStore
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
-from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, validate_config
+from keith_ivt.models import SweepConfig, SweepMode, validate_config
 from keith_ivt.services.hardware_preflight import _output_is_off, run_keithley_preflight
-from keith_ivt.ui.shutdown_safety import ShutdownSafetyMixin
 
 
 def _config(**changes) -> SweepConfig:
@@ -114,50 +110,3 @@ def test_preflight_logger_records_verified_output_state(monkeypatch) -> None:
     result = run_keithley_preflight("COM9", logger=messages.append)
     assert result.output_off_confirmed is True
     assert any("Output OFF verified" in message for message in messages)
-
-
-class _TextVar:
-    def __init__(self) -> None:
-        self.value = ""
-
-    def set(self, value: str) -> None:
-        self.value = value
-
-
-class _RescueHarness(ShutdownSafetyMixin):
-    def __init__(self) -> None:
-        self._live_config = _config(device_name="sample")
-        self._live_points = [SweepPoint(0.1, 1e-6, elapsed_s=0.2)]
-        self._datasets = DatasetStore()
-        self._last_result = None
-        self._last_backup_path = None
-        self._selected_trace_id = None
-        self.backup_text = _TextVar()
-        self.logs: list[str] = []
-        self.refreshed = False
-        self.last_save = ""
-
-    def _refresh_trace_list(self) -> None:
-        self.refreshed = True
-
-    def _mark_last_save(self, value: str) -> None:
-        self.last_save = value
-
-    def log_event(self, message: str) -> None:
-        self.logs.append(message)
-
-
-def test_measurement_error_rescues_partial_points(monkeypatch) -> None:
-    app = _RescueHarness()
-    monkeypatch.setattr(
-        "keith_ivt.ui.shutdown_safety.autosave_result",
-        lambda _result: Path("partial-backup.csv"),
-    )
-    result = app._rescue_partial_result(RuntimeError("read timeout"))
-    assert result is not None
-    assert len(result.points) == 1
-    assert "read timeout" in result.warnings[0]
-    assert len(app._datasets.all()) == 1
-    assert app.refreshed is True
-    assert app.backup_text.value == "Backup: partial-backup.csv"
-    assert app.last_save == "error-backup"

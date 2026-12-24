@@ -1,75 +1,24 @@
 from __future__ import annotations
 
-import ast
-import inspect
-import textwrap
-from dataclasses import fields
+import json
+from dataclasses import asdict
 from pathlib import Path
 
+from happymeasure.engine.tools import migrate
 from keith_ivt.data.settings import AppSettings, sanitize_settings_dict
 from keith_ivt.diagnostics.hardware_self_test import _supported_identity
-from keith_ivt.ui.settings_preset_actions import SettingsPresetMixin
-from keith_ivt.ui.settings_roundtrip import (
-    CURRENT_SETTINGS_OVERLAY_FIELDS,
-    SettingsRoundTripMixin,
-)
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class _Var:
-    def __init__(self, value: object) -> None:
-        self.value = value
-
-    def get(self) -> object:
-        return self.value
-
-
-class _BaseSettingsSnapshot:
-    def _current_settings(self) -> AppSettings:
-        return AppSettings(check_updates_on_startup=True)
-
-
-class _SettingsHarness(SettingsRoundTripMixin, _BaseSettingsSnapshot):
-    def __init__(self, check_updates: bool) -> None:
-        self.check_updates_on_startup = _Var(check_updates)
-        self.settings = AppSettings(check_updates_on_startup=check_updates)
-
-
-class _SettingsHarnessWithoutLiveVar(SettingsRoundTripMixin, _BaseSettingsSnapshot):
-    def __init__(self, check_updates: bool) -> None:
-        self.settings = AppSettings(check_updates_on_startup=check_updates)
-
-
-def _legacy_snapshot_fields() -> set[str]:
-    source = textwrap.dedent(inspect.getsource(SettingsPresetMixin._current_settings))
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "AppSettings"
-        ):
-            return {kw.arg for kw in node.keywords if kw.arg is not None}
-    raise AssertionError("SettingsPresetMixin._current_settings must construct AppSettings")
-
-
-def test_update_check_preference_survives_current_settings_snapshot() -> None:
-    assert _SettingsHarness(False)._current_settings().check_updates_on_startup is False
-    assert _SettingsHarness(True)._current_settings().check_updates_on_startup is True
-
-
-def test_update_check_preference_does_not_require_live_tk_variable() -> None:
-    assert (
-        _SettingsHarnessWithoutLiveVar(False)._current_settings().check_updates_on_startup is False
-    )
-    assert _SettingsHarnessWithoutLiveVar(True)._current_settings().check_updates_on_startup is True
-
-
-def test_current_settings_snapshot_has_explicit_appsettings_field_parity() -> None:
-    expected = {field.name for field in fields(AppSettings)}
-    represented = _legacy_snapshot_fields() | set(CURRENT_SETTINGS_OVERLAY_FIELDS)
-    assert represented == expected
+def test_import_preserves_safety_preferences_without_changing_desktop_update_policy():
+    for value in (True, False):
+        settings = AppSettings(
+            auto_save_backup=value, record_log=value, check_updates_on_startup=value
+        )
+        prefs = migrate(json.dumps(asdict(settings)))["prefs"]
+        assert prefs["autoBackup"] is value and prefs["record"] is value
+        assert not any("update" in key.lower() for key in prefs)
 
 
 def test_new_data_safety_preferences_default_on_for_older_settings() -> None:

@@ -4,12 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "HappyMeasure"
-version = "1.2b28"
+version = "1.2b29"
 description = "HappyMeasure beta for Keithley-style IV and Time workflows"
 requires-python = ">=3.11"
 dependencies = [
-  "matplotlib>=3.8,<4",
-  "Pillow>=9.1",
   "pyserial==3.5",
 ]
 
@@ -28,7 +26,6 @@ keith_ivt = ["assets/*.png", "assets/*.ico"]
 dev = [
   "pytest>=7.0",
   "pytest-cov>=4.0",
-  "numpy==2.3.5",
   "ruff==0.15.22",
   "black>=23.0",
   "mypy>=1.0",
@@ -61,14 +58,12 @@ disallow_untyped_defs = false
 omit = [
   "src/keith_ivt/hardware_preflight.py",
   "src/keith_ivt/diagnostics/*",
-  "src/keith_ivt/ui/*",
   "src/keith_ivt/sweeps/*",
   "src/keith_ivt/core/adaptive_logic.py",
   "src/keith_ivt/core/adaptive_rules.py",
   "src/keith_ivt/data/importers.py",
   "src/keith_ivt/logging_config.py",
   "src/keith_ivt/app_config.py",
-  "src/keith_ivt/__main__.py",
   "src/happymeasure/*",
 ]
 

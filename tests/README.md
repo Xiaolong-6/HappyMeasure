@@ -33,18 +33,7 @@ python tests\run_full_validation.py
 
 The Python runner compiles source and tests and runs the two domains together with core coverage. Add `--separate-domains` to run each separately before the combined gate. Use [validation status](../docs/VALIDATION_STATUS.md) for matrix versions, lint, type checking and coverage thresholds.
 
-### Classic Tk
-
-Use a desktop session for the optional Tk smoke and simulator checks.
-
-```powershell
-$env:HAPPYMEASURE_RUN_TK_SMOKE="1"
-python -m pytest tests/happymeasure/test_ui_smoke.py -q
-python tests/run_ui_user_flow.py
-python tools/release/capture_release_screenshots.py
-```
-
-The classic capture script writes to `build/classic-screenshots/` by default. Choose a separate destination with `--output-dir`. Both simulator scripts isolate their working directories. Recovery tests that exercise actual writes must use dedicated temporary storage.
+Include the launcher and historical file compatibility tests in the Python gate. Use temporary storage for recovery and migration checks. Keep measurement regressions at the engine, service or driver boundary even after a UI is retired.
 
 ## React and native Windows
 

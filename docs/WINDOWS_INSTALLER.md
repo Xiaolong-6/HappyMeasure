@@ -9,7 +9,7 @@ Use the x64 installer on a Windows machine with the Microsoft Edge WebView2 Runt
 3. Launch **HappyMeasure**. Do not start the measurement engine separately. The installed copy has an `installed.flag` file next to the executable. Leave the portable copy unchanged.
 4. To remove the installed copy, close the application and choose **HappyMeasure** in Windows **Settings → Apps → Installed apps**. Saved CSV files, automatic backups under `%LOCALAPPDATA%\HappyMeasure\backups` and WebView preferences are outside the installed payload. Removal leaves those data in place.
 
-Keep personal files and edited examples outside the program directory. A new build replaces the bundled examples and configuration templates. During an upgrade, files outside the new package list stay in the previous directory under a temporary sibling of the installation. Keep these remnants until you have checked their contents.
+Keep personal files and edited examples outside the program directory. A new build replaces the bundled examples. Keep earlier configuration files separately and follow [settings migration](SETTINGS_COMPATIBILITY.md) to review them. During an upgrade, files outside the new package list stay in the previous directory under a temporary sibling of the installation. Keep these remnants until you have checked their contents.
 
 ## Installer contract
 

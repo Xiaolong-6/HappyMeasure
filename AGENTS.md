@@ -31,9 +31,8 @@ Keep these ownership boundaries intact unless the task explicitly requires an ar
 - `desktop/src/` owns React drafts, controls, plots and bounded polling. Display state cannot replace acquired data.
 - `desktop/src-tauri/src/` owns native windows, engine lifetime and transport, file dialogs and signed update checks.
 - `src/happymeasure/engine/` owns the React desktop session, request validation, worker, full-resolution results and recovery.
-- `src/keith_ivt/ui/simple_app.py` is the classic Tk composition root. Keep feature logic out.
-- `src/keith_ivt/ui/sweep_controller.py`: Start/Pause/Stop, worker lifecycle, queue and completion/error orchestration.
-- `src/keith_ivt/ui/app_state.py` owns the classic run and connection state machine.
+- `desktop/src/draft.ts` separates Device and Comment from the program. Program and routing changes invalidate the preview. Start validates the full current snapshot in the engine.
+- `src/happymeasure/engine/tools.py` validates explicit imports of old settings and presets. Preserve the original files and the active instrument profile.
 - `src/keith_ivt/core/sweep_runner.py`: measurement execution/timing.
 - `src/keith_ivt/services/measurement_service.py`: driver/service boundary.
 - `src/keith_ivt/models.py`: sweep configuration/value generation/validation.
@@ -48,8 +47,8 @@ Keep these ownership boundaries intact unless the task explicitly requires an ar
 4. User Stop must shut down output even if normal completion may leave it enabled.
 5. Recoverable errors must not require restarting HappyMeasure.
 6. Pause/Stop must remain responsive during fast acquisition.
-7. Do not restore unbounded UI queue draining or redraw per queued point.
-8. Do not read Tk variables from worker threads; create immutable configuration snapshots on the UI thread.
+7. Keep polling bounded and independent of rendering. Drain all terminal samples through the final count.
+8. Start from a validated, immutable configuration. Keep output under measurement control, including Time with Run until stopped. Do not add a standalone manual-output mode.
 9. Display reduction/windowing must never truncate saved scientific data.
 10. Simulator/CI success is never proof of real-hardware compatibility.
 11. GUI Detect COM must not guess baud rates or send SCPI.

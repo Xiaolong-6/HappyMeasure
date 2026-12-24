@@ -34,58 +34,16 @@ A single deadline covers the entire serial reply, including a continuous stream 
 
 The serial driver requires a complete LF or CRLF response and exactly the requested number of numeric measurement fields. A timed-out query, framing failure, unexpected buffered data or malformed measurement invalidates the connection. The driver allows only output-off writes until the port is reopened. It never retries an uncertain query. A delayed zero reading cannot confirm output status. The only accepted off-state replies are `0`, `+0`, `OFF` and `FALSE`.
 
-After the initial setpoint, the serial driver queries the applicable current or voltage protection limit and the instrument error queue. The limit must match within a relative tolerance of 5 × 10⁻⁷ and the queue response must report zero and no error. This check is required for the single output enable, including a manual pulse. After a pre-enable pause, the worker verifies the instrument identity, output status, source function, terminal selection, sense wiring, source level, protection and error status again before enabling. An idle disconnect also checks identity before sending OFF. If a replacement is detected, check both devices directly and reconnect. Emergency shutdown of potentially active output takes priority over an idle identity check. Step setpoint changes check instrument error status before recording another point. Fixed-source Fast retains one read query per sample. Explicit current-range changes separately check the error queue, automatic or fixed mode, any requested fixed value and the protection limit. A rejected or mismatched change ends acquisition before the next reading. An interrupted change is marked unconfirmed in the warnings. Only confirmed changes enter the serial range history. Fast and Custom restore filter, autozero and display settings only after an affirmative off-state check. A failed OFF write returns directly to the outer cleanup path.
+After the initial setpoint, the serial driver queries the applicable current or voltage protection limit and the instrument error queue. The limit must match within a relative tolerance of 5 × 10⁻⁷ and the queue response must report zero and no error. This check is required before output enable, including continuous Time acquisition. After a pre-enable pause, the worker verifies the instrument identity, output status, source function, terminal selection, sense wiring, source level, protection and error status again before enabling. An idle disconnect also checks identity before sending OFF. If a replacement is detected, check both devices directly and reconnect. Emergency shutdown of potentially active output takes priority over an idle identity check. Step setpoint changes check instrument error status before recording another point. Fixed-source Fast retains one read query per sample. Explicit current-range changes separately check the error queue, automatic or fixed mode, any requested fixed value and the protection limit. A rejected or mismatched change ends acquisition before the next reading. An interrupted change is marked unconfirmed in the warnings. Only confirmed changes enter the serial range history. Fast and Custom restore filter, autozero and display settings only after an affirmative off-state check. A failed OFF write returns directly to the outer cleanup path.
 
 The [Series 2400 manual](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf) describes the FORMat markers. The driver keeps overflow (9.9 × 10³⁷) separate from an invalid field (9.91 × 10³⁷). Neither is stored as a measurement.
 
 The serial driver checks for cancellation between acquisition transactions and during retry waits. It sends output enable and each `:READ?` once because a timeout can leave the result ambiguous. An incomplete write fails. Cancellation never suppresses output-off cleanup. The React session also checks `:OUTP?` on physical connection, run cleanup and disconnect. A positive off-state response applies only to the instant checked.
 
-## Classic desktop
-
-Each recovery copy uses a unique name and a temporary file before publication. Failed writes and unsaved traces remain pending until an explicit save or successful retry. With automatic backup off, completed, stopped and failed measurements with readings all require a save. If stopping and closing would leave pending readings, the window stays open. Use Save CSV or close again and choose Retry.
-
-### Core rules
-
-- Measurement errors must never bypass output-off cleanup.
-- A recoverable sweep error must leave the desktop UI reusable after cleanup instead of requiring an application restart.
-- Worker exceptions are reported back to the UI thread; worker code must not mutate Tk widgets directly.
-- Recovery must not fabricate measurement values or silently mark an incomplete/aborted sweep as normally completed.
-- If output-off cannot be confirmed in software, the operator must verify the physical instrument state before reconnecting a DUT.
-
-### Serial and shutdown protection
-
-The real Keithley serial driver treats `output_off()` as a safety-critical command: a failed write propagates as an error instead of being reported as success.
-
-`SerialRetryPolicy` remains available for selected idempotent serial operations. `OutputOffGuard` is a secondary best-effort cleanup helper used where masking the original exception would be worse; it is **not** a substitute for verified hardware state.
-
-The repository hardware preflight is stronger than a best-effort cleanup path: it sends `OUTPUT OFF`, queries `:OUTP?`, and requires the instrument to report an off state before returning a pass.
-
-Hardware Diagnostics is similarly narrow: it is for communication/output-off verification and does not enable source output or run a measurement.
-
-### STOP and application close
-
-The desktop STOP control is cooperative. It sets the stop request and the runner exits at the next safe software point, then performs output-off cleanup. A serial transaction already in progress cannot be interrupted by that button.
-
-If immediate physical output-off is required, use the instrument front-panel control.
-
-Closing the main window during an active run does not immediately destroy the UI. HappyMeasure requests Stop and waits for the measurement/cleanup path to finish. If that path reports an error, the application remains open so the operator can verify physical `OUTPUT OFF` before closing.
-
-### Partial-data rescue
-
-If a measurement fails after one or more points have already been acquired, HappyMeasure attempts to preserve those points as an explicitly partial `SweepResult`, register a partial trace, and write an automatic backup. The partial result carries a warning identifying the measurement error and is not treated as a normally completed run.
-
-A failure to register or back up the partial dataset is logged separately and must not hide the original measurement/cleanup error.
-
-### UI recovery states
-
-Normal completion, STOP and Abort/Error are distinct outcomes. After cleanup, the application must permit another run from the documented ready states without stale stop/pause flags.
-
-See `STATE_MACHINE.md` for run/connection state semantics and `HARDWARE_VALIDATION_PROTOCOL.md` for the release hardware gate.
-
 ## Operator recovery after a real-hardware error
 
 1. Confirm the instrument output is physically OFF.
-2. Preserve any partial-data backup and diagnostic report. Use **Log → Save log** in the React desktop. For the classic desktop also preserve `logs/error.log` and `logs/console_last_run.log` when available.
+2. Preserve any partial-data backup and diagnostic report. Use **Log → Save log** and keep local records private.
 3. Disconnect the DUT if the fault could involve compliance, wiring, range, or communication state.
 4. Run the output-off hardware preflight again.
 5. Reproduce first with the simulator or a safe dummy load and conservative compliance.

@@ -43,7 +43,7 @@ The local Python runner combines both domains with core coverage in one pass. Us
 
 ## 3. Desktop simulator/UX and screenshots
 
-Automated HappyMeasure UI regressions own state-flow, settings/diagnostics rebuild, live Time-history switching, trace/export behavior and simulator paths.
+Check the simulator results for launch and Stop, stable record-label edits, Time history, interrupted polling, migration, trace export and recovery.
 
 Run the [manual desktop checks](MANUAL_SMOKE_TESTS.md) for the editions being shipped. Use **Actions → Refresh release screenshots** on the candidate. It stages React simulator captures in `desktop/test-results/readme/` and uploads them for review. Compare them with the packaged UI. Update stale source images under `docs/screenshots/` only after review, then verify the exact final commit again.
 
@@ -51,7 +51,7 @@ Run the [manual desktop checks](MANUAL_SMOKE_TESTS.md) for the editions being sh
 - `happymeasure-sweep-result.png`
 - `happymeasure-front-panel-popup.png`
 
-Classic screenshots use `build/classic-screenshots/` by default. Keep them separate. Neither capture path validates hardware. Do not include usernames, private paths, physical serial numbers or unrelated desktop content in captures.
+Screenshots document appearance only. Do not include usernames, private paths, physical serial numbers or unrelated desktop content in captures.
 
 ## 4. Hardware evidence
 

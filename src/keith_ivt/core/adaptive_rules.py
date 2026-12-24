@@ -35,7 +35,7 @@ class AdaptiveSweepRule:
     This deliberately borrows the MATLAB app's measurement idea (sweep plans and
     debug-first validation) without copying MATLAB's class/package layout. The
     UI edits a list of enabled segments; the core returns source values and
-    warnings that can be tested without Tk or hardware.
+    warnings that can be tested offline.
     """
 
     segments: tuple[AdaptiveSegment, ...] = field(default_factory=tuple)

@@ -14,7 +14,6 @@ import json
 import logging
 import logging.handlers
 import sys
-import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -237,37 +236,6 @@ def log_exception(logger: logging.Logger, message: str, exc: BaseException | Non
         logger.error(message, exc_info=True)
 
 
-def install_tk_error_handling(root, logger: logging.Logger | None = None) -> None:
-    """Install Tkinter callback exception handler.
-
-    Tkinter swallows exceptions in callbacks by default. This installs a
-    handler that logs them properly.
-
-    Args:
-        root: Tk root window
-        logger: Logger to use (creates one if None)
-    """
-    if logger is None:
-        logger = get_logger("ui.tk_errors")
-
-    def _report_callback_exception(exc_type, exc_value, exc_tb):
-        """Handle uncaught Tk callback exceptions."""
-        # Format full traceback
-        tb_lines = traceback.format_exception(exc_type, exc_value, exc_tb)
-        tb_str = "".join(tb_lines)
-
-        # Log the exception
-        logger.critical(
-            f"Uncaught Tk callback exception: {exc_type.__name__}: {exc_value}\n{tb_str}"
-        )
-
-        # Still show traceback to console for debugging
-        traceback.print_exception(exc_type, exc_value, exc_tb)
-
-    # Install the handler
-    root.report_callback_exception = _report_callback_exception
-
-
 def handle_user_error(message: str, exc: BaseException | None = None, context: str = "") -> str:
     """Create user-friendly error messages from technical exceptions.
 
@@ -287,7 +255,7 @@ def handle_user_error(message: str, exc: BaseException | None = None, context: s
         ...     connect_to_hardware()
         ... except SerialException as e:
         ...     user_msg = handle_user_error("Connection failed", e, "Hardware.connect")
-        ...     messagebox.showerror("Error", user_msg)
+        ...     print(user_msg)
     """
     logger = get_logger("errors.user_facing")
 

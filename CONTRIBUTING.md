@@ -18,11 +18,11 @@ Use **HappyMeasure** in product labels and documentation. Keep attribution to up
 - Legacy implementation namespace: `keith_ivt`
 - Console scripts include `HappyMeasure`, `happymeasure` and `happymeasure-preflight`.
 
-Use `python -m happymeasure` for the classic shell, `python -m happymeasure.diagnostics` for local checks and [preflight](docs/HARDWARE_PREFLIGHT.md) for controlled no-DUT sessions. Keep existing imports and compatibility entry points working. Document any deliberate change to that policy here and in the release notes.
+The Windows launchers, `python -m happymeasure` and `python -m keith_ivt` open the installed desktop or a local build. They do not install dependencies or start another UI. Use [preflight](docs/HARDWARE_PREFLIGHT.md) for controlled no-DUT sessions. Keep measurement APIs and import compatibility separate from desktop launching. The retired UI remains in [the source archive](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28).
 
 ## Application boundaries
 
-React edits the draft and displays readings. Tauri owns native windows, file access and the child process. The Python engine validates programs, owns the session and retains complete readings. Classic Tk uses a separate state machine over the same measurement service. Keep instrument commands and safety cleanup in the shared backend. See [architecture](docs/ARCHITECTURE_CURRENT.md).
+React edits the draft and displays readings. Tauri owns native windows, file access and the child process. The Python engine validates programs, owns the session and retains complete readings. Keep [old settings and CSV import](docs/SETTINGS_COMPATIBILITY.md) independent of any previous UI. Keep instrument commands and safety cleanup in the shared backend. See [architecture](docs/ARCHITECTURE_CURRENT.md).
 
 ## Version rule
 

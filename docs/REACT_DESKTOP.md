@@ -1,10 +1,10 @@
-# HappyMeasure React desktop preview
+# HappyMeasure Windows desktop
 
 ## Start on Windows
 
 For a per-user installation, run the [Windows installer](WINDOWS_INSTALLER.md) and open HappyMeasure from the Start menu. Check the update instructions below before switching builds.
 
-For a portable copy, extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. This preview awaits physical hardware qualification.
+For a portable copy, extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. This build awaits physical hardware qualification.
 
 On first launch, **Instrument setup** opens on the serial tab.
 
@@ -23,7 +23,7 @@ Rest the pointer on a field, its label or a command for half a second. Use **Tab
 - Switch the source direction and inspect **Compliance**. A voltage source has a current limit. A current source has a voltage limit. Check the displayed units before starting.
 - Point to **Pause** or **Stop** to review what happens to output. Keep using the visible output status and the instrument for verification. A hint never sends an instrument command.
 
-The Windows preview includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/screenshots`. The same hints work in a Vite browser preview. A plain `npm run dev` starts the interface only. The native application supplies the measurement engine.
+The Windows package includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/screenshots`. The same hints work in a Vite browser preview. A plain `npm run dev` starts the interface only. The native application supplies the measurement engine.
 
 ## Set up the next run
 
@@ -32,9 +32,9 @@ The command bar shows the connected target and output status on the left. Plot, 
 The strip shows the active run or selected trace. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Set terminals and sensing in **Instrument setup**. Click **Output** to check the wiring for the next run. The meter shows the recorded wiring of the selected trace. Loading a preset, reusing a trace or discarding edits keeps the current instrument and wiring. Selection, editing and import leave output unchanged.
 
 1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units. Setup keeps separate values for each direction.
-2. Enter base units or explicit quantities such as `100 mV` and `5 µA`. Enter and Shift+Enter move between fields. Unfinished active values block Start. Inactive fields retain edits.
+2. Enter base units or explicit quantities such as `100 mV`, `5 µA` and `−20 fA`. Prefixes are case-sensitive and require the matching unit. The input format does not imply instrument range or resolution. Enter and Shift+Enter move between fields. Unfinished active values block Start. Inactive fields retain edits.
 3. Check the preview and limits. **Step** counts a decimal grid and visits a reachable stop once per forward sweep. The arrows between Start and Stop swap the requested endpoints. Check the last planned value when the stop falls between grid points. **Time** holds a constant source. **Adaptive** runs a sequence of source values.
-4. Enter **Device** and an optional **Comment** on the row below. **+1** increments a trailing device number for the next run. Choose **Start**. For every physical run, confirm the target, wiring, program and limits in **Review output**. The session stays connected between successful runs. The editor locks while acquiring.
+4. Enter **Device** and an optional **Comment** on the row below. **+1** increments a trailing device number for the next run. Editing either label keeps a valid source preview in place. Choose **Start** to validate and record the current program and latest labels. For every physical run, confirm the target, wiring, program and limits in **Review output**. The session stays connected between successful runs. The editor locks while acquiring.
 
 Before the first trace, **Source preview** shows the planned sweep or hold beside Setup. Hover over the sweep or focus it and use Left, Right, Home or End. Sampled previews retain extrema and original point numbers. Use **Plots** to configure views and **Preview** to return. Preview creates no readings. Only full previews label uniform increments. Check the planned turning point against the requested stop for return sweeps.
 
@@ -45,6 +45,8 @@ For a repeat run, select a trace and choose **Reuse setup**. This copies a compl
 Choose **Next program** beside the view buttons to edit with the recorded chart still open. Resize with the divider or its arrow keys. Double-click or press Enter to reset. At narrow widths close the preview to return to the same chart. Edits preserve zoom and cursors. **Save plot** includes measured charts only. Acquisition and newly imported traces restore the data view.
 
 When plots are visible, the normal meter at 1200 px and above shows **V / I** for the last sample. The source may be a setting. A zero current or invalid ratio gives a dash. Cursor positions do not affect it.
+
+For continuous readings at a constant setpoint, choose **Time → Run until stopped**. The duration field becomes inactive and the plan shows **Until stopped**. This is an active measurement with the usual output review, compliance and shutdown checks. Stop requests output off. There is no separate manual output control.
 
 Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The serial driver checks the programmed protection limit and the instrument error queue before enabling output. A failed check blocks output. A matching limit cannot establish whether the instrument reached compliance during a reading.
 
@@ -129,7 +131,7 @@ Portable copies and installations built without a release key open the fixed Git
 
 ## Process and data ownership
 
-React owns the editor, views and local preferences. TypeScript converts editable quantities to SI. Tauri owns a single Python child and serialized pipe transport. Production has no local web server. The child owns the validated immutable configuration, meter, worker, full-resolution results, CSV and recovery. No Tk main loop participates.
+React owns the editor, views and local preferences. TypeScript converts editable quantities to SI. Tauri owns a single Python child and serialized pipe transport. Production has no local web server. The child owns the validated immutable configuration, meter, worker, full-resolution results, CSV and recovery.
 
 The wire format is one UTF-8 JSON object per line. Each request carries a string `id` and an `op`. The reply repeats `id` with `ok` and either `data` or `error`. Reserve stdout for these frames. Tauri provides `engine` to the main window, `open_panel` for the separate window and `save_file` for explicit exports. Native close owns shutdown.
 
@@ -177,4 +179,4 @@ Run `node tests/desktop.mjs --workflows` to isolate the workflow checks or `node
 
 ## Migration and limits
 
-The default portable build contains the React desktop and engine. Classic Tk remains available with the `-Classic` build switch or from source. Classic preference files are imported explicitly. The desktop always requests output off after acquisition. For Step and scheduled Time, the preview checks for plans over one million readings before allocation. Adaptive has its own parser limits. Fast and continuous runs have no preset point cap, so memory use grows with full trace length. Qualify hardware, performance, backup and startup on the intended PC before deployment.
+Use the [migration guide](SETTINGS_COMPATIBILITY.md) for previous settings, presets and saved CSV traces. Both Windows packages include the same desktop and engine. The desktop always requests output off after acquisition. For Step and scheduled Time, the preview checks for plans over one million readings before allocation. Adaptive has its own parser limits. Fast and continuous runs have no preset point cap, so memory use grows with full trace length. Qualify hardware, performance, backup and startup on the intended PC before deployment.

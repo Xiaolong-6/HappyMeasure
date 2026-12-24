@@ -73,10 +73,6 @@ jobs:
       - name: Run core test suite
         if: matrix.python-version != '3.12' && matrix.python-version != '3.14'
         run: python -m pytest -q tests/common tests/happymeasure
-      - name: Exercise the isolated classic simulator and backup policy
-        if: matrix.python-version == '3.11'
-        timeout-minutes: 3
-        run: python tests/run_ui_user_flow.py
       - name: Run core tests with desktop branch coverage
         if: matrix.python-version == '3.12'
         run: .\desktop\test-coverage.ps1
@@ -319,27 +315,3 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
-
-  archive-classic:
-    name: Archive the last validated Classic source tree
-    needs: package-smoke
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.repository == 'Xiaolong-6/HappyMeasure' &&
-      github.event.before == '7fcc696789e33e5a0b22c114d49c03fb316e8caf'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - name: Create the fixed archive tag without publishing a release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tag=archive/classic-1.2b28
-          url="repos/$GITHUB_REPOSITORY/git"
-          if ! gh api "$url/ref/tags/$tag" --silent 2>/dev/null; then
-            gh api "$url/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
-          fi
-          test "$(gh api "$url/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"

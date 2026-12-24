@@ -101,17 +101,47 @@ def test_versioning_policy_covers_development_increments_and_release_freeze() ->
 
 
 def test_stop_safety_copy_is_cooperative_not_emergency() -> None:
+    desktop = ROOT / "desktop" / "src"
     paths = (
         DOCS / "HARDWARE_DRY_RUN_GUIDE.md",
-        ROOT / "src" / "keith_ivt" / "ui" / "operator_bar.py",
-        ROOT / "src" / "keith_ivt" / "ui" / "panels.py",
-        ROOT / "src" / "keith_ivt" / "ui" / "sweep_controller.py",
+        DOCS / "REACT_DESKTOP.md",
+        ROOT / "packaging" / "README_FIRST_PORTABLE.txt",
+        desktop / "RunBar.tsx",
+        desktop / "panel.tsx",
+        desktop / "help" / "actions.ts",
+        desktop / "EmergencyRecovery.tsx",
     )
     for path in paths:
-        text = _read(path)
-        assert "Emergency Stop" not in text
-        assert "Emergency stop requested" not in text
+        assert not re.search(r"\bemergency\s+stop\b", _read(path), re.IGNORECASE), path
     assert "cooperative" in _read(DOCS / "HARDWARE_DRY_RUN_GUIDE.md").lower()
+
+
+def test_operator_docs_describe_continuous_acquisition_and_migration() -> None:
+    desktop = _read(DOCS / "REACT_DESKTOP.md")
+    migration = _read(DOCS / "SETTINGS_COMPATIBILITY.md")
+    assert "Run until stopped" in desktop
+    assert "SETTINGS_COMPATIBILITY.md" in desktop
+    assert "Import classic settings or presets" in migration
+    assert "config/settings.json" in migration
+    assert "config/presets.json" in migration
+    assert "Import CSV" in migration
+    assert "archive/classic-1.2b28" in migration
+
+
+def test_published_instructions_avoid_retired_launchers() -> None:
+    pages = [ROOT / "README.md", ROOT / "tests" / "README.md", *DOCS.glob("*.md")]
+    for page in pages:
+        if page.name == "CHANGELOG.md":
+            continue
+        text = _read(page)
+        for obsolete in (
+            "Build_Portable_Windows_App_Python314",
+            "Build_Portable_Windows_App.ps1 -Classic",
+            "run_ui_user_flow.py",
+            "capture_release_screenshots.py",
+            "HAPPYMEASURE_RUN_TK_SMOKE",
+        ):
+            assert obsolete not in text, page
 
 
 def test_settings_doc_covers_new_persistent_preferences() -> None:

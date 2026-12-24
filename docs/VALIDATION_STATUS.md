@@ -4,9 +4,9 @@ Use the GitHub Actions results for the exact commit under review. Older builds e
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b28** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b29** with no active release freeze.
 
-The last Classic source tree is archived as `archive/classic-1.2b28` only after a successful Windows package gate. This is a source tag. It does not publish a release or change the Windows update feed.
+The [last Classic source](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28) at `3b6d50e` passed the Windows package gate before archival. That source snapshot does not change the update feed. The supported Windows desktop uses React, Tauri and the Python engine.
 
 ## Automated gates
 
@@ -14,7 +14,6 @@ The last Classic source tree is archived as `archive/classic-1.2b28` only after 
 | --- | --- | --- |
 | Identity and privacy | `python tools/release/check_version_sequence.py --base HEAD^ --head HEAD` and the Python suite | Consistent Python and desktop versions. CI checks the full push or PR range and rejects private paths and serial identifiers. |
 | Source | `python tests/run_full_validation.py` and [release checks](RELEASE_CHECKLIST.md) | Windows Python 3.11–3.14 compile, Black, Ruff, mypy and pytest. Each interpreter runs the combined suite once in CI. Python 3.14 requires **95%** core line coverage. |
-| Classic UI | `python tests/run_ui_user_flow.py` | Python 3.11 runs an isolated simulator with pause, stop, import, export and a check for unexpected writes. |
 | Desktop Python | `desktop/test-coverage.ps1` | Python 3.12 line and branch coverage of at least **90%** for the engine and **90%** for engine, CSV importer and Adaptive Logic together. |
 | React and Tauri | [Desktop tests](REACT_DESKTOP.md#test-and-reproduce) and [Windows build](WINDOWS_PORTABLE_BUILD.md#ci-package-gate) | TypeScript, Vite, all `desktop/tests/*.test.mjs`, locked Rust build and compiled native tests. |
 | Simulator | `node tests/desktop.mjs --workflows` and `node tests/desktop.mjs` from `desktop/` | Separate workflow and acquisition passes, complete captures and versioned timing data. |
@@ -27,7 +26,7 @@ The full Windows build runs on pushes to `main` and `test/windows/**`. Pull requ
 ## What the tests cover
 
 - **Controls and safety.** The simulator and serial fakes cover identity changes, output-off checks, wiring and protection readback, rejected setpoints and ranges, cancelled reads, Stop at the last reading, pre-enable pauses and shutdown. Tests also cover lost Start, Stop and poll messages, damaged preferences and historical settings.
-- **Display and data.** Check instrument setup, keyboard and pointer hints, disabled actions, compact More, separate meter controls, rejected reloads, Adaptive editing, preview, invalid input, trace selection, pinned cursors, held zoom, hidden-trace exports and duplicate imports. The saved program and samples must survive edits to the next draft. The workflow tests cover canceled and successful saves with a test file adapter.
+- **Display and data.** Check instrument setup, keyboard and pointer hints, disabled actions, compact More, separate meter controls, rejected reloads, Adaptive editing, preview, invalid input, trace selection, pinned cursors, held zoom, hidden-trace exports and duplicate imports. A valid Device or Comment edit, including +1, keeps the preview, Ready indication and Start eligibility stable. A new run must contain the updated labels. Previous records must survive edits to the next draft. The workflow tests cover canceled and successful saves with a test file adapter.
 - **Acquisition.** The [TIME Fast procedure](REACT_DESKTOP.md#test-and-reproduce) compares engine, UI and CSV through visible and hidden plots and a stalled renderer. Report timing gaps separately from missing rows. [Endurance checks](ENGINE_ENDURANCE.md) separate real elapsed simulator time from accelerated volume tests.
 - **Windows integration.** Check the embedded icon frames, pipe handshake, million-row import and export, two WebViews during live acquisition, reload suppression, blocked backup on close, retry and recovery CSV. The update tests cover offline checks, consent, altered bytes, wrong versions, outstanding data and uncertain output.
 - **Independent checks.** Exercise the actual Windows file picker, scaling, pinned shortcut icons, startup and normal close on the intended PC. A simulated session cannot establish overnight reliability, physical sampling accuracy or output-off latency. Update verification does not confer Windows Authenticode identity.

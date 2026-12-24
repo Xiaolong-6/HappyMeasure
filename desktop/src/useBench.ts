@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { editDraft, labelError, splitDraft } from "./draft";
 import { useDesktopUpdates } from "./useDesktopUpdates";
 import {
   readProfile,
@@ -63,7 +64,8 @@ export function useBench() {
   const [editors, setEditors] = useState<
     Partial<Record<Config["mode"], AdaptiveEditor>>
   >({});
-  const [draft, setDraft] = useState<Config>(defaults);
+  const [{ program, labels }, setDraft] = useState(() => splitDraft(defaults));
+  const draft = { ...program, ...labels };
   const rememberAdaptive = (editor: AdaptiveEditor) =>
     setEditors((old) => ({ ...old, [draft.mode]: editor }));
   const [origin, setOrigin] = useState<string>();
@@ -76,7 +78,7 @@ export function useBench() {
     setEditors({});
     // Loading a program, reusing a trace or discarding edits must never
     // change the terminals or sensing chosen in Instrument setup.
-    setDraft((current) => ({ ...next, ...routing(current) }));
+    setDraft((current) => splitDraft({ ...next, ...routing(current.program) }));
   }
   const [loading, setLoading] = useState("");
   const [duplicates, setDuplicates] = useState(0);
@@ -86,9 +88,14 @@ export function useBench() {
     outputAlert: "",
   });
   const [baseline, setBaseline] = useState<Config>(defaults);
-  const [plan, setPlan] = useState<{ forDraft: Config; result: Plan }>();
-  const preview = plan?.forDraft === draft ? plan.result : undefined;
-  const [invalid, setInvalid] = useState("");
+  const [plan, setPlan] = useState<{
+    forProgram: typeof program;
+    result: Plan;
+  }>();
+  const [programError, setProgramError] = useState("");
+  const invalid = programError || labelError(labels);
+  const preview =
+    !invalid && plan?.forProgram === program ? plan.result : undefined;
   const [settings, setSettings] = useState(loadPreferences);
   const [runs, setRuns] = useState<Trace[]>([]);
   const [selected, select] = useState("");
@@ -133,7 +140,7 @@ export function useBench() {
     setSetup(true);
     open("");
   }
-  const patch = (u: Partial<Config>) => setDraft((c) => ({ ...c, ...u }));
+  const patch = (u: Partial<Config>) => setDraft((c) => editDraft(c, u));
   const record = (s: string) =>
     setLog((l) =>
       [new Date().toLocaleTimeString("en-GB") + "   " + s, ...l].slice(0, 200),
@@ -253,7 +260,7 @@ export function useBench() {
       }
       const next = verifiedProfile(cfg, conn, consent);
       if (!probe) remember(next);
-      setDraft((old) => ({ ...old, ...routing(cfg) }));
+      patch(routing(cfg));
       setBaseline((old) => ({ ...old, ...routing(cfg) }));
       setDevice(conn);
       setOutput(false);
@@ -307,7 +314,7 @@ export function useBench() {
       const saved = readProfile(load<unknown>("instrument", null));
       const choice = saved ? routing(saved) : { debug: false };
       const cfg = { ...defaults, ...choice };
-      setDraft(cfg);
+      setDraft(splitDraft(cfg));
       setBaseline(cfg);
       setProfile(saved);
       if (!saved) return open("Hardware");
@@ -337,15 +344,17 @@ export function useBench() {
   useEffect(() => {
     let alive = true;
     setPlan(undefined);
-    setInvalid("");
+    setProgramError("");
     if (active || !info.version || updates.installing) return;
+    // The preview has no trace identity. Never send keystrokes to the planner.
+    const config = normalize({ ...program, device_name: "", operator: "" });
     if (
       device &&
       !device.fast &&
       !device.debug &&
       (config.custom_acquisition || config.fast_acquisition)
     ) {
-      setInvalid("Choose Standard for the connected meter.");
+      setProgramError("Choose Standard for the connected meter.");
       return;
     }
     const invalidKey = Object.entries(config).find(
@@ -360,7 +369,7 @@ export function useBench() {
         range_settle_delay_ms: "Settle (ms)",
         discard_after_range_change: "Discard (points)",
       };
-      setInvalid(
+      setProgramError(
         "Check " +
           (fieldNames[invalidKey] ?? invalidKey.replaceAll("_", " ")) +
           " and its unit.",
@@ -371,10 +380,10 @@ export function useBench() {
       () =>
         call<Plan>("preview", { config })
           .then((result) => {
-            if (alive) setPlan({ forDraft: draft, result });
+            if (alive) setPlan({ forProgram: program, result });
           })
           .catch((e) => {
-            if (alive) setInvalid(e.message || String(e));
+            if (alive) setProgramError(e.message || String(e));
           }),
       130,
     );
@@ -382,7 +391,7 @@ export function useBench() {
       alive = false;
       clearTimeout(id);
     };
-  }, [draft, info, active, device, updates.installing]);
+  }, [program, info, active, device, updates.installing]);
 
   function trace(id: string, c: Config, total: number | null): Trace {
     const idx = autoId.current++;

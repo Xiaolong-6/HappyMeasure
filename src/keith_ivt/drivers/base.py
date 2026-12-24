@@ -118,7 +118,7 @@ class SMUDriver(Protocol):
     """Small hardware boundary for source-meter-like instruments.
 
     Future Keithley/Keysight/NI drivers should implement this protocol instead of
-    being coupled to Tk widgets or to a specific IV sweep runner.
+    being coupled to a particular UI or to a specific IV sweep runner.
     """
 
     capabilities: DriverCapabilities

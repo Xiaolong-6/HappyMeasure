@@ -102,8 +102,8 @@ def run_hardware_self_test(
     settings changes on both opens, verifies :OUTP?, exercises the
     driver's state-preserving beep helper, and reconnects once.
 
-    The caller owns the operator-facing no-DUT confirmation. This function is
-    intentionally usable without Tk so the safety contract can be unit-tested.
+    The caller owns the operator-facing no-DUT confirmation. The engine enforces
+    that confirmation before starting the diagnostic.
     """
 
     checks: list[HardwareDiagnosticCheck] = []

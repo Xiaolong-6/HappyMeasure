@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import csv
 from io import BytesIO, StringIO
 import json
@@ -16,7 +17,7 @@ from happymeasure.engine.session import Session
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.instrument.simulator import SimulatorFaultProfile, TIMING_MODEL
-from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, SweepResult
+from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
 
 BASE = dict(
     debug=True,
@@ -179,6 +180,35 @@ def test_repeated_offset_retrieves_complete_terminal_prefix_without_consuming():
             trace.poll(offset)
 
 
+def test_last_seven_time_readings_leave_all_10001_points_replayable_for_csv():
+    n = 10_001
+    points = storage.new_points()
+    for i in range(n):
+        points.append(SweepPoint(0.0, -i, float(i)))
+    config = SweepConfig(
+        SweepMode.VOLTAGE_SOURCE,
+        0,
+        1,
+        1,
+        0.001,
+        sweep_kind=SweepKind.CONSTANT_TIME,
+        continuous_time=True,
+        debug=True,
+    )
+    result = SweepResult(config, points, state="completed")
+    trace = worker.Run(DeviceTrace(result, "test"), None)
+    # A display window may inspect just the latest readings. The complete
+    # ordered history must still be readable for paging, retry and CSV.
+    assert trace.poll(n - 7)["points"] == [(0.0, -i, float(i)) for i in range(n - 7, n)]
+    all_points = [
+        point for offset in range(0, n, worker.CHUNK) for point in trace.poll(offset)["points"]
+    ]
+    assert all_points == [(0.0, -i, float(i)) for i in range(n)]
+    (restored,) = storage.import_csv(storage.export_csv([result]))
+    assert restored.state == "completed"
+    assert [(p.source_value, p.measured_value, p.elapsed_s) for p in restored.points] == all_points
+
+
 def test_partial_result_survives_read_and_output_errors(session):
     send(session, "connect", config=BASE)
     fault = SimulatorFaultProfile(read_error_at=4, output_off_error="off failed")
@@ -202,7 +232,18 @@ def test_preview_validation_and_adaptive_execution(session):
     send(session, "connect", config=BASE)
     for bad in (
         dict(compliance=0),
+        dict(compliance=float("nan")),
         dict(stop=float("inf")),
+        dict(start=float("inf")),
+        dict(auto_source_range=False, source_range=0),
+        dict(auto_measure_range=False, measure_range=0),
+        dict(step=0),
+        dict(nplc=11),
+        dict(delay_s=-0.1),
+        dict(range_settle_delay_ms=-1),
+        dict(discard_after_range_change=-1),
+        dict(sweep_kind="TIME", duration_s=0, interval_s=0.2),
+        dict(sweep_kind="ADAPTIVE", adaptive_segments="invalid"),
         dict(debug="false"),
         dict(step=1e-14),
         dict(output_off_after_run=False),
@@ -212,6 +253,7 @@ def test_preview_validation_and_adaptive_execution(session):
     ):
         with pytest.raises(ValueError):
             send(session, "start", config={**BASE, **bad})
+        assert not session.runs and session.latest is None
     assert "output_on" not in session.meter.events
     segments = "0, .1, .05\n.1, .2, .1"
     cfg = dict(BASE, sweep_kind="ADAPTIVE", adaptive_segments=segments, hysteresis=True)
@@ -315,3 +357,55 @@ def test_update_readiness_rejects_unsaved_data_and_unknown_output(session):
     session._pending_import = [session.runs[rid].result]
     with pytest.raises(RuntimeError, match="import"):
         send(session, "update_ready")
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_worker_prevents_sleep_through_output_cleanup_and_releases_on_error(
+    session, monkeypatch, failure
+):
+    send(session, "connect", config=BASE)
+    meter = session.meter
+    if failure:
+        meter.fault_profile = SimulatorFaultProfile(read_error_at=2)
+
+    @contextmanager
+    def guard():
+        meter.events.append("guard-enter")
+        try:
+            yield
+        finally:
+            meter.events.append("guard-exit")
+
+    monkeypatch.setattr(worker, "prevent_system_sleep", guard)
+    rid = send(session, "start", config=BASE)["runId"]
+    end = wait_run(session, rid)
+    assert end["state"] == ("error" if failure else "completed")
+    assert end["output"] is False
+    events = meter.events
+    assert events.index("guard-enter") < events.index("output_on")
+    assert events.index("output_on") < events.index("output_off") < events.index("guard-exit")
+
+
+def test_paused_stop_rejects_late_ranges_and_the_next_run_has_a_fresh_control(session):
+    cfg = dict(BASE, sweep_kind="TIME", continuous_time=True, interval_s=0.01)
+    send(session, "connect", config=cfg)
+    rid = send(session, "start", config=cfg)["runId"]
+    wait_points(session, rid, 2)
+    send(session, "pause", runId=rid)
+    paused = send(session, "poll", runId=rid)
+    assert paused["state"] == "paused" and paused["range"]["telemetry"]
+    send(session, "range", runId=rid, action="lock")
+    send(session, "range", runId=rid, action="auto")
+    send(session, "stop", runId=rid)
+    with pytest.raises(ValueError):
+        send(session, "range", runId=rid, action="fixed", value=1e-6)
+    final = wait_run(session, rid)
+    assert final["state"] == "stopped" and final["output"] is False
+    assert final["count"] == paused["count"]
+    second = send(session, "start", config=dict(cfg, mode="CURR"))["runId"]
+    wait_points(session, second, 2)
+    with pytest.raises(ValueError, match="requires current measurement"):
+        send(session, "range", runId=second, action="auto")
+    send(session, "stop", runId=second)
+    end = wait_run(session, second)
+    assert end["range"] is None and end["output"] is False

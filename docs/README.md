@@ -4,13 +4,14 @@
 
 | Task | Guide |
 | --- | --- |
-| Choose an edition or launch from source | [Product overview](../README.md) |
+| Install, extract or launch a local build | [Product overview](../README.md) |
 | Install, upgrade or remove the Windows app | [Windows installer](WINDOWS_INSTALLER.md) |
 | Set up, run and compare measurements | [React desktop, installed and portable](REACT_DESKTOP.md) |
 | Resolve startup or saving problems | [Troubleshooting](TROUBLESHOOTING.md) and [error recovery](ERROR_RECOVERY.md) |
 | Connect a real instrument | [First connection](HARDWARE_DRY_RUN_GUIDE.md), [serial preflight](HARDWARE_PREFLIGHT.md) and [staged hardware validation](HARDWARE_VALIDATION_PROTOCOL.md) |
 | Understand exported readings | [CSV and trace schema](TRACE_SCHEMA.md) |
-| Manage classic settings and diagnostics | [Classic settings and React import](SETTINGS_COMPATIBILITY.md) and [classic Tk self-tests](UI_DIAGNOSTICS.md) |
+| Bring in existing files | [Settings, presets and CSV migration](SETTINGS_COMPATIBILITY.md) |
+| Check instrument communication | [Hardware diagnostics](REACT_DESKTOP.md#connection-and-tools) |
 
 ## Develop and test
 
@@ -22,11 +23,11 @@
 ## Build and release
 
 - [Version policy](VERSIONING.md) and [release checklist](RELEASE_CHECKLIST.md)
-- [Windows portable build](WINDOWS_PORTABLE_BUILD.md), including [classic Python 3.14](WINDOWS_PORTABLE_BUILD.md#classic-with-python-314)
+- [Windows portable build](WINDOWS_PORTABLE_BUILD.md)
 - [Signing and publishing an update](WINDOWS_INSTALLER.md#prepare-a-signed-update)
 - [Next release draft](RELEASE_NOTES_NEXT.md) and [release history](CHANGELOG.md)
 
-The three reviewed React PNGs in the source `docs/screenshots/` illustrate the root README. The Windows build generates separate simulator captures and timing records at the same relative path inside the package. Review changes before replacing the README images. Classic captures stay in a separate output directory.
+The three reviewed React PNGs in the source `docs/screenshots/` illustrate the root README. The Windows build generates separate simulator captures and timing records at the same relative path inside the package. Review changes before replacing the README images.
 
 The [project hub](https://xiaolong-6.github.io/HappyMeasure/) links to Map Reconstruction and IV Fitter. Each browser app owns its documentation and tests in its own repository.
 

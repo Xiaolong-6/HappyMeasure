@@ -1,4 +1,4 @@
-"""Compatibility entry for standalone preflight builds. Both desktop packages use other entries."""
+"""Compatibility entry for standalone preflight builds. The desktop runs a separate engine."""
 
 from happymeasure.hardware_preflight import main
 

@@ -15,7 +15,11 @@ def test_beta_version_compares_ahead_of_old_alpha_release() -> None:
     assert parse_version("1.0b1") > parse_version("v0.7a1")
 
 
-def test_update_controller_has_local_ahead_copy() -> None:
-    text = (SRC / "keith_ivt" / "ui" / "update_controller.py").read_text(encoding="utf-8")
-    assert 'status == "ahead"' in text
-    assert "Local beta is newer than the latest published release" in text
+def test_engine_reports_local_ahead_without_offering_install(monkeypatch) -> None:
+    from happymeasure.engine import tools
+
+    def ahead(*_):
+        return {"status": "ahead", "message": "Local version is newer."}
+
+    monkeypatch.setattr(tools, "check_github_release", ahead)
+    assert tools.updates() == ahead()

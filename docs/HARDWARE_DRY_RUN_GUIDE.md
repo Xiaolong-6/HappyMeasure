@@ -15,10 +15,9 @@ Choose the path for the edition in use. Keep the analog leads disconnected and c
 | Edition | Connection check |
 | --- | --- |
 | React installed or portable | In **Instrument setup**, select the serial port, baud, terminals and sensing. Choose **Verify & continue**. Check the identified model and port. Reopen Instrument setup and disconnect. |
-| Classic Tk | In **Hardware**, turn off **Use debug simulator**, select the port and baud and choose **Connect**. Confirm the model, then disconnect. |
 | Source checkout | Close other serial sessions and follow [Hardware preflight](HARDWARE_PREFLIGHT.md) with the actual COM and baud. The CLI checks identity before sending OFF to a recognized target and querying output. |
 
-For a separate **Hardware diagnostics** check, disconnect the active session first. Follow [Level 0A](HARDWARE_VALIDATION_PROTOCOL.md) for the controls in each edition. The diagnostics and CLI preflight do not start a measurement. The later no-DUT **0 V smoke run can enable output**.
+For a separate **Hardware diagnostics** check, disconnect the active session first. Follow [Level 0A](HARDWARE_VALIDATION_PROTOCOL.md) for the operator checks. The diagnostics and CLI preflight do not start a measurement. The later no-DUT **0 V smoke run can enable output**.
 
 **Stop on any failed or uncertain check.** Verify physical output at the meter before touching wiring or reconnecting. An identity failure can leave the port closed without an OFF command. A timeout or failed OFF command leaves the output state uncertain.
 

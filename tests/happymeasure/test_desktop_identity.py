@@ -194,3 +194,22 @@ def test_removing_an_error_trace_retains_the_shutdown_policy(bench, monkeypatch,
     else:
         session.dispatch({"op": "disconnect"})
         assert events == [":OUTP OFF", ":OUTP?", "close"]
+
+
+@pytest.mark.parametrize("ports", [[], ["COM8"], ["COM3", "COM10"]])
+def test_port_enumeration_never_opens_a_device_or_changes_selection(bench, monkeypatch, ports):
+    session, events, _ = bench
+    monkeypatch.setattr(engine, "available_serial_ports", lambda: ports)
+    assert session.dispatch({"op": "ports"}) == {"ports": ports}
+    assert session.dispatch({"op": "hello"})["ports"] == ports
+    assert not events and session.meter is None and not session.target
+
+
+@pytest.mark.parametrize("identity", ["KEITHLEY,MODEL 2450,TEST,1", "OTHER,MODEL 2401,TEST,1"])
+def test_unsupported_identity_receives_no_command_after_identification(bench, identity):
+    session, events, answers = bench
+    answers["*IDN?"] = identity
+    with pytest.raises(ValueError, match="supported Keithley"):
+        connect(session)
+    assert events == ["COM9", "*IDN?", "close"]
+    assert session.meter is None and not session.fast

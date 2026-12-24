@@ -12,6 +12,7 @@ import {
   stepEndpoint,
   programEnd,
 } from "../src/model.ts";
+import { exactQuantity } from "../src/comparison.ts";
 import { Samples } from "../src/samples.ts";
 import { intervals, gapText, recentSignal } from "../src/intervals.ts";
 
@@ -82,10 +83,56 @@ test("SI entries round-trip through the same decimal, invalid underflow cannot b
     ["-7e2 mV", "V", -0.7],
     ["2.5e-1 nA", "A", 2.5e-10],
     ["0", "A", 0],
+    ["1 mA", "A", 0.001],
+    ["25uA", "A", 25e-6],
+    ["25µA", "A", 25e-6],
+    ["25 μA", "A", 25e-6],
+    ["−100mV", "V", -0.1],
+    ["−1e−3 A", "A", -0.001],
+    [" -1.5e+3 mV ", "V", -1.5],
+    ["5.25 ms", "s", 0.00525],
+    ["2.4e-4", "V", 2.4e-4],
+    ["+.5 V", "V", 0.5],
+    ["2 MA", "A", 2e6],
+    ["1.", "", 1],
+    ["12 fA", "A", 12e-15],
+    ["1 aV", "V", 1e-18],
+    ["1 daV", "V", 10],
+    ["1e315 pA", "A", 1e303],
   ])
     assert.equal(parse(value, unit), expected);
-  for (const wrong of ["1e-325", "1e-320 pA", "1e309", "2V"])
-    assert.ok(!Number.isFinite(parse(wrong, "A")));
+  for (const wrong of [
+    "1e-325",
+    "1e-320 pA",
+    "1e309",
+    "2V",
+    "",
+    "-",
+    "1 m",
+    "1a",
+    "20 mV",
+    "1 m A",
+    "1..0",
+    "nan",
+    "-inf",
+    "1e320",
+    "1e-322 mA",
+    "0x10",
+    "0,25",
+    "1 A 2 A",
+    "1 aaA",
+    "1 xA",
+  ])
+    assert.ok(!Number.isFinite(parse(wrong, "A")), wrong);
+  assert.ok(!Number.isFinite(parse("1 mA", "")));
+});
+
+test("SI editor text preserves exact draft values even at floating point limits", () => {
+  for (const value of [
+    0, 0.1, 0.12345678901234568, 0.3, -1.06e-11, 5e-324, 1.7e308,
+  ])
+    for (const unit of ["A", "V", "s", ""])
+      assert.equal(parse(exactQuantity(value, unit), unit), value);
 });
 test("measurement-only paths are labeled as settings, including Custom", () => {
   const c = { ...step, sweep_kind: "TIME" };

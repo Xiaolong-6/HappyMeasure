@@ -37,7 +37,16 @@ _FORBIDDEN_PARTS = {
     "build",
     "hardware_smoke_results",
     "tests",
+    "tkinter",
+    "_tk_data",
+    "_tcl_data",
+    "matplotlib",
+    "pil",
 }
+_GUI_RUNTIME = re.compile(
+    r"(?:_tkinter(?:\.[^.]+)*\.pyd|(?:tk|tcl)\d+[\d.]*t?(?:\.dll)?|"
+    r"(?:matplotlib|pillow)-[^/]+\.dist-info)"
+)
 _FORBIDDEN_TOKENS = (
     "liux" + "16",
     "461" + "2952",
@@ -76,6 +85,8 @@ def _name_failures(name: str, label: str, *, is_file: bool = True) -> list[str]:
         for part in parts
         if part in _FORBIDDEN_PARTS
     ]
+    if any(_GUI_RUNTIME.fullmatch(part) for part in parts):
+        failures.append(f"{label}: legacy GUI runtime in {name!r}")
     if is_file and "/logs/" in f"/{normalized.lower().strip('/')}/":
         failures.append(f"{label}: packaged runtime log file {name!r}")
     return failures
@@ -115,9 +126,10 @@ def audit_zip(path: Path, app_name: str) -> list[str]:
                     )
                 )
 
-        exe_suffix = f"{app_name}/{app_name}.exe".lower()
-        if not any(name.replace("\\", "/").lower().endswith(exe_suffix) for name in names):
-            failures.append(f"{path.name}: missing {app_name}.exe")
+        entries = {name.replace("\\", "/").lower() for name in names}
+        for exe in (f"{app_name}.exe", f"{app_name}.Engine.exe"):
+            if f"{app_name}/{exe}".lower() not in entries:
+                failures.append(f"{path.name}: missing {exe}")
         if not any("/_internal/" in f"/{name.replace(chr(92), '/').lower()}" for name in names):
             failures.append(f"{path.name}: missing _internal runtime directory")
         if not any(name.lower().endswith("/readme_first.txt") for name in names):
@@ -127,8 +139,9 @@ def audit_zip(path: Path, app_name: str) -> list[str]:
 
 def audit_folder(path: Path, app_name: str) -> list[str]:
     failures: list[str] = []
-    if not (path / f"{app_name}.exe").is_file():
-        failures.append(f"{path}: missing {app_name}.exe")
+    for exe in (f"{app_name}.exe", f"{app_name}.Engine.exe"):
+        if not (path / exe).is_file():
+            failures.append(f"{path}: missing {exe}")
     if not (path / "_internal").is_dir():
         failures.append(f"{path}: missing _internal directory")
     if not (path / "README_FIRST.txt").is_file():

@@ -7,7 +7,7 @@ import math
 
 from keith_ivt.data.packed_points import PackedPoints
 
-# Classic warns at this threshold. The desktop engine rejects larger drafts.
+# The desktop engine rejects drafts above this planned point count.
 PLANNED_POINT_LIMIT = 1_000_000
 
 

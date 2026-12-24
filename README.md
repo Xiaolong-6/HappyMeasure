@@ -8,21 +8,20 @@ HappyMeasure is a Windows desktop application for I–V sweeps and time measurem
 | --- | --- | --- |
 | [React installer](https://github.com/Xiaolong-6/HappyMeasure/releases/latest) | Run the x64 setup executable and open **HappyMeasure** from the Start menu. | The installed app can offer a signed upgrade when a trusted key is embedded. |
 | React portable | Extract the whole ZIP and start `HappyMeasure.exe`. Keep `HappyMeasure.Engine.exe` and `_internal` alongside it. | Download and extract the next complete release. |
-| Classic Tk | Start `Run_HappyMeasure.bat` from source or use the classic build below. | Source installations update manually. See [classic package behavior](docs/WINDOWS_PORTABLE_BUILD.md). |
 
 The React desktop uses Tauri, Microsoft Edge WebView2 and a separate Python measurement engine. The distributable includes its engine. A developer browser preview only shows the interface. See [installation and updates](docs/WINDOWS_INSTALLER.md).
 
-To build the default React portable edition from the repository root, install the [Windows build prerequisites](docs/WINDOWS_PORTABLE_BUILD.md) and run PowerShell.
+To build the Windows portable edition from the repository root, install the [Windows build prerequisites](docs/WINDOWS_PORTABLE_BUILD.md) and run PowerShell.
 
 ```powershell
 .\tools\build\Build_Portable_Windows_App.ps1
 ```
 
-Adding `-Classic` or running `tools\build\Build_Portable_Windows_App.bat` selects Tk. Both builds use the same output paths.
+The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same script. To test that exact build, open `dist\HappyMeasure\HappyMeasure.exe` directly.
 
 ## Try a measurement
 
-1. In **Instrument setup**, choose **Use simulator**. Set up a Step sweep. Review the preview and limits before Start.
+1. In **Instrument setup**, choose **Use simulator**. Set up a Step sweep. For continuous acquisition choose **Time → Run until stopped**. Review the preview and limits before Start.
 2. Select a result to inspect it. Use **Open in separate window** beside Enlarge for a second display. Save the trace as CSV.
 3. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
@@ -40,11 +39,15 @@ These views use React in Chromium with the simulator. Windows fonts and scaling 
 
 ![Separate meter during simulated Time acquisition](docs/screenshots/happymeasure-front-panel-popup.png)
 
-## Classic and development
+## Moving from the old desktop
 
-From the repository root on Windows, run `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. After installing the Python package, `python -m happymeasure` also launches Classic. The public namespace is `happymeasure`. Legacy `python -m keith_ivt` remains available. See the [classic workspace](docs/ARCHITECTURE_CURRENT.md#classic-desktop-workspace).
+The Windows app now has a single React interface. The Python engine still owns acquisition, CSV and recovery. Use the [migration guide](docs/SETTINGS_COMPATIBILITY.md) to review old settings and presets or bring in saved CSV files. The app leaves the original files unchanged. The last Classic source is preserved at [archive/classic-1.2b28](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28).
 
-The current development identity is **1.2b28**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+## Launchers and development
+
+From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
+
+The current development identity is **1.2b29**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

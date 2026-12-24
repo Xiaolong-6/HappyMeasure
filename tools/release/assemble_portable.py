@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import re
 import shutil
 import tomllib
@@ -11,8 +10,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-HARDWARE = ("HARDWARE_DRY_RUN_GUIDE", "HARDWARE_PREFLIGHT", "HARDWARE_VALIDATION_PROTOCOL")
-DESKTOP = (
+GUIDES = (
+    "HARDWARE_DRY_RUN_GUIDE",
+    "HARDWARE_PREFLIGHT",
+    "HARDWARE_VALIDATION_PROTOCOL",
+    "SETTINGS_COMPATIBILITY",
     "REACT_DESKTOP",
     "ERROR_RECOVERY",
     "ENGINE_ENDURANCE",
@@ -37,22 +39,18 @@ def verify_links(pages: dict[str, str]) -> None:
                 raise ValueError(f"{name} has a missing offline link to {target}")
 
 
-def assemble(root: Path, folder: Path, *, classic: bool) -> Path:
+def assemble(root: Path, folder: Path) -> Path:
     if not (folder / "HappyMeasure.exe").is_file():
         raise FileNotFoundError("Missing HappyMeasure.exe")
-    if not classic and not (folder / "HappyMeasure.Engine.exe").is_file():
+    if not (folder / "HappyMeasure.Engine.exe").is_file():
         raise FileNotFoundError("Missing HappyMeasure.Engine.exe")
 
-    docs = HARDWARE if classic else HARDWARE + DESKTOP
-    for guide in docs:
+    for guide in GUIDES:
         shutil.copyfile(root / "docs" / f"{guide}.md", folder / f"{guide}.md")
-    if not classic:
-        shutil.copy(root / "packaging" / "Run-8h-Simulator.cmd", folder)
+    shutil.copy(root / "packaging" / "Run-8h-Simulator.cmd", folder)
     shutil.copyfile(root / "packaging" / "README_FIRST_PORTABLE.txt", folder / "README_FIRST.txt")
-    for directory in ("config", "examples", "logs"):
+    for directory in ("examples", "logs"):
         (folder / directory).mkdir(exist_ok=True)
-    for template in ("settings.json", "presets.json"):
-        shutil.copy(root / "config" / template, folder / "config")
     for example in (root / "examples").glob("*.py"):
         shutil.copy(example, folder / "examples")
 
@@ -68,7 +66,7 @@ def assemble(root: Path, folder: Path, *, classic: bool) -> Path:
             verify_links(
                 {
                     f"{name}.md": built.read(f"HappyMeasure/{name}.md").decode("utf-8")
-                    for name in docs
+                    for name in GUIDES
                 }
             )
         pending.replace(archive)
@@ -78,7 +76,4 @@ def assemble(root: Path, folder: Path, *, classic: bool) -> Path:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--classic", action="store_true")
-    args = parser.parse_args()
-    print(assemble(ROOT, ROOT / "dist" / "HappyMeasure", classic=args.classic))
+    print(assemble(ROOT, ROOT / "dist" / "HappyMeasure"))

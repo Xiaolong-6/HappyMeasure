@@ -8,7 +8,6 @@ from keith_ivt.instrument.simulator import SimulatedKeithley, SimulatorFaultProf
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.sweeps.plan import SweepExecutionKind, SweepPlan
-from keith_ivt.ui.app_state import AppAction, AppState, ConnectionState, RunState
 
 
 def _config(**kwargs) -> SweepConfig:
@@ -172,16 +171,3 @@ def test_measurement_service_preserves_read_error_when_output_off_fails():
     assert "driver read timeout" in message
     assert "driver output-off timeout" in message
     assert err.value.__cause__ is not None
-
-
-def test_app_state_can_restart_after_aborted_when_still_connected():
-    state = AppState()
-    assert state.dispatch(
-        AppAction.CONNECT_SIMULATED, device_id="sim", device_model="Debug simulator"
-    )
-    assert state.dispatch(AppAction.START_SWEEP)
-    assert state.dispatch(AppAction.ABORT_SWEEP)
-
-    assert state.run_state is RunState.ABORTED
-    assert state.connection_state is ConnectionState.SIMULATED
-    assert state.can_start_sweep() is True

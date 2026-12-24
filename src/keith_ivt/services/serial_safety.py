@@ -27,7 +27,7 @@ class SerialRetryPolicy:
     The policy is intentionally conservative for hardware bring-up: retry
     transient serial timeouts a few times, but never hide the final failure.  It
     accepts an optional logger callback so UI/controller code can record the
-    command and retry count without coupling this module to Tk.
+    command and retry count without coupling this module to a display.
     """
 
     max_attempts: int = 3

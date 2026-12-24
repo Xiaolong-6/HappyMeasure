@@ -27,7 +27,7 @@ class SweepPlan:
     """Driver-neutral execution plan.
 
     UI panels and future IV/CV workflows should produce this object before any
-    hardware output is enabled. It contains no Tk state and no serial code.
+    hardware output is enabled. It contains no UI state and no serial code.
     """
 
     source_mode: SourceMode

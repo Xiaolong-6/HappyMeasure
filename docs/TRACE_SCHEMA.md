@@ -16,7 +16,7 @@ Sample columns use seconds, volts and amperes. Elapsed time is written with up t
 
 ## Per-trace metadata
 
-The Windows desktop displays the existing `operator` field as **Comment**. Old initials and new notes use the same CSV metadata, long-format column, backup and preset key. The classic interface still calls this field Operator.
+The Windows desktop displays the existing `operator` field as **Comment**. Old initials and new notes use the same CSV metadata, long-format column, backup and preset key. Older files may call this field Operator. The engine captures Device and Comment at Start, independently of the source preview.
 
 | Group | Fields and meaning |
 | --- | --- |
@@ -44,7 +44,7 @@ The engine records `completed`, `stopped` or `error` before backup. An explicit 
 - **Export selected** includes the selected trace even when hidden.
 - **Export visible** includes traces with visibility enabled. It is independent of zoom, the Time window and the source mode currently drawn.
 - **Export all** includes visible and hidden traces. An engine export needs at least one measured point across the selection. Mixed exports retain the metadata of zero-point records.
-- React legend changes leave the recorded device name intact. The classic shell can export an edited trace name while preserving outcome, warnings and event history.
+- Legend changes leave the recorded device name intact. Older files may already contain an edited trace name.
 
 The reader accepts unambiguous two-column electrical data in source/read order, optionally preceded by `Elapsed_s`. Without elapsed time, the reader stores zero for each sample. The React Time view then uses point index for the comparison. Headers in scaled units such as mA require explicit conversion before import. Unknown future metadata fields are ignored. Legacy boolean text such as `"False"` is parsed as a boolean.
 
@@ -56,7 +56,7 @@ The desktop recalculates identity from the parsed record. In addition to setting
 
 ## Historical SQLite archives
 
-`keith_ivt.data.persistent_store.PersistentDatasetStore` is a compatibility API. Both desktop editions use the trace registry and CSV for normal work. To inspect an existing database, call `PersistentDatasetStore.read_archive(path)`. It opens the archive read-only and returns `DeviceTrace` records in ascending time order without creating tables or migrating the file.
+`keith_ivt.data.persistent_store.PersistentDatasetStore` is a compatibility API. The desktop uses the trace registry and CSV for normal work. To inspect an existing database, call `PersistentDatasetStore.read_archive(path)`. It opens the archive read-only and returns `DeviceTrace` records in ascending time order without creating tables or migrating the file.
 
 Older rows cannot establish completion, elapsed-time basis, planned count or event history. The reader reports `state` and `elapsed_basis` as `unknown`, `planned_total` as `None` and limits `known_settings` to fields actually recorded. Treat `config_issue` as a warning against reusing an incomplete program. An empty event list in a legacy record does not establish that no events occurred.
 

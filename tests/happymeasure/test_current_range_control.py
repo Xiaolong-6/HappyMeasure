@@ -187,13 +187,3 @@ def test_simulator_can_deterministically_trigger_autorange_change(monkeypatch) -
     assert inst.get_current_autorange() is True
     assert inst.get_current_range() == 1e-9
     assert inst.last_current_range_change_s is not None
-
-
-def test_front_panel_source_contains_current_range_controls() -> None:
-    status_source = (SRC / "keith_ivt" / "ui" / "status_bar.py").read_text(encoding="utf-8")
-
-    assert "Current range" in status_source
-    assert "Auto current range" in status_source
-    assert "Lock current range" in status_source
-    assert "Range settle delay" in status_source
-    assert "Irange {self._current_range_status_fragment()}" in status_source

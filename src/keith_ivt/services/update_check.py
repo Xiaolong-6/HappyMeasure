@@ -81,9 +81,8 @@ def select_portable_zip_asset_details(
     """Return the preferred Windows portable zip asset from a GitHub release.
 
     GitHub automatically exposes source-code archives for every tag; those are
-    not runnable PyInstaller builds.  The updater therefore only accepts an
-    explicit release asset whose name looks like the HappyMeasure Windows
-    portable package.
+    not runnable desktop builds. Return explicit release metadata for
+    compatible callers. The native shell handles installation separately.
     """
     assets = release.get("assets") if isinstance(release, dict) else None
     if not isinstance(assets, list):
@@ -183,14 +182,9 @@ def check_github_release(
     display_version = tag_name if tag_name.startswith("v") else f"v{tag_name}"
     asset_name, asset_download_url, asset_sha256 = select_portable_zip_asset_details(latest_release)
     if remote > current:
-        installer_note = (
-            " Ready to download and install."
-            if asset_download_url and asset_sha256
-            else " Open the release page to download manually."
-        )
         return _result(
             "newer",
-            f"New version available: {display_version}.{installer_note}",
+            f"New version available: {display_version}. Open the release page to download manually.",
             display_version,
             str(release_url) if release_url else None,
             asset_name,
