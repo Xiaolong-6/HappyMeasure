@@ -15,6 +15,10 @@ Each edition should make three things obvious. Which instrument is connected? Wh
 
 Use Plot, Setup, Presets, Restore, Log, Settings and About in workflow order. Keep **Open in separate window** beside Enlarge. Place terminal and sensing controls in Instrument setup and Comment below Device. Keep the program comparison beside the recorded result when there is room. At narrow widths preserve selection when switching surfaces. See the [React guide](REACT_DESKTOP.md) for current controls and hint behavior.
 
+Keep view choices on the left of the plot toolbar and tools on the right. Adapt the controls to the width of the measured pane, including a split with Next program. Use a single expandable legend across views. Retain the numbered key when a narrow layout abbreviates names. Focus can reclaim panel space only while the meter, output status and run controls remain available.
+
+Fit the Step inputs and both record fields into the available height at 800 × 600, including an open More row. Keep mode selection and draft comparison reachable when a longer form needs scrolling.
+
 Treat Device, +1 and Comment as record edits. Keep the validated source preview and Start state stable for valid text changes. A change to a measurement parameter or wiring requires a new plan. Keep label validation visible without sending each keystroke to the measurement engine.
 
 See [runtime boundaries](ARCHITECTURE_CURRENT.md) for ownership and [manual smoke tests](MANUAL_SMOKE_TESTS.md#layout-and-keyboard) for visual and interaction checks.

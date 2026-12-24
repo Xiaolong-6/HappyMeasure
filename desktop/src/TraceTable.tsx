@@ -46,7 +46,7 @@ import {
   type Trace,
 } from "./model";
 import { timingIssue } from "./plotMath";
-import { plotColor } from "./PlotStatus";
+import { plotColor } from "./plotLegend";
 import type { Bench } from "./useBench";
 import { compareSettings } from "./comparison";
 import { TraceFinder, displayState } from "./TraceFinder";
@@ -146,6 +146,17 @@ const columns: Record<(typeof traceColumns)[number], (r: Trace) => string> = {
       : "—",
   NPLC: (r) => (hasSettings(r, "nplc") ? String(r.config.nplc) : "—"),
 };
+
+function columnHint(k: keyof typeof columns, r: Trace) {
+  if (k === "Comment") return r.config.operator || undefined;
+  if (k === "NPLC" && r.loadedFrom) return "Recorded NPLC";
+  if (k !== "Source") return;
+  if (!hasSettings(r, "sweep_kind"))
+    return "First and last recorded source values";
+  if (r.config.sweep_kind === "STEP" && hasSettings(r, "start", "stop"))
+    return "Recorded readbacks · requested bounds " + span(r.config);
+}
+
 export const columnNames = traceColumns;
 const Difference = memo(function Difference({
   base,
@@ -373,7 +384,11 @@ export function TraceTable({
   return (
     <section className="traces" aria-label="Trace history">
       <div className="traceBar between">
-        <div className="historyControls">
+        <div
+          className="historyControls"
+          role="group"
+          aria-label="Trace list controls"
+        >
           <button
             className="trace-title"
             {...tip(traceListTip(fold))}
@@ -385,10 +400,23 @@ export function TraceTable({
             <span>{b.runs.length}</span>
           </button>
           {!!b.runs.length && <TraceFinder b={b} mode={mode} jump={jump} />}
+          <button
+            className="columnPicker"
+            aria-label="Columns"
+            {...tip(traceHelp.columns)}
+            onClick={() => b.open("Columns")}
+          >
+            <Columns3 />
+            <span>Columns</span>
+          </button>
         </div>
-        <div className={"traceTools" + (!b.runs.length ? " empty" : "")}>
+        <div className="traceTools">
           {!!b.runs.length && (
-            <>
+            <div
+              className="traceAnalysis"
+              role="group"
+              aria-label="Trace analysis"
+            >
               <button
                 className="workflowAction"
                 aria-label="Reuse setup"
@@ -403,7 +431,9 @@ export function TraceTable({
                 onClick={() => b.reuse(t)}
               >
                 <Copy />
-                <span>Reuse setup</span>
+                <span>
+                  Reuse<span className="reuseDetail"> setup</span>
+                </span>
               </button>
               <button
                 className="workflowAction"
@@ -424,20 +454,12 @@ export function TraceTable({
                 <Table2 />
                 <span>View data</span>
               </button>
-            </>
+            </div>
           )}
-          <button
-            className="columnPicker"
-            aria-label="Columns"
-            {...tip(traceHelp.columns)}
-            onClick={() => b.open("Columns")}
-          >
-            <Columns3 />
-            <span>Columns</span>
-          </button>
-          <i className="toolDivider" />
-          <FileInput b={b} />
-          {!!b.runs.length && <TraceExport b={b} />}
+          <div className="traceFiles" role="group" aria-label="CSV files">
+            <FileInput b={b} />
+            {!!b.runs.length && <TraceExport b={b} />}
+          </div>
         </div>
       </div>
       {!fold && !!b.runs.length && (
@@ -505,7 +527,7 @@ export function TraceTable({
                           }}
                         >
                           {r.visible ? <Eye /> : <EyeOff />}
-                          <small>{display}</small>
+                          {display !== "Shown" && <small>{display}</small>}
                         </button>
                         <button
                           className="pinTrace"
@@ -586,18 +608,7 @@ export function TraceTable({
                         key={k}
                         className="traceField"
                         data-column={k}
-                        title={
-                          k === "Source" &&
-                          r.config.sweep_kind === "STEP" &&
-                          hasSettings(r, "sweep_kind", "start", "stop")
-                            ? "Recorded readbacks · requested bounds " +
-                              span(r.config)
-                            : k === "Source" && !hasSettings(r, "sweep_kind")
-                              ? "First and last recorded source values"
-                              : k === "NPLC" && r.loadedFrom
-                                ? "Recorded NPLC"
-                                : undefined
-                        }
+                        title={columnHint(k, r)}
                       >
                         {columns[k](r)}
                       </td>

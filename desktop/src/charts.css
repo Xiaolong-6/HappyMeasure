@@ -56,72 +56,6 @@
 .workspace .plotGrid:focus-visible {
   outline-offset: -2px;
 }
-/* Each view toggles independently. Keep the row stable as the selection changes. */
-.workspace .plotBar {
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 0 14px;
-  min-height: 42px;
-  border-bottom: 1px solid var(--edge);
-  flex-wrap: nowrap;
-}
-.plotBar .viewButtons {
-  align-self: stretch;
-  gap: 1px;
-}
-.plotBar .viewButtons button {
-  position: relative;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  padding-inline: 12px;
-  font-size: 13px;
-  font-weight: 570;
-}
-.plotBar .viewButtons button[aria-pressed="true"] {
-  color: var(--green);
-  background: var(--tint);
-  font-weight: 670;
-}
-.plotBar .viewButtons button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 3px;
-  background: var(--teal);
-}
-.plotBar .controls {
-  gap: 0;
-}
-.plotBar .controls svg {
-  width: 15px;
-  height: 15px;
-}
-.plotBar .controls [aria-pressed="true"],
-.plotBar .controls button:not(:disabled):hover {
-  background: var(--mint);
-  color: var(--green);
-}
-.plotBar .controls button {
-  gap: 6px;
-  height: 30px;
-  padding-inline: 9px;
-  font-size: 12.5px;
-}
-.plotBar .controls button:nth-child(3),
-.plotBar .controls .plot-toggle {
-  position: relative;
-  margin-left: 10px;
-}
-.plotBar .controls button:nth-child(3)::before,
-.plotBar .controls .plot-toggle::before {
-  content: "";
-  width: 1px;
-  height: 17px;
-  left: -6px;
-  background: var(--line);
-  position: absolute;
-}
 .workspace .plotStatus {
   flex-shrink: 0;
   padding-inline: 15px;
@@ -150,6 +84,7 @@
 .plotCount b {
   color: var(--teal);
 }
+.legendGroup,
 .plotLegend {
   display: flex;
   align-items: center;
@@ -157,9 +92,11 @@
   flex: 1 1 180px;
   height: 100%;
   white-space: nowrap;
-  overflow: auto hidden;
   gap: 4px;
   scrollbar-width: thin;
+}
+.plotLegend {
+  overflow: auto hidden;
 }
 .plotLegend button {
   gap: 7px;
@@ -241,22 +178,6 @@
   box-shadow: none;
 }
 @container (max-width: 720px) {
-  .workspace .plotBar {
-    padding-inline: 9px;
-    min-height: 38px;
-  }
-  .plotBar .viewButtons button {
-    padding-inline: 9px;
-    font-size: 12px;
-  }
-  .plotBar .controls button {
-    padding-inline: 6px;
-    font-size: 12px;
-    gap: 4px;
-  }
-  .plotBar .controls button[aria-label="Plot options"] span {
-    display: none;
-  }
   .workspace .plotStatus {
     padding-inline: 8px;
     font-size: 11.5px;
@@ -277,47 +198,89 @@
   }
 }
 @container (max-width: 565px) {
-  .plotBar .controls button[aria-label="Save plot"] span {
-    display: none;
-  }
-  .plotBar .viewButtons button {
-    padding-inline: 7px;
-  }
-  .plotBar .controls button:nth-child(3),
-  .plotBar .controls .plot-toggle {
-    margin-left: 0;
-  }
-  .plotBar .controls button:nth-child(3)::before,
-  .plotBar .controls .plot-toggle::before {
-    content: none;
-  }
   /* Leave room for the selected name and the sample count on a compact bench. */
-  .plotLegend:has(> button:nth-child(4)) button[aria-pressed="false"] {
+  .plotLegend:not(.fullLegend):has(> button:nth-child(4))
+    button[aria-pressed="false"] {
     flex: none;
     min-width: 0;
   }
-  .plotLegend:has(> button:nth-child(4)) button[aria-pressed="false"] b {
+  .plotLegend:not(.fullLegend):has(> button:nth-child(4))
+    button[aria-pressed="false"]
+    b {
     display: none;
   }
-  .plotLegend + .plotCount {
+  .legendGroup + .plotCount {
     border-left: 1px solid var(--edge);
     padding-left: 8px;
   }
-  .plotLegend + .timeWindow + .plotCount {
+  .legendGroup + .timeWindow + .plotCount {
     max-width: 32%;
   }
-  .plotLegend + .timeWindow + .plotCount em {
+  .legendGroup + .timeWindow + .plotCount em {
     display: none;
   }
 }
-@container (max-width: 460px) {
-  .plotBar .controls button[aria-label="Fit axes"] span {
-    display: none;
+/* Keep both subtrees mounted so resizing a graph never resets editor or
+   record state. Header, meter, recovery messages and Stop are outside main. */
+main[data-plot-focus="true"] > .monitor,
+main[data-plot-focus="true"] > .setupSlot,
+main[data-plot-focus="true"] .workspace > .traces {
+  display: none;
+}
+.legendGroup .legendToggle {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--mid);
+  background: var(--soft);
+  border: 1px solid var(--edge);
+}
+.legendToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.legendGroup .fullLegend {
+  position: absolute;
+  z-index: 5;
+  inset: auto auto 34px 8px;
+  padding: 6px;
+  width: min(440px, calc(100% - 16px));
+  height: auto;
+  max-height: min(310px, 32vh);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px #10273624;
+}
+.plotLegend.fullLegend button {
+  justify-content: flex-start;
+  align-items: baseline;
+  text-align: left;
+  height: auto;
+  padding: 6px 8px;
+  max-width: none;
+}
+.fullLegend button i {
+  align-self: center;
+}
+.fullLegend button b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  flex: 1;
+}
+@container (max-width: 565px) {
+  .legendGroup {
+    gap: 2px;
   }
-  .plotBar .viewButtons button {
-    padding-inline: 5px;
+  .legendGroup .legendToggle {
+    width: 21px;
   }
-  .plotBar .controls button {
-    padding-inline: 4px;
+  .plotStatus .timeWindow select {
+    max-width: 136px;
   }
 }

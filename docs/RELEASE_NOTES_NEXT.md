@@ -1,7 +1,10 @@
-# HappyMeasure 1.2b31
+# HappyMeasure 1.2b32
 
 ## Desktop workspace
 
+- Choose **Focus** to enlarge the graphs while keeping the meter and run controls visible. Return with the same zoom, A/B readings and draft.
+- Expand the legend to check full trace names and sample counts. Shared curve segments can show alternating colors. Axis labels adapt to small signals and narrow views. PNG captions wrap.
+- Keep Device and Comment visible together on compact Step layouts. Find, compare and export traces from the reorganized record bar.
 - Review the selected trace above the plot and check the next run below it. Dense Time plots show measured extrema while preserving original cursor indices and CSV rows.
 - Search, duplicate, rename and compare presets before loading. Preview backups, filter by device and date and restore up to 24 files together with duplicate review.
 - Search events by severity, category and trace. Copy individual details or save the complete retained log. Earlier plain-text entries remain readable.

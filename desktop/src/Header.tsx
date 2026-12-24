@@ -30,7 +30,7 @@ import type { Bench } from "./useBench";
 import { Spark } from "./Setup";
 import { cursorValues, valueText } from "./plotMath";
 import { num } from "./model";
-import { plotColor } from "./PlotStatus";
+import { plotColor } from "./plotLegend";
 import { canAdjustRange, MeterRange } from "./CurrentRange";
 import { openPanel } from "./panel";
 import "./instrument.css";
@@ -80,6 +80,7 @@ function Commands({ b }: { b: Bench }) {
       document.removeEventListener("keydown", escape, true);
     };
   }, [more]);
+  const setupVisible = b.setup && !b.plotFocus;
   function act(k: string) {
     show(false);
     if (k === "Plot") {
@@ -88,7 +89,7 @@ function Commands({ b }: { b: Bench }) {
       return;
     }
     if (k === "Setup") {
-      b.setSetup(!b.setup);
+      b.setSetup(!setupVisible);
       b.setPlot(true);
       return;
     }
@@ -101,12 +102,16 @@ function Commands({ b }: { b: Bench }) {
       <button
         key={key}
         className={
-          (key === "Setup" && b.setup) || (key === "Plot" && !b.setup)
+          (key === "Setup" && setupVisible) || (key === "Plot" && !setupVisible)
             ? "selected"
             : ""
         }
         aria-pressed={
-          key === "Setup" ? b.setup : key === "Plot" ? !b.setup : undefined
+          key === "Setup"
+            ? setupVisible
+            : key === "Plot"
+              ? !setupVisible
+              : undefined
         }
         aria-haspopup={key === "Plot" || key === "Setup" ? undefined : "dialog"}
         disabled={locked}

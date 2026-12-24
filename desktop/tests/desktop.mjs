@@ -32,6 +32,7 @@ import {
   checkSequenceEditor,
 } from "./sequence-workflows.mjs";
 import { inspectConnections } from "./connection-workflows.mjs";
+import { checkCompactSetup } from "./setup-workflows.mjs";
 import {
   inspectTraces,
   inspectLive,
@@ -1164,6 +1165,7 @@ async function exercise() {
   );
   stage = "Linked trace review";
   await inspectTraces(page, capture);
+  await checkCompactSetup(page);
   await ui(".view-log").click();
   await capture("Step-Comparison");
   const frame = await ui(".plotArea canvas").boundingBox();

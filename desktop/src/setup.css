@@ -1,5 +1,6 @@
 /* One bank of setpoints, shared by the dock and the expanded editor. */
 .editor {
+  container: editor / size;
   --field-size: 36px;
   --field-gap: 6px;
   --setup-space: clamp(11px, 1.8vh, 20px);
@@ -8,6 +9,10 @@
 }
 .editor .setupBody {
   container: setup / inline-size;
+}
+.setupHeader {
+  flex-shrink: 0;
+  margin-bottom: var(--setup-space);
 }
 .editor .sectionTitle {
   margin-bottom: 5px;
@@ -105,7 +110,7 @@
 }
 .editor .electrical {
   display: grid;
-  grid-template-columns: minmax(0, 1.94fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 33.333%;
   gap: 10px;
 }
 .directionPicker {
@@ -228,7 +233,8 @@
   gap: 6px;
 }
 .editor .programControls .preview {
-  background: transparent;
+  background: color-mix(in srgb, var(--mint) 54%, var(--paper));
+  border-radius: 5px;
   border: 0;
   color: var(--green);
   padding: 0;
@@ -264,7 +270,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   min-height: 30px;
   height: auto;
   gap: 10px;
-  padding: 1px 5px;
+  padding: 2px 9px;
   white-space: normal;
 }
 .editor .planStats {
@@ -332,6 +338,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   gap: 7px;
 }
 .editor .runLabels .field {
+  font-size: clamp(13px, 1em, 16px);
   display: grid;
   grid-template-columns: 68px minmax(0, 1fr);
   align-items: center;
@@ -464,7 +471,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     grid-template-columns: minmax(0, 1fr) 17px minmax(0, 1fr) 14px;
   }
   .editor .electrical {
-    grid-template-columns: minmax(160px, 1.92fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 33.333%;
     gap: 7px;
   }
   .editor .electrical .unitInput input.quantity,
@@ -492,7 +499,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     font-size: 11.5px;
   }
   .editor .preview > button {
-    padding-inline: 1px;
+    padding-inline: 6px;
     gap: 5px;
   }
 }
@@ -513,7 +520,10 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   .editor {
     --field-size: 33px;
     --field-gap: 4px;
-    --setup-space: 11px;
+    --setup-space: 10px;
+  }
+  .editor .modes .seg button {
+    height: 31px;
   }
   .editor .options summary {
     padding-block: 9px;
@@ -538,34 +548,16 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 
 @media (max-height: 680px) {
   aside.editor {
-    --field-size: 29px;
-    --field-gap: 3px;
-    --setup-space: 6px;
     padding-block: 6px;
   }
   .editor .sectionTitle button {
     height: 26px;
   }
-  .editor .setupBody > fieldset.stack {
-    gap: var(--setup-space);
-  }
-  .editor .setupBody .field {
-    gap: var(--field-gap);
-  }
   .editor .modes .seg button {
     height: 29px;
   }
-  .editor .programControls {
-    gap: 5px;
-  }
   .editor .sectionTitle {
     margin-bottom: 2px;
-  }
-  .editor .options summary {
-    padding-block: 6px;
-  }
-  .editor .programControls .preview > button {
-    min-height: 26px;
   }
 }
 .editor .segmentIssue {
@@ -581,29 +573,119 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   background: var(--paper);
 }
 
-/* Keep the specimen fields reachable together with two segments on a laptop. */
-@media (max-height: 820px) {
-  aside.editor:has(.draftChanges):has(.segmentSheet) {
+/* The meter, More and recovery can resize the editor independently of the
+   window. Keep mode switches outside the scrollport even in longer programs. */
+@container editor (max-height: 580px) {
+  .editor .draftChanges,
+  .editor .draftOrigin {
+    margin-top: 6px;
+    padding-top: 2px;
+  }
+  .editor .draftChanges button.between {
+    height: 39px;
+  }
+  .editor .draftChanges[data-matched="true"] button.between {
+    height: 29px;
+  }
+  .editor .setupBody:has(.segmentSheet) {
     --field-size: 30px;
-    --setup-space: 6px;
-    padding-block: 6px;
+    --field-gap: 3px;
+    --setup-space: 7px;
   }
-  .editor:has(.draftChanges) .programControls:has(.segmentSheet) {
+  .editor .programControls:has(.segmentSheet) {
     gap: 6px;
   }
-  .editor:has(.draftChanges) .setupBody:has(.segmentSheet) > fieldset.stack {
-    gap: 6px;
-  }
-  .editor:has(.draftChanges)
-    .segmentLine
-    input.quantity:not([type="checkbox"]) {
+  .editor .segmentLine input.quantity:not([type="checkbox"]) {
     height: 28px;
   }
-  .editor:has(.segmentSheet) .draftChanges {
-    margin-top: 5px;
-    padding-top: 1px;
+}
+@container editor (max-height: 540px) {
+  .editor .setupBody,
+  .editor .setupHeader {
+    --field-size: 30px;
+    --field-gap: 3px;
+    --setup-space: 7px;
   }
-  .editor:has(.segmentSheet) .draftChanges button.between {
-    height: 40px;
+  .editor .programControls {
+    gap: 6px;
+  }
+  .editor .options summary {
+    padding-block: 6px;
+  }
+}
+@container editor (max-height: 405px) {
+  .editor .setupHeader {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    gap: 6px;
+  }
+  .editor .modes {
+    flex: 1;
+    min-width: 0;
+  }
+  .editor .modes .seg {
+    border: 0;
+  }
+  .editor .modes .seg button {
+    flex: 1 1 auto;
+    font-size: 12px;
+    gap: 3px;
+    padding-inline: 2px;
+  }
+  .editor .modeShape {
+    width: 14px;
+  }
+  .editor .sectionTitle {
+    margin: 0;
+  }
+  .editor .sectionTitle strong,
+  .editor .sectionTitle button span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .editor .sectionTitle button {
+    width: 26px;
+    height: 27px;
+    padding: 0;
+  }
+  .editor .setupBody,
+  .editor .setupHeader {
+    --field-size: 29px;
+    --setup-space: 6px;
+  }
+  .editor .programControls {
+    gap: 5px;
+  }
+  .editor .setupBody:has(.sweepFields) {
+    --setup-space: clamp(6px, 10cqh - 29px, 12px);
+  }
+  .editor .programControls:has(.sweepFields) {
+    gap: clamp(5px, 8cqh - 23px, 9px);
+  }
+  .editor .options summary {
+    padding-block: 5px;
+  }
+  .editor .programControls .preview > button {
+    min-height: 25px;
+    padding-block: 0;
+  }
+  .editor .programControls .preview[data-adaptive="false"] button [role="img"] {
+    height: 22px !important;
+  }
+  .editor .preview small.endPoint {
+    padding: 0 6px 3px;
+  }
+  .editor .runLabels {
+    gap: 5px;
+  }
+  .editor .programControls > .seg {
+    padding: 1px;
+  }
+  .editor .programControls > .seg button {
+    height: 24px;
   }
 }

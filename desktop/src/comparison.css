@@ -26,30 +26,6 @@ aside.editor {
     padding-inline: 5px;
   }
 }
-@media (max-height: 840px) {
-  aside.editor {
-    padding-block: 10px;
-  }
-  .editor .sectionTitle {
-    margin-bottom: 9px;
-  }
-  .setupBody fieldset.stack {
-    gap: 9px;
-  }
-  .setupBody .field {
-    gap: 4px;
-  }
-  .setupBody input:not([type="checkbox"], [type="file"]),
-  .setupBody select {
-    height: 31px;
-  }
-  .setupBody summary {
-    padding: 10px 0;
-  }
-  .setupBody .modes .seg button {
-    height: 28px;
-  }
-}
 .editor .draftChanges,
 .editor .draftOrigin {
   border-top: 1px solid var(--edge);

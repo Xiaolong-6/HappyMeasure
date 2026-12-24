@@ -130,8 +130,20 @@ export function useBench() {
   const [sessionKey] = useState(() => Date.now().toString(36));
   const [log, setLog] = useState(() => readEvents(load<unknown>("log", [])));
   const [views, setViews] = useState<PlotView[]>(["Linear"]);
+  const outputFault = !!recovery.outputAlert;
   const [plot, setPlot] = useState(true);
-  const [setup, setSetup] = useState(true);
+  const [setup, showSetup] = useState(true);
+  const [plotFocus, setPlotFocus] = useState(false);
+  // Focus is a transient layout, never a change to the editor or the run.
+  // Restore access to records and recovery on any interruption.
+  const canFocus = plot && runs.length > 0 && !outputFault && !incomplete;
+  useLayoutEffect(() => {
+    if (!canFocus) setPlotFocus(false);
+  }, [canFocus]);
+  function setSetup(show: boolean) {
+    setPlotFocus(false);
+    showSetup(show);
+  }
   const [modal, open] = useState("");
   const [fit, fitSet] = useState(0);
   const autoId = useRef(0),
@@ -139,7 +151,6 @@ export function useBench() {
     refresh = useRef(settings.refresh);
   const current = runs.find((r) => r.id === (active || selected)) ?? runs[0];
   const reference = runs.find((r) => r.id === referenceId);
-  const outputFault = !!recovery.outputAlert;
   const config = normalize(draft);
   function reuse(t: Trace) {
     if (busy || active || outputFault || t.configIssue || t.recovering) return;
@@ -678,6 +689,7 @@ export function useBench() {
               : t,
           ),
         ]);
+        setPlotFocus(false);
         setPlot(true);
         if (config.sweep_kind === "TIME") setViews(["Time"]);
         else if (views.length === 1 && views[0] === "Time")
@@ -825,6 +837,7 @@ export function useBench() {
       if (!received.length) throw Error("No traces found.");
       setRuns((old) => [...received, ...old]);
       select(received[0].id);
+      setPlotFocus(false);
       setPlot(true);
       setViews([received[0].config.sweep_kind === "TIME" ? "Time" : "Linear"]);
       open("");
@@ -969,6 +982,9 @@ export function useBench() {
     setViews,
     plot,
     setPlot,
+    canFocus,
+    plotFocus: canFocus && plotFocus,
+    setPlotFocus,
     setup,
     setSetup,
     modal,

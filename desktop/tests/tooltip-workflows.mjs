@@ -177,6 +177,10 @@ export async function inspectTooltips(browser, url) {
     await start.click();
     await page.mouse.move(2, 2);
     await page.locator("footer .pause:enabled").waitFor();
+    // A non-modal legend must never swallow the operator's Stop shortcut.
+    await page.locator(".plotFocus").click();
+    await page.locator(".legendToggle").click();
+    await page.locator(".fullLegend").waitFor();
     // Cross directly from an open hint to the adjacent control.
     await check(start, /Wait for the current run/);
     await check(pause, /Bias can remain on/);
@@ -189,8 +193,10 @@ export async function inspectTooltips(browser, url) {
         );
       }),
     );
+    assert.ok(await page.locator(".fullLegend").isVisible());
     await page.keyboard.press("Escape");
     await gone();
+    await page.locator(".fullLegend").waitFor({ state: "hidden" });
     await page.locator(".meter em").filter({ hasText: "Stopped" }).waitFor();
     assert.equal(calls.filter((op) => op === "stop").length, 1);
     assert.deepEqual(errors, []);

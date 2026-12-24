@@ -1,19 +1,13 @@
-import { tip } from "./help/tip";
-import { plotHelp, viewTip } from "./help/analysis";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  ArrowDownToLine,
-  ChartNoAxesCombined,
-  Columns2,
-  BetweenVerticalStart,
-  Eye,
-  EyeOff,
-  Maximize,
-  Settings2,
-} from "lucide-react";
+import { ChartNoAxesCombined } from "lucide-react";
+import { tip } from "./help/tip";
+import { plotHelp } from "./help/analysis";
+import { plotImage } from "./plotExport";
+import { PlotToolbar } from "./PlotToolbar";
 import { TracePlot, type PlotView } from "./TracePlot";
 import type { Trace } from "./model";
-import { PlotStatus, plotColor } from "./PlotStatus";
+import { PlotStatus } from "./PlotStatus";
+import { plotColor } from "./plotLegend";
 import { plotMode } from "./plotMath";
 import type { Bench } from "./useBench";
 import { usePlotCursors, CursorReadout, type PlotCursors } from "./plotCursors";
@@ -22,7 +16,6 @@ import { SourcePreview } from "./SourcePreview";
 import { ProgramSplit } from "./ProgramSplit";
 import { TraceTable } from "./TraceTable";
 export { FileInput, columnNames } from "./TraceTable";
-const views: PlotView[] = ["Linear", "Log", "V/I", "dV/dI", "Time"];
 function Plot({
   b,
   view,
@@ -154,56 +147,14 @@ export function Workspace({ b }: { b: Bench }) {
     if (next.length) b.setViews(next);
     b.setPlot(true);
   }
-  function exportPng() {
-    const charts = Array.from(
-      plots.current?.querySelectorAll<HTMLCanvasElement>(
-        ".plotArea canvas:first-of-type",
-      ) ?? [],
-    );
-    if (!charts.length) return;
-    const dest = document.createElement("canvas");
-    const width = Math.max(...charts.map((c) => c.width)),
-      height = Math.max(...charts.map((c) => c.height));
-    const columns =
-      charts.length > 1 &&
-      charts[0].clientWidth * 1.5 < plots.current!.clientWidth
-        ? 2
-        : 1;
-    const ratio = charts[0].width / Math.max(1, charts[0].clientWidth);
-    const cells = Math.max(1, Math.floor((columns * width) / (230 * ratio)));
-    const legendHeight = series.length
-      ? Math.ceil((Math.ceil(series.length / cells) * 25 + 14) * ratio)
-      : 0;
-    dest.width = columns * width;
-    dest.height = Math.ceil(charts.length / columns) * height + legendHeight;
-    const ctx = dest.getContext("2d")!;
-    ctx.fillStyle = b.settings.dark ? "#16232e" : "#ffffff";
-    ctx.fillRect(0, 0, dest.width, dest.height);
-    charts.forEach((canvas, i) =>
-      ctx.drawImage(
-        canvas,
-        (i % columns) * width,
-        Math.floor(i / columns) * height,
-      ),
-    );
-    ctx.scale(ratio, ratio);
-    ctx.font = '550 12px "Inter Variable", sans-serif';
-    const cell = dest.width / ratio / cells;
-    series.forEach((t, i) => {
-      const x = (i % cells) * cell + 18,
-        y =
-          (dest.height - legendHeight) / ratio +
-          20 +
-          Math.floor(i / cells) * 25;
-      ctx.fillStyle = plotColor(t, b.settings.dark);
-      ctx.fillRect(x, y - 5, 20, 3);
-      ctx.fillStyle = b.settings.dark ? "#edf4fa" : "#243947";
-      ctx.fillText(t.no + "   " + t.name, x + 28, y, cell - 60);
-    });
-    dest.toBlob((blob) => {
-      if (blob) void b.download("HappyMeasure-plot.png", blob);
-      else b.error("Unable to render the chart image.");
-    });
+  async function exportPng() {
+    if (!plots.current) return;
+    try {
+      const png = await plotImage(plots.current, series, b.settings.dark);
+      await b.download("HappyMeasure-plot.png", png);
+    } catch (reason) {
+      b.error(reason instanceof Error ? reason.message : String(reason));
+    }
   }
   return (
     <div className="workspace">
@@ -215,96 +166,24 @@ export function Workspace({ b }: { b: Bench }) {
         />
       ) : (
         <ProgramSplit b={b} open={split} close={() => openNext(false)}>
-          <div className="plotBar between">
-            <div
-              className="row viewButtons"
-              role="group"
-              aria-label="Plot views · Select one or more"
-            >
-              {canPreview && (
-                <button
-                  {...tip(plotHelp.preview)}
-                  onClick={() => {
+          <PlotToolbar
+            b={b}
+            mode={mode}
+            hasData={!!series.length}
+            cursors={cursors}
+            toggle={toggle}
+            exportPng={exportPng}
+            preview={
+              canPreview
+                ? () => {
                     setShowPlan(true);
                     b.setPlot(true);
-                  }}
-                >
-                  Preview
-                </button>
-              )}
-              {nextAvailable && (
-                <button
-                  className="nextPreview"
-                  {...tip(split ? plotHelp.back : plotHelp.next)}
-                  aria-label="Preview next program"
-                  aria-pressed={split}
-                  onClick={() => openNext(!split)}
-                >
-                  <Columns2 />
-                  <span>
-                    Next<span> program</span>
-                  </span>
-                </button>
-              )}
-              {views.map((v) => (
-                <button
-                  key={v}
-                  {...tip(viewTip(v, mode))}
-                  aria-pressed={b.views.includes(v)}
-                  className={"view-" + v.toLowerCase()}
-                  onClick={() => toggle(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            <div className="row controls" role="group" aria-label="Plot tools">
-              <button
-                {...tip(plotHelp.cursors)}
-                aria-label="A/B cursors"
-                aria-pressed={cursors.active}
-                disabled={!b.plot || (!series.length && !cursors.active)}
-                onClick={cursors.toggle}
-              >
-                <BetweenVerticalStart />
-                <span>A/B</span>
-              </button>
-              <button
-                disabled={!b.plot}
-                {...tip(plotHelp.fit)}
-                aria-label="Fit axes"
-                onClick={() => b.fitSet((n) => n + 1)}
-              >
-                <Maximize />
-                <span>Fit</span>
-              </button>
-              <button
-                disabled={!b.plot || !series.length}
-                {...tip(plotHelp.export)}
-                aria-label="Save plot"
-                onClick={() => requestAnimationFrame(exportPng)}
-              >
-                <ArrowDownToLine />
-                <span>Save plot</span>
-              </button>
-              <button
-                {...tip(plotHelp.options)}
-                aria-label="Plot options"
-                onClick={() => b.open("Plot options")}
-              >
-                <Settings2 />
-                <span>Options</span>
-              </button>
-              <button
-                className="plot-toggle"
-                aria-label={b.plot ? "Hide plot" : "Show plot"}
-                {...tip(b.plot ? plotHelp.hide : plotHelp.show)}
-                onClick={() => b.setPlot(!b.plot)}
-              >
-                {b.plot ? <Eye /> : <EyeOff />}
-              </button>
-            </div>
-          </div>
+                  }
+                : undefined
+            }
+            next={nextAvailable ? () => openNext(!split) : undefined}
+            split={split}
+          />
           {b.plot && <CursorReadout cursors={cursors} />}
           {b.plot ? (
             <div

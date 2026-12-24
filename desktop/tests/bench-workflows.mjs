@@ -116,6 +116,13 @@ export async function inspectLive(page) {
   assert.ok(await page.locator("footer .stop").isEnabled());
   await page.locator(".returnMonitor").click();
   await monitor.waitFor();
+  const focus = page.locator(".plotFocus");
+  await focus.click();
+  assert.ok(await monitor.isHidden());
+  assert.ok(await page.locator("footer .stop").isEnabled());
+  assert.ok(await page.locator(".meter").isVisible());
+  await focus.click();
+  await monitor.waitFor();
   console.log("HM_MONITOR_OK statistics, locked setup, Stop");
 }
 

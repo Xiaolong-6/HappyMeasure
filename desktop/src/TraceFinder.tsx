@@ -3,7 +3,7 @@ import { traceHelp } from "./help/analysis";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { num, source, measure, type Trace } from "./model";
-import { plotColor } from "./PlotStatus";
+import { plotColor } from "./plotLegend";
 import type { Bench } from "./useBench";
 import "./traceFinder.css";
 
@@ -57,6 +57,7 @@ export function TraceFinder({
   const results = expanded ? matches(b.runs, query) : [];
   const active = results[index];
   function begin() {
+    b.setPlotFocus(false);
     search("");
     setIndex(0);
     show(true);
@@ -125,7 +126,7 @@ export function TraceFinder({
       >
         <Search />
         <span>Find trace</span>
-        <kbd>Ctrl F</kbd>
+        <kbd>Ctrl+F</kbd>
       </button>
       {expanded && (
         <div className="findPanel">
@@ -213,7 +214,8 @@ export function TraceFinder({
                     <small title={fields}>{fields}</small>
                   </div>
                   <small>
-                    {r === b.current ? "Selected · " : ""}
+                    {r === b.current && <strong>Selected</strong>}
+                    {r === b.reference && <strong>Reference</strong>}
                     {displayState(r, b, mode)}
                   </small>
                 </div>

@@ -153,7 +153,7 @@ function App() {
       )}
       <Header b={b} />
       <Meter b={b} enlarge={large} toggle={() => enlarge(!large)} />
-      <main>
+      <main data-plot-focus={b.plotFocus}>
         {b.setup && (
           <SetupSlot b={b} wide={wide} toggle={() => expand(!wide)} />
         )}

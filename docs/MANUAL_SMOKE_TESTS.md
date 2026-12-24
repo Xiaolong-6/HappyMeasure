@@ -9,6 +9,9 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 3. Edit Step and compliance beside a recorded trace and check draft changes. Resize the plot and retain edits and selection. Check both axes and the cursor across Linear and Log at a shared sample. Verify that table columns leave the plot unchanged.
 4. Switch Time profiles. In Custom, associate each checkbox with its label and confirm disabled controls such as filter count look inactive. Check the history field in dark mode, range provenance and Details for the displayed result.
 5. During a long simulated Time run, check for flicker or unstable axes, test a short rolling window, then review the whole trace and count exported rows. Verify that both Pause/Resume and Stop remain accessible.
+6. At 800 × 600 choose 125% text, expand **More** and inspect Step before scrolling. Device, Comment, compliance and all three sweep inputs should be fully visible. Switch to a long Adaptive program and scroll through it.
+7. Plot two nearly coincident sweeps with long names. Open the full legend, check names and counts, then pin two samples and zoom. Enter and leave **Focus**. Confirm that the editor, previous table state, A/B readings and zoom survive. Try Ctrl+F from Focus while idle. Save a PNG with Next program open and verify the measured panels and legend only.
+8. During a simulated Time run enter **Focus** and expand the legend. Check the output state and Stop, then press Escape. Verify the run stops, data drain completes and the output indication updates.
 
 ## Review menu pages
 

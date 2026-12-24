@@ -62,6 +62,22 @@ export const plotHelp = {
     body: "Drag the divider to adjust the two panes. Double-click to restore their original widths.",
     shortcut: "← → resize · Enter resets",
   },
+  focus: {
+    title: "Focus plots",
+    body: "Hide the side panel and records. Keep the meter, run controls, zoom and cursors in place.",
+  },
+  restore: {
+    title: "Exit plot focus",
+    body: "Return to the previous panel and record layout without resetting the plots.",
+  },
+  expandLegend: {
+    title: "Expand legend",
+    body: "Read the full names and sample counts for all plotted traces.",
+  },
+  collapseLegend: {
+    title: "Collapse legend",
+    body: "Return to the single-line legend.",
+  },
   hide: {
     title: "Hide plot",
     body: "Make more room for the trace table. Acquisition and data storage continue unchanged.",

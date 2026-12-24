@@ -13,7 +13,7 @@ import {
   filterHelp,
   editorHelp,
 } from "./help/measurement";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -679,6 +679,7 @@ export function Setup({
 }) {
   const { config: c, patch, draft } = b;
   const saved = b.programs;
+  const body = useRef<HTMLDivElement>(null);
   const canFast = !b.device || b.device.debug || b.device.fast;
   function switchMode(mode: Config["mode"]) {
     saved.current[c.mode] = program(draft);
@@ -688,56 +689,62 @@ export function Setup({
     );
   }
   const names = Object.keys(kinds) as Kind[];
+  const modes = names.map((k) => kinds[k]);
   const locked = Boolean(b.active || b.starting) || b.busy;
   const changed = Object.keys(b.baseline).some(
     (key) => draft[key as keyof Config] !== b.baseline[key as keyof Config],
   );
   return (
-    <aside className={"editor" + (wide ? " wide" : "")}>
-      <div className="sectionTitle between">
-        <strong>Setup</strong>
-        <div className="row">
-          <button
-            type="button"
-            {...tip(setupHelp.discard)}
-            disabled={locked || !changed}
-            onClick={() => b.replaceDraft(b.baseline)}
-          >
-            <Undo2 size={14} />
-            Discard
-          </button>
-          <button
-            type="button"
-            className="outline"
-            {...tip(editorHelp.size(wide))}
-            onClick={toggle}
-          >
-            {wide ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            {wide ? "Dock" : "Expand"}
-          </button>
+    <aside aria-label="Setup" className={"editor" + (wide ? " wide" : "")}>
+      <div className="setupHeader">
+        <div className="sectionTitle between">
+          <strong>Setup</strong>
+          <div className="row">
+            <button
+              type="button"
+              {...tip(setupHelp.discard)}
+              disabled={locked || !changed}
+              onClick={() => b.replaceDraft(b.baseline)}
+            >
+              <Undo2 size={14} />
+              <span>Discard</span>
+            </button>
+            <button
+              type="button"
+              className="outline"
+              {...tip(editorHelp.size(wide))}
+              onClick={toggle}
+            >
+              {wide ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span>{wide ? "Dock" : "Expand"}</span>
+            </button>
+          </div>
+        </div>
+        <div className="modes">
+          <Seg
+            labels={modes}
+            disabled={locked ? modes : []}
+            help={programHelp}
+            icons={{
+              Step: "M1 13H7V8H13V3H19",
+              Time: "M1 12H4V4H16V12H19",
+              Adaptive: "M1 14L7 6L14 5L19 1",
+            }}
+            value={kinds[c.sweep_kind]}
+            set={(s) => {
+              // The previous program may be scrolled to its advanced fields.
+              body.current?.scrollTo(0, 0);
+              patch({ sweep_kind: names.find((k) => kinds[k] === s)! });
+            }}
+          />
         </div>
       </div>
-      <div className="setupBody">
+      <div className="setupBody" ref={body}>
         <fieldset
           className="stack"
           disabled={locked}
           style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}
         >
-          <div className="modes">
-            <Seg
-              labels={names.map((k) => kinds[k])}
-              help={programHelp}
-              icons={{
-                Step: "M1 13H7V8H13V3H19",
-                Time: "M1 12H4V4H16V12H19",
-                Adaptive: "M1 14L7 6L14 5L19 1",
-              }}
-              value={kinds[c.sweep_kind]}
-              set={(s) =>
-                patch({ sweep_kind: names.find((k) => kinds[k] === s)! })
-              }
-            />
-          </div>
           <Electrical c={draft} patch={patch} switchMode={switchMode} />
           <section className="programControls stack">
             {c.sweep_kind === "STEP" && (

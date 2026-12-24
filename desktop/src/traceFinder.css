@@ -1,7 +1,7 @@
 .traceFinder .openFinder {
-  font-size: 12px;
+  font-size: clamp(12px, 0.925em, 14px);
   color: var(--mid);
-  height: 27px;
+  height: 30px;
   padding-inline: 7px;
   gap: 6px;
   border: 1px solid var(--edge);
@@ -9,7 +9,10 @@
 .openFinder kbd {
   font: 500 10px var(--mono);
   color: var(--muted);
-  margin-left: 12px;
+  margin-left: 8px;
+  background: var(--soft);
+  padding: 2px 4px;
+  border-radius: 3px;
 }
 .traceFinder .openFinder[aria-expanded="true"] {
   border-color: var(--teal);
@@ -38,7 +41,7 @@
 .findBar input {
   flex: 1;
   background: var(--paper);
-  font-size: 13px;
+  font-size: clamp(13px, 1em, 15px);
   border: none;
   color: var(--ink);
   padding-inline: 0;
@@ -66,7 +69,7 @@
   align-items: center;
   column-gap: 9px;
   padding: 8px 13px;
-  font-size: 13px;
+  font-size: clamp(13px, 1em, 15px);
   color: var(--ink);
 }
 .findResults [role="option"]:hover {
@@ -91,8 +94,20 @@
   white-space: nowrap;
 }
 .findResults small {
-  font-size: 11.5px;
+  font-size: 0.89em;
   color: var(--mid);
+}
+.findResults [aria-selected="true"] b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.findResults [role="option"] > small {
+  text-align: right;
+}
+.findResults strong {
+  display: block;
+  color: var(--green);
+  font-weight: 620;
 }
 .findResults b {
   margin-bottom: 3px;
@@ -109,7 +124,7 @@
   color: var(--mid);
   font-size: 11.5px;
 }
-@container (max-width:980px) {
+@container (max-width:1060px) {
   .openFinder kbd {
     display: none;
   }

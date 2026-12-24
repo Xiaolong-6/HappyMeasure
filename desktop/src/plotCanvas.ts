@@ -119,9 +119,11 @@ export function paint(
   const { ctx: o } = prepare(overlay);
   const { traces, view, dark, markers, lastN } = options;
   const ink = dark ? night : light;
-  c.fillStyle = ink.bg;
-  c.fillRect(0, 0, w, h);
-  if (w < 120 || h < 60) return;
+  if (w < 120 || h < 96) {
+    c.fillStyle = ink.bg;
+    c.fillRect(0, 0, w, h);
+    return;
+  }
   const mode = options.sourceMode ?? traces[0]?.mode ?? "VOLT";
   const matching = traces.filter((t) => t.mode === mode && t.points.length);
   const index = view === "Time" && needsPointIndex(matching, mode);
@@ -143,26 +145,37 @@ export function paint(
   const yAxis = axis(
     extent.y,
     yUnit,
-    Math.max(2, Math.floor((h - 65) / (compact ? 29 : 40))),
+    Math.max(2, Math.floor((h - (compact ? 70 : 84)) / (compact ? 26 : 38))),
     log,
   );
   const labelWidth = Math.max(
     0,
     ...yAxis.ticks.map((t) => c.measureText(t.label).width),
   );
-  const left = Math.round(Math.min(w * 0.38, labelWidth + (compact ? 19 : 25)));
+  const left = Math.ceil(Math.min(w * 0.42, labelWidth + (compact ? 19 : 25)));
   const right = w - (compact ? 15 : 23),
     top = compact ? 30 : 35,
     bottom = h - (compact ? 40 : 49);
   const width = right - left,
     height = bottom - top;
-  const xAxis = axis(
-    extent.x,
-    xUnit,
-    Math.max(2, Math.floor(width / (compact ? 58 : 82))),
-    false,
-    index,
-  );
+  // Measure actual labels, including long point numbers and tiny changes on
+  // a large DC offset. Coarsen the entire ruler instead of skipping alternate
+  // labels (which could leave an unlabeled zero or an irregular grid).
+  c.font = tickFont + mono;
+  let divisions = Math.max(3, Math.floor(width / (compact ? 48 : 68)));
+  let xAxis = axis(extent.x, xUnit, divisions, false, index);
+  while (divisions > 2 && xAxis.ticks.length > 2) {
+    const widest = Math.max(
+      ...xAxis.ticks.map((t) => c.measureText(t.label).width),
+    );
+    const interval =
+      ((xAxis.ticks[1].value - xAxis.ticks[0].value) * width) /
+      (extent.x.hi - extent.x.lo);
+    if (interval >= widest + Math.max(12, widest / 2 - (w - right) + 10)) break;
+    const coarser = axis(extent.x, xUnit, --divisions, false, index);
+    if (coarser.ticks.length < 2) break;
+    xAxis = coarser;
+  }
   const dx = (extent.x.hi - extent.x.lo) / width;
   const dy = (extent.y.hi - extent.y.lo) / height;
   const X = (x: number) => left + (x - extent.x.lo) / dx;
@@ -180,10 +193,40 @@ export function paint(
     samples.set(s, layer.indices ?? null);
   }
 
+  // Compose traces on a transparent surface before putting the axes and
+  // background underneath. The same opaque result is used for PNG export.
+  for (const [layer, s] of series.entries()) drawSeries(c, s, 1.7, layer);
+  c.save();
+  c.globalCompositeOperation = "destination-over";
   const snap = (n: number) => (Math.floor(n * dpr) + 0.5) / dpr;
+  // Small graduations stay on the ruler only. Never imply fractional
+  // sample indices, or use linear subdivisions for logarithmic quantities.
+  function graduations(ticks: typeof xAxis.ticks, horizontal: boolean) {
+    if (ticks.length < 2) return;
+    const step = ticks[1].value - ticks[0].value;
+    const gap = step / (horizontal ? dx : dy);
+    const count =
+      gap >= 84 && (!horizontal || !index || step % 5 === 0) ? 5 : 2;
+    if (gap / count < 14 || (horizontal && index && step % count)) return;
+    for (let i = -1; i < ticks.length; ++i) {
+      for (let n = 1; n < count; ++n) {
+        const v = ticks[0].value + (i + n / count) * step;
+        if (horizontal) {
+          const x = snap(X(v));
+          if (x > left && x < right && (!index || v >= 1))
+            line(c, x, bottom, x, bottom + 2, ink.axis);
+        } else {
+          const y = snap(Y(v));
+          if (y > top && y < bottom) line(c, left - 2, y, left, y, ink.axis);
+        }
+      }
+    }
+  }
   // Keep the frame crisp at fractional scaling. A zero crossing is distinct
   // from the grid and gets a matching tick, including on a current source.
   c.lineWidth = 1 / dpr;
+  graduations(xAxis.ticks, true);
+  if (!log) graduations(yAxis.ticks, false);
   c.fillStyle = ink.muted;
   c.font = tickFont + mono;
   c.textAlign = "center";
@@ -250,58 +293,23 @@ export function paint(
     title + " (" + yAxis.unit + ")" + (log ? " · log" : "") + sourceNote;
   const titleY = compact ? 14 : 16;
   c.fillText(axisTitle, inset, titleY, headingWidth);
-  // A selected but hidden trace can own the meter and CSV action. Identify
-  // the actual series here, including when a search popup covers the legend.
-  const focus =
-    matching.find((t) => t.id === options.selectedId) ?? matching[0];
-  let room = headingWidth - c.measureText(axisTitle).width - 20;
   if (view === "Time" && layers.some((layer) => layer.indices?.length)) {
-    const note = "Min/max per pixel";
+    const room = headingWidth - c.measureText(axisTitle).width - 20;
     c.font = "500 " + font + "px " + ui;
-    const space = c.measureText(note).width + 20;
-    if (room >= space + 70) {
+    const note = "Min/max per pixel";
+    if (room >= c.measureText(note).width) {
       const x = inset + headingWidth - room - 10;
       c.fillStyle = ink.muted;
       line(c, x, titleY - 5, x, titleY + 5, ink.border);
       c.fillText(note, x + 10, titleY);
-      room -= space;
     }
   }
-  if (focus && room > 55) {
-    const edge = inset + headingWidth;
-    const suffix = matching.length > 1 ? "  +" + (matching.length - 1) : "";
-    const tag = "#" + (focus.no ?? focus.id);
-    c.font = "600 " + font + "px " + ui;
-    const fits = (s: string) => c.measureText(s).width + 18 <= room;
-    const short = tag + suffix;
-    const prefix = (fits("Plotted  " + short) ? "Plotted  " : "") + tag;
-    let label = prefix + suffix;
-    const letters = Array.from(focus.name.slice(0, 112)).slice(0, 55);
-    let name = letters.join("");
-    if (name && fits(prefix + "  ·  0000…" + suffix)) {
-      let cut = name.length !== focus.name.length;
-      while (
-        name &&
-        !fits(prefix + "  ·  " + name + (cut ? "…" : "") + suffix)
-      ) {
-        letters.pop();
-        name = letters.join("");
-        cut = true;
-      }
-      if (name) label = prefix + "  ·  " + name + (cut ? "…" : "") + suffix;
-    }
-    const labelWidth = c.measureText(label).width;
-    if (fits(label)) {
-      c.textAlign = "right";
-      c.fillStyle = ink.fg;
-      c.fillText(label, edge, titleY);
-      c.fillStyle = focus.color;
-      c.fillRect(edge - labelWidth - 18, titleY - 1.5, 12, 3);
-    }
-  }
+  c.fillStyle = ink.bg;
+  c.fillRect(0, 0, w, h);
+  c.restore();
   c.textAlign = "center";
 
-  function drawSeries(c: Context, s: Series, weight: number) {
+  function drawSeries(c: Context, s: Series, weight: number, layer = 0) {
     c.save();
     c.beginPath();
     c.rect(left, top, width, height);
@@ -315,6 +323,7 @@ export function paint(
     c.beginPath();
     c.strokeStyle = trace.color;
     let connected = false;
+    let accent = layer > 0;
     for (let j = 0; j < length; j++) {
       const i = indices ? indices[j] : j;
       const px = X(x[i]),
@@ -323,6 +332,10 @@ export function paint(
         connected = false;
         continue;
       }
+      // Deep zoom can project endpoints far beyond the clipping rectangle.
+      // Avoid tessellating millions of invisible dashes.
+      if (accent && (Math.abs(px) > w * 8 || Math.abs(py) > h * 8))
+        accent = false;
       if (connected) c.lineTo(px, py);
       else c.moveTo(px, py);
       connected = true;
@@ -331,7 +344,7 @@ export function paint(
       // The envelope already contains the first, last, lowest and highest
       // sample in each column, in time order. Give the connecting segments
       // less weight than those observations. No smoothing or invented means.
-      c.globalAlpha = dark ? 0.32 : 0.28;
+      c.globalAlpha = dark ? 0.3 : 0.26;
       c.lineWidth = weight * 0.56;
       c.stroke();
       c.fillStyle = trace.color;
@@ -347,6 +360,18 @@ export function paint(
       c.restore();
       return;
     }
+    if (accent) {
+      // Only already-painted pixels receive the accent. Then draw the
+      // complete, continuous path behind them. A coincident pair therefore
+      // shows both colours without suggesting gaps on either side of it.
+      c.globalCompositeOperation = "source-atop";
+      const pitch = series.length === 2 ? 14 : 10;
+      c.setLineDash([pitch - 2, pitch * (series.length - 1) + 2]);
+      c.lineDashOffset = (layer - 1) * pitch;
+      c.stroke();
+      c.setLineDash([]);
+    }
+    if (layer) c.globalCompositeOperation = "destination-over";
     c.stroke();
     const dots = markers && length <= width / 3;
     for (let j = 0; j < length; j++) {
@@ -361,14 +386,13 @@ export function paint(
           c,
           px,
           py,
-          (length < width / 10 ? 2.8 : 1.9) * (weight / 1.95),
+          (length < width / 10 ? 2.6 : 1.8) * (weight / 1.7),
           trace.color,
         );
     }
 
     c.restore();
   }
-  for (const s of series) drawSeries(c, s, 1.95);
   if (!data) {
     const xx = left + width / 2,
       yy = top + height / 2;
@@ -535,15 +559,24 @@ export function paint(
     return score;
   }
 
+  // Show enough absolute digits to resolve the visible scale on a DC bias.
+  // Cursor values always come from the original sample, never the tick text.
+  function readout(value: number, unit: string, step: number, log = false) {
+    const relative = log ? step * Math.LN10 : step / Math.abs(value);
+    const digits = Math.max(
+      6,
+      Math.min(14, 1 - Math.floor(Math.log10(relative))),
+    );
+    return valueText(value, unit, digits);
+  }
+
   function cursor(point: Point | null, linked?: CursorAnchor) {
     o.clearRect(0, 0, w, h);
     const pair = options.cursors?.pair;
-    // Keep persistent emphasis on the overlay only, so PNG exports always
-    // show every trace at normal opacity regardless of hover or selection.
-    const active = series.find(
-      (s) =>
-        s.trace.id === (options.highlightId ?? pair?.id ?? options.selectedId),
-    );
+    // A solid selection overlay would conceal coincident colours. Reserve
+    // it for explicit highlighting and A/B, both excluded from PNG export.
+    const focus = options.highlightId ?? pair?.id;
+    const active = focus && series.find((s) => s.trace.id === focus);
     if (active && series.length > 1) {
       if (options.highlightId) {
         o.save();
@@ -552,7 +585,7 @@ export function paint(
         o.fillRect(left, top, width, height);
         o.restore();
       }
-      drawSeries(o, active, 2.7);
+      drawSeries(o, active, 2.2);
     }
     if (pair) drawPins(pair);
     const selected = pickSample(point, linked);
@@ -655,7 +688,7 @@ export function paint(
               ? "V"
               : "I";
       o.fillText(
-        index ? "Point index" : label + "   " + valueText(source, xUnit),
+        index ? "Point index" : label + "   " + readout(source, xUnit, dx),
         bx + 12,
         by + 14,
         bw - 78,
@@ -670,7 +703,7 @@ export function paint(
         if (color) dot(o, bx + 15, y, 3.8, color);
         else line(o, bx + 10, y - 11, bx + bw - 10, y - 11, ink.grid);
         o.textAlign = "left";
-        const text = valueText(value, yUnit);
+        const text = readout(value, yUnit, dy, log);
         const valueFont = (n === 0 ? "600" : "500") + " 12px " + mono;
         o.font = valueFont;
         const space =

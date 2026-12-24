@@ -1,3 +1,4 @@
+import { inspectFocus } from "./focus-workflows.mjs";
 import assert from "node:assert/strict";
 
 // Exercise a real next-run draft while holding a pair on a completed trace.
@@ -15,6 +16,7 @@ export async function inspectProgram(page, capture) {
   await page.mouse.wheel(0, -110);
   const held = ui(".resumeFit");
   await held.waitFor();
+  await inspectFocus(page);
   await next.click();
   const divider = ui(".planGrip");
   await divider.waitFor();

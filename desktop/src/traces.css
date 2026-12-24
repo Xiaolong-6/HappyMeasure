@@ -18,11 +18,11 @@
 .historyControls {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
 }
 .trace-title {
   color: var(--ink);
-  font-size: 14px;
+  font-size: clamp(14px, 1.075em, 16px);
   font-weight: 680;
   letter-spacing: -0.25px;
   padding-inline: 6px;
@@ -35,22 +35,27 @@
 }
 .trace-title span {
   font: 500 12px var(--mono);
-  color: var(--muted);
-  padding-left: 1px;
+  padding: 2px 4px;
+  background: var(--soft);
+  border-radius: 5px;
+  color: var(--mid);
 }
 .traceTools,
+.traceAnalysis,
+.traceFiles,
 .traceExport {
   display: flex;
   align-items: center;
 }
+.historyControls .columnPicker,
 .traceTools button {
   color: var(--mid);
   height: 30px;
   padding-inline: 9px;
   gap: 6px;
-  font-size: 12px;
+  font-size: clamp(12px, 0.925em, 14px);
 }
-.traceTools .workflowAction {
+.traceAnalysis button {
   color: var(--ink);
   font-weight: 600;
 }
@@ -60,10 +65,10 @@
   color: var(--green);
   background: var(--mint);
 }
-.traceTools .toolDivider {
-  width: 1px;
+.traceAnalysis + .traceFiles::before {
+  content: "";
+  border-left: 1px solid var(--edge);
   height: 16px;
-  background: var(--edge);
   margin-inline: 6px;
 }
 .traceExport {
@@ -134,14 +139,14 @@
   scroll-padding-top: 27px;
 }
 .trace-table {
-  font-size: 12.5px;
+  font-size: clamp(12.5px, 0.96em, 14px);
 }
 .trace-table th,
 .trace-table td {
   padding: 0 8px;
 }
 .trace-table th {
-  font-size: 11.5px;
+  font-size: 0.92em;
   color: var(--mid);
   font-weight: 580;
 }
@@ -161,6 +166,7 @@
   padding-left: 0;
 }
 .trace-table td:first-child .row {
+  justify-content: space-between;
   gap: 3px;
 }
 .trace-table .eye {
@@ -169,7 +175,6 @@
 }
 .trace-table .eye small {
   font-weight: 500;
-  min-width: 43px;
   text-align: left;
 }
 .trace-table
@@ -189,7 +194,7 @@
     [data-column="Limit"]
   ) {
   color: var(--ink);
-  font-size: 12px;
+  font-size: 0.96em;
 }
 .trace-table [data-column="Time"] {
   padding-right: 16px;
@@ -219,7 +224,7 @@
 .trace-table tbody tr:hover {
   background: var(--soft);
 }
-.trace-table tr.chosen {
+.trace-table tbody tr.chosen {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--teal);
 }
@@ -254,7 +259,7 @@
 }
 
 .trace-table .trace-name {
-  font-size: 13px;
+  font-size: 1.04em;
   max-width: clamp(162px, 20cqw, 340px);
   padding-inline: 0;
   gap: 7px;
@@ -268,7 +273,14 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 610;
+  font-weight: 550;
+}
+.trace-table .chosen .trace-name b {
+  font-weight: 690;
+}
+.trace-table .chosen .trace-name span {
+  color: var(--green);
+  font-weight: 680;
 }
 .trace-name span {
   font: 12px var(--mono);
@@ -290,14 +302,17 @@
 }
 .trace-table .compareCell {
   padding-inline: 0;
-  font-size: 12px;
+  font-size: 0.96em;
   color: var(--green);
 }
 .trace-table .isReference {
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--mint);
   font-weight: 650;
 }
 .trace-table .storage {
-  font-size: 12px;
+  font-size: 0.96em;
 }
 .trace-table .attention {
   color: var(--error);
@@ -343,28 +358,37 @@
     --rows: 1;
   }
 }
-@container (max-width:985px) {
+@container (min-width:836px) {
+  .trace-table td[data-column="Comment"] {
+    max-width: clamp(120px, 16cqw, 300px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container (max-width:1060px) {
   .historyControls {
     gap: 5px;
   }
+  .historyControls .columnPicker,
   .traceTools button {
     padding-inline: 5px;
     gap: 4px;
   }
-  .traceTools:not(.empty) > .columnPicker span {
+  .traceFinder + .columnPicker span {
     display: none;
   }
   .trace-table :is(th, td) {
     padding-inline: 5px;
   }
 }
-@container (max-width:835px) {
-  .traceTools > button.workflowAction svg {
+@container (max-width:885px) {
+  .traceAnalysis button.workflowAction svg {
     display: none;
   }
 }
-@container (max-width:740px) {
-  .traceTools:not(.empty) > button:not(.workflowAction) span {
+@container (max-width:850px) {
+  .traceAnalysis button:not(.workflowAction) span,
+  .traceAnalysis + .traceFiles .importCsv span {
     display: none;
   }
   .traceBar {
@@ -377,10 +401,13 @@
   }
   .trace-title {
     gap: 4px;
-    padding-inline: 4px;
+    padding-inline: 2px;
     font-size: 13px;
   }
-  .traceTools .toolDivider {
+  .traceAnalysis .reuseDetail {
+    display: none;
+  }
+  .traceAnalysis + .traceFiles::before {
     margin-inline: 2px;
   }
   .traceExport {
@@ -443,7 +470,7 @@
   .trace-table tbody tr td.traceField {
     order: 2;
     line-height: 18px;
-    font-size: 12px;
+    font-size: 0.96em;
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -463,12 +490,6 @@
   }
 }
 @container (max-width:635px) {
-  .trace-table [data-display="Shown"] .eye small {
-    display: none;
-  }
-  .trace-table .eye small {
-    min-width: 0;
-  }
   .traceTools .export-selected > svg {
     display: none;
   }
@@ -488,14 +509,14 @@
     font-size: 11.5px;
   }
 }
-@container (max-width:480px) {
+@container (max-width:497px) {
   .trace-table .storage:not(.attention) svg {
     display: none;
   }
-  .traceTools > button.workflowAction svg {
+  .traceAnalysis button.workflowAction svg {
     display: inline;
   }
-  .traceTools > button.workflowAction span {
+  .traceAnalysis button.workflowAction span {
     display: none;
   }
 }
@@ -509,7 +530,7 @@
   .traceTools button {
     padding-inline: 4px;
   }
-  .traceTools .toolDivider {
+  .traceAnalysis + .traceFiles::before {
     margin-inline: 0;
   }
 }

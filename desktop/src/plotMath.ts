@@ -410,10 +410,10 @@ function units(unit: string, value: number) {
   return { unit: prefixes[p + 5] + unit, scale: 10 ** (3 * p) };
 }
 
-export function valueText(v: number, base: string) {
-  const { unit, scale } = units(base, Number(v.toPrecision(6)));
+export function valueText(v: number, base: string, digits = 6) {
+  const { unit, scale } = units(base, Number(v.toPrecision(digits)));
   return (
-    String(Number((v / scale).toPrecision(6))).replace("-", "−") +
+    String(Number((v / scale).toPrecision(digits))).replace("-", "−") +
     (unit ? " " + unit : "")
   );
 }
@@ -432,7 +432,9 @@ export function axis(
   const { lo, hi } = range;
   const ticks: Tick[] = [];
   const span = hi - lo;
-  const decades = log && span >= 1.15;
+  // Two partial decades may contain only one power of ten. In that case
+  // label actual magnitudes on the logarithmic grid, as for a deeper zoom.
+  const decades = log && span >= 1.15 && Math.floor(hi) > Math.ceil(lo);
   const { unit, scale } = units(
     base,
     decades ? 1 : log ? 10 ** hi : Math.max(Math.abs(lo), Math.abs(hi)),
@@ -443,18 +445,28 @@ export function axis(
     ? Math.ceil(raw)
     : ([1, 2, 2.5, 5, 10].find((n) => n * order >= raw) ?? 10) * order;
   const step = index ? Math.ceil(grid) : grid;
-  const decimals = Math.min(
-    12,
-    Math.max(
-      0,
-      -Math.floor(Math.log10(step / scale)) + (step === order * 2.5 ? 1 : 0),
-    ),
+  // Keep the decimal point aligned across the whole axis, including
+  // near-constant offsets. Derive precision from the grid order, avoiding
+  // log10(0.09999999999999999) adding a spurious decimal place.
+  const decimals =
+    index || log
+      ? 0
+      : Math.max(
+          0,
+          Math.round(Math.log10(scale) - Math.log10(order)) +
+            (grid === order * 2.5 ? 1 : grid === order * 10 ? -1 : 0),
+        );
+  // An endpoint such as 0.6 pA can be a single ulp below 6 × 0.1 pA.
+  // Limit tolerance to a small fraction of a tick even at extreme zoom.
+  const tolerance = Math.min(
+    step * 1e-6,
+    2 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi)),
   );
-  const start = Math.ceil(lo / step);
+  const start = Math.ceil((lo - tolerance) / step);
   // Index iteration is bounded even when the span approaches machine precision.
   for (let i = 0; i <= count + 2; ++i) {
     const value = (start + i) * step;
-    if (value > hi) break;
+    if (value > hi + tolerance) break;
     if (index && value < 1) continue;
     let label: string;
     if (decades)
@@ -472,10 +484,10 @@ export function axis(
           ),
         ),
       );
-    else if (decimals > 7 || Math.abs(value / scale) >= 1e6)
-      label = String(Number((value / scale).toPrecision(12)));
+    else if (decimals > 14 || Math.abs(value / scale) >= 1e6)
+      label = String(Number((value / scale).toPrecision(15)));
     else label = (value / scale).toFixed(decimals);
-    label = label.replace("-", "−");
+    label = label.replaceAll("-", "−");
     // At deep zoom several candidate ticks can round to the same value.
     const previous = ticks.at(-1);
     if (previous?.label !== label && previous?.value !== value)

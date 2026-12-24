@@ -1,24 +1,12 @@
 import { tip } from "./help/tip";
 import { legendTip, plotHelp, rateTip } from "./help/analysis";
-import { useLayoutEffect, useRef } from "react";
-import { Pin } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Pin, ChevronUp } from "lucide-react";
 import { num, type Trace } from "./model";
 import { rateText, sampleRate, timingIssue } from "./plotMath";
 import type { Bench } from "./useBench";
 
-// Keep names, meter, PNG legend and curves paired. The original palette
-// lives on each record, only its rendering on a dark surface changes.
-const darkInk: Record<string, string> = {
-  "#007d78": "#53e1c4",
-  "#e4703c": "#ff9d67",
-  "#4271cc": "#80afff",
-  "#9260cf": "#bf99ff",
-  "#bf467c": "#f983b8",
-  "#9a7e14": "#f0ca55",
-};
-export function plotColor(t: Trace, dark: boolean) {
-  return dark ? (darkInk[t.color] ?? t.color) : t.color;
-}
+import { plotColor } from "./plotLegend";
 
 // The same stored window applies in the plot and in Settings. Include a
 // non-standard value if one was migrated from the classic desktop.
@@ -54,49 +42,99 @@ type LegendProps = {
 
 function Legend({ b, series, highlight }: LegendProps) {
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [expanded, expand] = useState(false);
   const selected = b.current?.id;
   useLayoutEffect(() => {
     const node = root.current!;
-    const active = node.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const active =
+      node.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      node.firstElementChild;
     if (!active) return;
     // Scroll only the legend. Selecting a curve must not move the plots.
-    const { left, right } = active.getBoundingClientRect();
-    const box = node.getBoundingClientRect();
-    if (left < box.left) node.scrollLeft += left - box.left;
-    else if (right > box.right) node.scrollLeft += right - box.right;
-  }, [selected, series.length]);
+    function reveal() {
+      const item = active!.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      if (expanded) {
+        if (item.top < box.top || item.height > box.height)
+          node.scrollTop += item.top - box.top;
+        else if (item.bottom > box.bottom)
+          node.scrollTop += item.bottom - box.bottom;
+      } else {
+        if (item.left < box.left) node.scrollLeft += item.left - box.left;
+        else if (item.right > box.right)
+          node.scrollLeft += item.right - box.right;
+      }
+    }
+    const observer = new ResizeObserver(reveal);
+    observer.observe(node);
+    reveal();
+    return () => observer.disconnect();
+  }, [selected, series.length, expanded]);
 
   return (
     <div
-      ref={root}
-      role="group"
-      aria-label="Plotted traces"
-      className="plotLegend"
+      className="legendGroup"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) expand(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && expanded) {
+          expand(false);
+          trigger.current?.focus();
+          // Escape must still stop an active measurement.
+          if (!b.active && !b.starting) e.preventDefault();
+        }
+      }}
     >
-      {series.map((t) => {
-        const pinned = t.id === b.reference?.id;
-        const label =
-          "Trace " + t.no + " · " + t.name + (pinned ? " · Reference" : "");
-        return (
-          <button
-            key={t.id}
-            {...tip(legendTip(label))}
-            aria-label={label}
-            aria-pressed={t.id === selected}
-            disabled={!!b.active}
-            onPointerEnter={() => highlight(t.id)}
-            onPointerLeave={() => highlight()}
-            onFocus={() => highlight(t.id)}
-            onBlur={() => highlight()}
-            onClick={() => b.select(t.id)}
-          >
-            <i style={{ color: plotColor(t, b.settings.dark) }} />
-            <small>{t.no}</small>
-            <b>{t.name}</b>
-            {pinned && <Pin aria-hidden="true" />}
-          </button>
-        );
-      })}
+      <button
+        className="legendToggle"
+        ref={trigger}
+        {...tip(expanded ? plotHelp.collapseLegend : plotHelp.expandLegend)}
+        aria-label={expanded ? "Collapse legend" : "Expand legend"}
+        aria-expanded={expanded}
+        onClick={() => expand(!expanded)}
+      >
+        <ChevronUp />
+      </button>
+      <div
+        ref={root}
+        role="group"
+        aria-label="Plotted traces"
+        className={"plotLegend" + (expanded ? " fullLegend" : "")}
+      >
+        {series.map((t) => {
+          const pinned = t.id === b.reference?.id;
+          const label =
+            "Trace " + t.no + " · " + t.name + (pinned ? " · Reference" : "");
+          return (
+            <button
+              key={t.id}
+              {...tip(legendTip(label))}
+              aria-label={label}
+              aria-pressed={t.id === selected}
+              disabled={!!b.active}
+              onPointerEnter={() => highlight(t.id)}
+              onPointerLeave={() => highlight()}
+              onFocus={() => highlight(t.id)}
+              onBlur={() => highlight()}
+              onClick={() => {
+                b.select(t.id);
+                if (expanded) {
+                  expand(false);
+                  trigger.current?.focus();
+                }
+              }}
+            >
+              <i style={{ color: plotColor(t, b.settings.dark) }} />
+              <small>{t.no}</small>
+              <b>{t.name}</b>
+              {pinned && <Pin aria-hidden="true" />}
+              {expanded && <small>{num(t.points.length)} pts</small>}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -115,8 +153,7 @@ export function PlotStatus({
 }) {
   const hz = shown ? sampleRate(shown.points) : null;
   const time = b.plot && b.views.includes("Time");
-  const legend =
-    b.plot && shown && (series.length > 1 || shown.id !== b.current?.id);
+  const legend = b.plot && shown;
   const hint = scrollable
     ? "Scroll for plots · Shift + wheel to zoom"
     : "Drag to pan · Scroll to zoom · Double-click to fit";
@@ -155,7 +192,9 @@ export function PlotStatus({
       {shown ? (
         <span className="plotCount" {...tip(rateTip(stats ?? "", hz !== null))}>
           {heldTime && <b>Time view held · </b>}
-          <em>Trace {shown.no} · </em>
+          {(!legend || b.loading || shown.id !== b.current?.id) && (
+            <em>Trace {shown.no} · </em>
+          )}
           {num(count)} pts{rate}
         </span>
       ) : b.runs.length ? (
