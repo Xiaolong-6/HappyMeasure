@@ -54,6 +54,7 @@ class Keithley2400Serial(SourceMeter):
         self.port = port
         self.expected_idn = expected_idn
         self.context_idn: str | None = None
+        self._target_lost = False
         self.baud_rate = baud_rate
         self.timeout = float(timeout)
         if not math.isfinite(self.timeout) or self.timeout <= 0:
@@ -100,6 +101,8 @@ class Keithley2400Serial(SourceMeter):
             raise RuntimeError(
                 "pyserial is not installed. Run: pip install pyserial"
             ) from _SERIAL_IMPORT_ERROR
+        self.context_idn = None
+        self._target_lost = False
         self._ser = serial.Serial(
             port=self.port,
             baudrate=self.baud_rate,
@@ -145,6 +148,8 @@ class Keithley2400Serial(SourceMeter):
             )
 
     def write(self, command: str) -> None:
+        if self._target_lost:
+            raise RuntimeError("Instrument identity lost. Verify physical output and reconnect.")
         action = command.strip().upper()
         if action != ":OUTP OFF":
             self._require_sync()
@@ -232,7 +237,23 @@ class Keithley2400Serial(SourceMeter):
             supports_front_rear=recognized,
             supports_fast_acquisition=vendor_ok and model == "2401",
         )
+        if recognized and self.context_idn is None:
+            self.context_idn = idn
         return idn
+
+    def verify_idle_target(self) -> None:
+        """Only for a previously verified idle handle, never ahead of emergency OFF."""
+        expected = self.context_idn
+        try:
+            actual = self.identify()
+            if not expected or actual != expected:
+                raise RuntimeError("Instrument identity changed. Check and reconnect.")
+        except SerialCancelled:
+            raise
+        except Exception:
+            # Even ordinary context cleanup must not write to the replacement.
+            self._target_lost = True
+            raise
 
     def beep(self, frequency_hz: float = 1000.0, duration_s: float = 0.1) -> None:
         frequency = float(frequency_hz)
@@ -346,6 +367,7 @@ class Keithley2400Serial(SourceMeter):
                 self.check_run_status()
             return
         self._verify_protection(*protection)
+        self._enable_ready = True
 
     def check_run_status(self) -> None:
         error = self.query(":SYST:ERR?")
@@ -366,7 +388,6 @@ class Keithley2400Serial(SourceMeter):
             raise RuntimeError(
                 f"Compliance readback mismatch for {meas}. Expected {expected:.12g}, got {actual}."
             )
-        self._enable_ready = True
 
     def invalidate_enable(self) -> None:
         self._enable_ready = False
@@ -374,14 +395,26 @@ class Keithley2400Serial(SourceMeter):
     def recheck_before_enable(self, config: SweepConfig) -> None:
         """A pre-enable pause invalidates the previously checked setpoint."""
         self.invalidate_enable()
+        self.verify_idle_target()
         if not output_is_off(self.query(":OUTP?")):
             raise RuntimeError("Output OFF unconfirmed after pause. Check the instrument.")
+        if self.query(":SOUR:FUNC?").upper() != config.source_scpi:
+            raise RuntimeError("Source function changed during pause.")
+        if self.query(":ROUT:TERM?").upper() != config.terminal.value:
+            raise RuntimeError("Output terminals changed during pause.")
+        remote = self.query(":SYST:RSEN?").upper()
+        expected = (
+            {"1", "+1", "ON"} if config.sense_mode is SenseMode.FOUR_WIRE else {"0", "+0", "OFF"}
+        )
+        if remote not in expected:
+            raise RuntimeError("Sense wiring changed during pause.")
         actual = self.query(f":SOUR:{config.source_scpi}:LEV?")
         if not _SCPI_NUMBER.fullmatch(actual) or not math.isclose(
             float(actual), self._cached_source_value, rel_tol=5e-7
         ):
             raise RuntimeError("Initial source setpoint changed during pause.")
         self._verify_protection(config.measure_scpi, config.compliance)
+        self._enable_ready = True
 
     def read_source_and_measure(self) -> tuple[float, float]:
         self._measurement_overflow_pending = False
@@ -452,6 +485,9 @@ class Keithley2400Serial(SourceMeter):
     def get_current_autorange(self) -> bool:
         if not self._range_telemetry:
             return bool(self._cached_autorange)
+        return self._read_current_autorange()
+
+    def _read_current_autorange(self) -> bool:
         raw = self.query(":SENS:CURR:RANG:AUTO?")
         token = raw.strip().upper()
         if token not in {"0", "+0", "OFF", "FALSE", "1", "+1", "ON", "TRUE"}:
@@ -471,11 +507,30 @@ class Keithley2400Serial(SourceMeter):
             if self._cached_measure_range is None:
                 raise RuntimeError("Live range unavailable while telemetry is disabled.")
             return self._cached_measure_range
+        return self._read_current_range()
+
+    def _read_current_range(self) -> float:
         value = float(self.query(":SENS:CURR:RANG?"))
         if not math.isfinite(value) or value <= 0:
             raise ValueError("Invalid current range readback.")
         self._cached_measure_range = value
         return value
+
+    def verify_current_range_change(
+        self, autorange: bool, fixed: float | None, compliance: float
+    ) -> None:
+        """Verify only on explicit changes, even when per-sample telemetry is off."""
+        self._cached_measure_range = None
+        self.check_run_status()
+        actual_auto = self._read_current_autorange()
+        actual_range = None if actual_auto else self._read_current_range()
+        # A range change can affect protection. This must not arm a new enable.
+        self._verify_protection("CURR", compliance)
+        if actual_auto != autorange or (
+            fixed is not None
+            and (actual_range is None or not math.isclose(actual_range, fixed, rel_tol=5e-7))
+        ):
+            raise RuntimeError("Current range readback mismatch.")
 
     def set_current_range(self, range_A: float) -> None:
         value = float(range_A)

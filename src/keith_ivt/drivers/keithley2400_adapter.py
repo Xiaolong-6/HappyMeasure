@@ -83,8 +83,8 @@ class Keithley2400Driver:
             sense_mode=SenseMode(self._profile.sense_wiring.value),
             sweep_kind=SweepKind.STEP,
             autorange=autorange,
-            auto_source_range=autorange,
-            auto_measure_range=autorange,
+            auto_source_range=autorange and source_range is None,
+            auto_measure_range=autorange and measure_range is None,
             source_range=float(source_range or 0.0),
             measure_range=float(measure_range or 0.0),
         )
@@ -97,6 +97,11 @@ class Keithley2400Driver:
     def read(self) -> DriverReadback:
         source, measured = self._connected_driver().read_source_and_measure()
         return DriverReadback(source_value=source, measured_value=measured)
+
+    def recheck_before_enable(self) -> None:
+        if self._config is None:
+            raise RuntimeError("Missing initial source configuration.")
+        self._connected_driver().recheck_before_enable(self._config)
 
     def output_on(self) -> None:
         self._connected_driver().output_on()

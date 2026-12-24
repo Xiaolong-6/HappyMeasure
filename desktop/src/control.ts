@@ -72,3 +72,27 @@ export async function abortStart(launchId: string): Promise<Launch | null> {
     }
   }
 }
+
+// The main WebView owns exactly one launch. Retain its cancellation token
+// outside the React tree until terminal data has been accounted for.
+export class LaunchGuard {
+  private id = "";
+  private stopping?: Promise<Launch | null>;
+
+  begin(id: string) {
+    this.id = id;
+    this.stopping = undefined;
+  }
+  clear() {
+    this.begin("");
+  }
+  stop(): Promise<Launch | null> {
+    if (!this.id) return Promise.resolve(null);
+    const id = this.id;
+    return (this.stopping ??= abortStart(id).catch((error) => {
+      if (this.id === id) this.stopping = undefined;
+      throw error;
+    }));
+  }
+}
+export const launchGuard = new LaunchGuard();

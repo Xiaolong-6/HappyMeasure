@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
@@ -27,9 +29,40 @@ def test_is_frozen_app_returns_false_in_dev() -> None:
     assert is_frozen_app() is False
 
 
-def test_default_install_dir_returns_cwd_in_dev() -> None:
-    result = default_install_dir()
-    assert result == Path.cwd().resolve()
+def test_dev_cannot_install_in_working_directory(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="Source installations"):
+        default_install_dir()
+    with patch("keith_ivt.services.update_installer.subprocess.Popen") as popen:
+        with pytest.raises(RuntimeError, match="Source installations"):
+            launch_update_installer(
+                asset_url=ASSET_URL,
+                target_dir=tmp_path,
+                latest_version="next",
+                expected_sha256=SHA256,
+            )
+        popen.assert_not_called()
+
+
+def test_only_verified_portable_layout_can_be_updated(tmp_path, monkeypatch):
+    exe = tmp_path / "HappyMeasure.exe"
+    exe.touch()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+    with pytest.raises(RuntimeError, match="verify"):
+        default_install_dir()
+    (tmp_path / "_internal").mkdir()
+    assert default_install_dir() == tmp_path.resolve()
+    with pytest.raises(ValueError, match="target"):
+        launch_update_installer(
+            asset_url=ASSET_URL,
+            target_dir=tmp_path.parent,
+            latest_version="next",
+            expected_sha256=SHA256,
+        )
+    (tmp_path / ".git").mkdir()
+    with pytest.raises(RuntimeError, match="verify"):
+        default_install_dir()
 
 
 def test_build_powershell_updater_script_custom_preserved_names(tmp_path: Path) -> None:
@@ -99,7 +132,10 @@ def test_updater_rejects_unofficial_url_and_missing_digest(tmp_path: Path) -> No
 
 
 def test_launch_update_installer_returns_plan(tmp_path: Path) -> None:
-    with patch("keith_ivt.services.update_installer.subprocess.Popen") as mock_popen:
+    with (
+        patch("keith_ivt.services.update_installer.default_install_dir", return_value=tmp_path),
+        patch("keith_ivt.services.update_installer.subprocess.Popen") as mock_popen,
+    ):
         plan = launch_update_installer(
             asset_url=ASSET_URL,
             target_dir=tmp_path,

@@ -18,12 +18,16 @@ PRESERVED_NAMES = {
     "data",
 }
 
-PROGRAM_FILE_HINTS = {
-    "HappyMeasure.exe",
-    "README.md",
-    "NOTICE.md",
-    "Run_HappyMeasure.bat",
-    "Run_HappyMeasure.ps1",
+# Only replace known package entries present in the incoming distribution.
+PROGRAM_FILES = {
+    "_internal",
+    "HappyMeasure.Engine.exe",
+    "README_FIRST.txt",
+    "REACT_DESKTOP.md",
+    "ENGINE_ENDURANCE.md",
+    "Run-8h-Simulator.cmd",
+    "HARDWARE_VALIDATION_PROTOCOL.md",
+    "HARDWARE_DRY_RUN_GUIDE.md",
 }
 
 
@@ -42,9 +46,18 @@ def is_frozen_app() -> bool:
 
 def default_install_dir() -> Path:
     """Return the portable app folder that should be replaced by the updater."""
-    if is_frozen_app():
-        return Path(sys.executable).resolve().parent
-    return Path.cwd().resolve()
+    if not is_frozen_app():
+        raise RuntimeError("Source installations must be updated manually.")
+    exe = Path(sys.executable).resolve()
+    target = exe.parent
+    if (
+        exe.name.casefold() != "happymeasure.exe"
+        or not exe.is_file()
+        or not (target / "_internal").is_dir()
+        or (target / ".git").exists()
+    ):
+        raise RuntimeError("Cannot verify the HappyMeasure portable installation folder.")
+    return target
 
 
 def _ps_single_quoted(value: str) -> str:
@@ -102,13 +115,19 @@ $LatestVersion = {_ps_single_quoted(latest_version)}
 $ExpectedSha256 = {_ps_single_quoted(expected_sha256)}
 $AppExeName = {_ps_single_quoted(app_exe_name)}
 $PreserveNames = {preserve}
-$Stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+$ProgramNames = {_preserve_list(PROGRAM_FILES | {app_exe_name})}
+$Stamp = (Get-Date -Format 'yyyyMMdd_HHmmss') + "_" + [guid]::NewGuid().ToString("N")
 $WorkRoot = Join-Path $env:TEMP ("HappyMeasureUpdate_" + $Stamp)
 $ZipPath = Join-Path $WorkRoot "release.zip"
 $StageDir = Join-Path $WorkRoot "stage"
 $BackupRoot = Join-Path $TargetDir "backups"
 $BackupDir = Join-Path $BackupRoot ("update_" + $Stamp)
 
+if (-not (Test-Path -LiteralPath (Join-Path $TargetDir $AppExeName) -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $TargetDir "_internal") -PathType Container) -or
+    (Test-Path -LiteralPath (Join-Path $TargetDir ".git"))) {{
+    throw "Unrecognized installation folder. Install manually in a separate folder."
+}}
 New-Item -ItemType Directory -Force -Path $WorkRoot, $StageDir, $BackupRoot | Out-Null
 Start-Sleep -Seconds 2
 
@@ -125,17 +144,23 @@ if ($null -eq $NestedExe) {{
     throw "Downloaded update does not contain $AppExeName."
 }}
 $SourceRoot = $NestedExe.Directory.FullName
+if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "_internal") -PathType Container)) {{
+    throw "Missing application runtime."
+}}
+$Incoming = @(Get-ChildItem -LiteralPath $SourceRoot -Force | Where-Object {{
+    ($ProgramNames -contains $_.Name) -and ($PreserveNames -notcontains $_.Name)
+}})
+$ReplaceNames = @($Incoming | ForEach-Object {{ $_.Name }})
 
 New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 $MoveCompleted = $false
 try {{
     Get-ChildItem -LiteralPath $TargetDir -Force | ForEach-Object {{
-        if ($PreserveNames -contains $_.Name) {{ return }}
+        if ($ReplaceNames -notcontains $_.Name) {{ return }}
         Move-Item -LiteralPath $_.FullName -Destination $BackupDir -Force
     }}
     $MoveCompleted = $true
-    Get-ChildItem -LiteralPath $SourceRoot -Force | ForEach-Object {{
-        if ($PreserveNames -contains $_.Name) {{ return }}
+    $Incoming | ForEach-Object {{
         Copy-Item -LiteralPath $_.FullName -Destination $TargetDir -Recurse -Force
     }}
     $NewExe = Join-Path $TargetDir $AppExeName
@@ -146,7 +171,7 @@ try {{
     $UpdateError = $_
     if ($MoveCompleted) {{
         Get-ChildItem -LiteralPath $TargetDir -Force | ForEach-Object {{
-            if ($PreserveNames -contains $_.Name) {{ return }}
+            if ($ReplaceNames -notcontains $_.Name) {{ return }}
             Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }}
     }}
@@ -200,9 +225,12 @@ def launch_update_installer(
     """Write and launch the external updater, returning the launch plan."""
     if not asset_url:
         raise ValueError("Missing release asset download URL")
+    install = default_install_dir()
+    if target_dir is not None and target_dir.resolve() != install:
+        raise ValueError("The update target must be the running portable installation.")
     plan = write_powershell_updater_script(
         asset_url=asset_url,
-        target_dir=target_dir,
+        target_dir=install,
         latest_version=latest_version,
         expected_sha256=expected_sha256,
     )

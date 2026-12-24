@@ -366,9 +366,15 @@ class SweepRunner:
                     if set_cancel is not None:
                         set_cancel(None)
                 finally:
-                    run_failed = sys.exc_info()[1] is not None
-                    if config.output_off_after_run or stopped_by_operator or run_failed:
-                        self._safe_output_off_preserving_error()
+                    # The last READ or callback can race Stop. Only a successful
+                    # final check may opt into holding bias, even if it raises.
+                    hold = False
+                    try:
+                        if not config.output_off_after_run and sys.exc_info()[1] is None:
+                            hold = not _should_stop()
+                    finally:
+                        if not hold:
+                            self._safe_output_off_preserving_error()
             finally:
                 if overflow_count:
                     result.warnings.append(
@@ -553,6 +559,8 @@ class SweepRunner:
         for action in control.drain_actions():
             if should_stop is not None and should_stop():
                 break
+            verify = getattr(self.instrument, "verify_current_range_change", None)
+            fixed = None
             try:
                 if action.kind == "autorange":
                     self.instrument.set_current_autorange(bool(action.value))
@@ -560,12 +568,20 @@ class SweepRunner:
                     if action.value is None:
                         raise ValueError("Fixed current range action is missing a range value.")
                     self.instrument.set_current_autorange(False)
-                    self.instrument.set_current_range(float(action.value))
+                    fixed = float(action.value)
+                    self.instrument.set_current_range(fixed)
                 elif action.kind == "lock_current":
-                    actual = float(self.instrument.get_current_range())
+                    fixed = float(self.instrument.get_current_range())
                     self.instrument.set_current_autorange(False)
-                    self.instrument.set_current_range(actual)
+                    self.instrument.set_current_range(fixed)
+                if verify is not None:
+                    verify(
+                        action.kind == "autorange" and bool(action.value), fixed, config.compliance
+                    )
             except (SerialCancelled, SerialDesync):
+                warning = "Current range change interrupted. Application unconfirmed."
+                control.update_state(CurrentRangeState(warning=warning))
+                result.warnings.append(warning)
                 raise
             except Exception as exc:
                 warning = f"Current range control failed: {exc}"
@@ -573,6 +589,8 @@ class SweepRunner:
                 # already have succeeded. Do not retain the old range as live.
                 control.update_state(CurrentRangeState(warning=warning))
                 result.warnings.append(warning)
+                if verify is not None:
+                    raise RuntimeError(warning) from exc
                 continue
             if action.kind == "autorange" and action.value and not self._range_telemetry:
                 # A fixed value from before enabling Auto is no longer a

@@ -29,3 +29,18 @@ def test_background_update_worker_uses_ui_event_queue(monkeypatch) -> None:
     kind, payload = controller._queue.get_nowait()
     assert kind == "update_check"
     assert payload == (result, True)
+
+
+def test_source_installation_offers_release_page_only(monkeypatch):
+    from unittest.mock import Mock
+
+    app = UpdateControllerMixin()
+    monkeypatch.setattr(update_controller, "is_frozen_app", lambda: False)
+    monkeypatch.setattr(update_controller.messagebox, "askyesno", lambda *a: True)
+    app._open_update_release_page = Mock()
+    app._start_update_install = Mock()
+    app._prompt_for_update_install(
+        {"latest_version": "next", "asset_download_url": "fixture", "asset_sha256": "a" * 64}
+    )
+    app._open_update_release_page.assert_called_once()
+    app._start_update_install.assert_not_called()

@@ -587,7 +587,9 @@ async function workflows() {
     "Missing restore source",
   );
   stage = "Presets";
+  await page.evaluate(() => localStorage.setItem("hm:presets", "{}"));
   await nav("Presets");
+  await page.getByText(/Some presets could not be read/).waitFor();
   await ui("dialog input").fill("Short sweep");
   await button("dialog", /Save current/).click();
   await close();
@@ -912,6 +914,23 @@ async function exercise() {
   await mkdir(dir, { recursive: true });
   server = await createServer({
     root: desktop,
+    // Render fault injection is confined to this Vite test server.
+    plugins: [
+      {
+        name: "test-display-failure",
+        enforce: "pre",
+        transform(code, id) {
+          if (!id.endsWith("/src/main.tsx")) return;
+          const marker = "const b = useBench();";
+          check(code.includes(marker), "Missing bench render hook");
+          return code.replace(
+            marker,
+            marker +
+              ' if ((window.failRender === "launch" && b.starting) || (window.failRender === "live" && b.active && b.updated)) throw Error("Injected display failure");',
+          );
+        },
+      },
+    ],
     logLevel: "error",
     server: {
       host: "127.0.0.1",

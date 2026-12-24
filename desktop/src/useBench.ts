@@ -7,7 +7,7 @@ import {
   verifiedProfile,
   type InstrumentProfile,
 } from "./instrumentProfile";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   append,
   EngineRejected,
@@ -38,6 +38,7 @@ import {
 } from "./model";
 import {
   abortStart,
+  launchGuard,
   bounded,
   delay,
   LinkTimeout,
@@ -93,6 +94,18 @@ export function useBench() {
   const [updated, setUpdated] = useState(0);
   const pendingLaunch = useRef<(() => void) | null>(null);
   const stream = useRef<{ id: string; stop: AbortController } | null>(null);
+  // An unmounted bench must never renew the heartbeat. The fallback can
+  // retry Stop independently, even if a Start reply never arrived.
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stream.current?.stop.abort();
+      pendingLaunch.current?.();
+      void launchGuard.stop().catch(() => {});
+    };
+  }, []);
   const [active, setActive] = useState("");
   const [incomplete, setIncomplete] = useState<Trace>();
   const [busy, setBusy] = useState(true);
@@ -386,7 +399,7 @@ export function useBench() {
     let faults = 0,
       recovering = retry,
       stopConfirmed = false;
-    while (true) {
+    while (mounted.current) {
       const stopping = recovering || stop.signal.aborted;
       try {
         if (stopping && !stopConfirmed) {
@@ -394,6 +407,7 @@ export function useBench() {
           // heartbeat by polling until the engine accepts this stop.
           await bounded(call("stop", { runId }), 2300);
           stopConfirmed = true;
+          if (!mounted.current) return;
         }
         const b = await bounded(
           call<Chunk>("poll", {
@@ -403,6 +417,7 @@ export function useBench() {
           2200,
           stopConfirmed ? undefined : stop.signal,
         );
+        if (!mounted.current) return;
         if (!stopConfirmed && stop.signal.aborted) continue;
         append(run.points, runId, b);
         setUpdated(Date.now());
@@ -447,6 +462,7 @@ export function useBench() {
               await reviewRecovery().catch(error);
             }
           }
+          launchGuard.clear();
           stream.current = null;
           setIncomplete(undefined);
           setActive("");
@@ -539,6 +555,7 @@ export function useBench() {
         return;
       }
       const launchId = crypto.randomUUID();
+      launchGuard.begin(launchId);
       const cancel = new AbortController();
       pendingLaunch.current = () => cancel.abort();
       setStarting(launchId);
@@ -551,6 +568,7 @@ export function useBench() {
         setStarting("");
       }
       function attach({ runId, total }: Launch, recovering: boolean) {
+        if (!mounted.current) return;
         clearLaunch();
         const run = trace(runId, config, total);
         run.plan = preview;
@@ -584,8 +602,10 @@ export function useBench() {
         pendingLaunch.current = () => {};
         try {
           const result = await abortStart(launchId);
+          if (!mounted.current) return;
           if (result) attach(result, true);
           else {
+            launchGuard.clear();
             clearLaunch();
             error(
               "Start cancelled. Verify output and reconnect before starting.",
@@ -615,7 +635,9 @@ export function useBench() {
           throw Error("Start not confirmed.");
         attach(result, false);
       } catch (reason) {
+        if (!mounted.current) return;
         if (reason instanceof EngineRejected) {
+          launchGuard.clear();
           clearLaunch();
           if (reason.message.startsWith("Instrument verification failed.")) {
             setDevice(undefined);

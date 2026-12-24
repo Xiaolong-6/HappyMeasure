@@ -51,6 +51,10 @@ from keith_ivt.sweeps import plan_from_config
 plan = plan_from_config(config)
 ```
 
+Finite plans share the measurement runner's source sequence, including the return sweep. A fixed source or measurement range takes precedence on that axis. When autorange is enabled it applies only on axes with no fixed value. Drivers must reject unsupported combinations before output. Continuous, Fast and Custom Time require `run_source_meter`. Conversion to a finite plan rejects those policies before driver I/O.
+
+`run_legacy_config` reports elapsed seconds from the first readback, using driver timestamps when present on the first reading and the host monotonic clock otherwise. Callbacks and saved points share that origin. Host local timestamps are recorded on receipt.
+
 Step magnitude is non-negative; Start/Stop determine direction. Adaptive/table segments use the same direction rule.
 
 For the user-facing Adaptive editor, each non-comment line is:

@@ -91,6 +91,7 @@ class Session:
         # Tokens outlive deleted runs to fence delayed starts. Never retain their samples.
         self._launches: dict[str, str | None] = {}
         self._reconnect_required = False
+        self._removed_output_verified = True
         self._resolved: set[str] = set()
         self._upload: Upload | None = None
         self._pending_import: list[SweepResult] = []
@@ -103,6 +104,15 @@ class Session:
         self.fast = False
         if meter is not None:
             try:
+                # A serial adapter can remain open after a downstream swap.
+                # An uncertain or failed shutdown must still attempt OFF first.
+                idle = (
+                    self.latest.output_verified
+                    if self.latest is not None
+                    else self._removed_output_verified
+                )
+                if isinstance(meter, Keithley2400Serial) and idle:
+                    meter.verify_idle_target()
                 meter.output_off()
                 verify_off(meter)
             except Exception as exc:
@@ -171,6 +181,7 @@ class Session:
                         "Check the port and verify manually."
                     )
                 verify_off(serial)
+                serial.context_idn = idn
                 self._fingerprint = _session_fingerprint(idn)
                 self.fast = model == "2401"
                 label = f"Keithley {model} · {config.port}"
@@ -181,6 +192,7 @@ class Session:
         self.target = _target(config)
         self.latest = None
         self._reconnect_required = False
+        self._removed_output_verified = True
         reply = {"label": label, "debug": config.debug, "fast": self.fast}
         if identity:
             reply["identityKey"] = identity
@@ -465,6 +477,7 @@ class Session:
             self._resolved.discard(run.id)
             if self.latest is run:
                 self._reconnect_required = not run.result.config.debug and run.state == "error"
+                self._removed_output_verified = run.output_verified
                 self.latest = None
             return {}
         raise ValueError("Unknown engine command.")

@@ -96,6 +96,8 @@ After an interrupted link, check the output at the instrument immediately. A sto
 
 With automatic backup off, a completed nonempty trace blocks close until saved or explicitly waived. **Back up now** saves a recovery copy. **Discard…** requires confirmation for each trace and is unavailable for a failed backup. A cancelled Save As leaves the trace pending.
 
+If the main window switches to the display error page, the application requests Stop for the outstanding launch. Check physical output immediately. **Stop and check recovery** retries an unconfirmed request. Use **Retry backup** or **Save CSV as…** for outstanding readings. A failure confined to the separate front panel leaves the main window in control.
+
 If close is blocked, open **Recovery** from the warning banner. Confirm output off at the instrument before choosing **Record manual check**. Use **Retry backup** or **Save CSV as…** for each pending trace. Retry close once all issues are resolved. An interrupted engine link can prevent further saves.
 
 ## Connection and tools
@@ -103,6 +105,8 @@ If close is blocked, open **Recovery** from the warning banner. Confirm output o
 **Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response. Configure LF or CRLF response termination. A missing terminator, unexpected field count or timed-out query interrupts acquisition and requires reconnection. See [Error recovery](ERROR_RECOVERY.md).
 
 To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. In **Instrument setup**, select the serial port and baud rate and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. The full report shown locally can contain the instrument identity. **Save summary** writes a separate JSON report with version, time, recognized model, baud rate and check outcomes. It omits raw replies, serial number, port name and error details. A successful communication check cannot establish measurement accuracy or overnight stability.
+
+Unreadable preset entries are skipped. Valid entries remain available. On the first successful edit or migration, the original text is retained under a separate local storage key starting with `hm:presets:recovery:`. If storage cannot retain the original, the edit is cancelled.
 
 In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
 

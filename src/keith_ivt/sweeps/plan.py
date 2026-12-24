@@ -9,12 +9,10 @@ from keith_ivt.models import (
     SweepConfig,
     SweepKind,
     SweepMode,
-    make_constant_time_values,
-    make_source_values,
+    source_values_for_config,
     minimum_interval_seconds,
     validate_config,
 )
-from keith_ivt.core.adaptive_logic import adaptive_values_from_logic
 
 
 class SweepExecutionKind(str, Enum):
@@ -78,32 +76,20 @@ def plan_from_config(config: SweepConfig) -> SweepPlan:
         values: tuple[float, ...] = ()
         kind = SweepExecutionKind.MANUAL_OUTPUT
         warnings.append("Manual output requires UI safety interlock and is not a normal sweep.")
-    elif config.sweep_kind is SweepKind.CONSTANT_TIME:
-        values = tuple(
-            make_constant_time_values(config.constant_value, config.duration_s, config.interval_s)
-        )
-        kind = SweepExecutionKind.CONSTANT_TIME
-    elif config.sweep_kind is SweepKind.ADAPTIVE:
-        if config.adaptive_segments.strip():
-            from keith_ivt.sweeps.table_sweep import parse_segment_text
-
-            values = tuple(
-                parse_segment_text(
-                    config.adaptive_segments,
-                    remove_duplicates=config.adaptive_remove_duplicates,
-                )
-            )
-        else:
-            values = tuple(
-                adaptive_values_from_logic(
-                    config.adaptive_logic,
-                    remove_duplicates=config.adaptive_remove_duplicates,
-                )
-            )
-        kind = SweepExecutionKind.ADAPTIVE
     else:
-        values = tuple(make_source_values(config.start, config.stop, config.step))
-        kind = SweepExecutionKind.STEP
+        if config.sweep_kind is SweepKind.CONSTANT_TIME and (
+            config.continuous_time or config.fast_acquisition or config.custom_acquisition
+        ):
+            raise ValueError(
+                "Continuous, Fast and Custom Time require run_source_meter. "
+                "A finite driver plan cannot represent this acquisition policy."
+            )
+        values = tuple(source_values_for_config(config))
+        kind = {
+            SweepKind.CONSTANT_TIME: SweepExecutionKind.CONSTANT_TIME,
+            SweepKind.ADAPTIVE: SweepExecutionKind.ADAPTIVE,
+            SweepKind.STEP: SweepExecutionKind.STEP,
+        }[config.sweep_kind]
     return SweepPlan(
         source_mode=source_mode,
         measure_mode=measure_mode,
@@ -114,9 +100,10 @@ def plan_from_config(config: SweepConfig) -> SweepPlan:
         delay_s=config.delay_s,
         baud_rate=config.baud_rate,
         interval_s=config.interval_s if config.sweep_kind is SweepKind.CONSTANT_TIME else None,
-        autorange=config.autorange,
-        source_range=None if config.autorange else config.source_range,
-        measure_range=None if config.autorange else config.measure_range,
+        # A non-null fixed range overrides automatic selection on that axis.
+        autorange=config.auto_source_range or config.auto_measure_range,
+        source_range=None if config.auto_source_range else config.source_range,
+        measure_range=None if config.auto_measure_range else config.measure_range,
         metadata={
             "device_name": config.device_name,
             "operator": config.operator,

@@ -157,3 +157,30 @@ def test_successful_stop_on_close_does_not_reschedule_destroyed_tk(monkeypatch, 
     app.root.destroy.assert_called_once()
     app.root.after.assert_not_called()
     assert load_csv(app._last_backup_path)[0].state == "stopped"
+
+
+@pytest.mark.parametrize("outcome", ["completed", "stopped", "error"])
+def test_idle_close_guards_every_unsaved_nonempty_trace(monkeypatch, outcome):
+    app = _Window()
+    app._close_after_sweep = False
+    app.settings.auto_save_backup = False
+    if outcome == "error":
+        app._live_config = _result().config
+        app._live_points = _result().points
+        app._rescue_partial_result(RuntimeError("read failed"))
+        app._run_state = "idle"
+    else:
+        app._stop_requested = outcome == "stopped"
+        if not app._stop_requested:
+            app._run_state = "running"
+        app._handle_complete(_result())
+    pending = backup_preference.pending_backups(app)
+    assert [r.state for r in pending.values()] == [outcome]
+    prompt = Mock(return_value=False)
+    monkeypatch.setattr(shutdown_safety.messagebox, "askretrycancel", prompt)
+    app._request_safe_close()
+    prompt.assert_called_once()
+    app.root.destroy.assert_not_called()
+    backup_preference.mark_exported(app, app._last_result)
+    app._request_safe_close()
+    app.root.destroy.assert_called_once()

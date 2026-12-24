@@ -58,6 +58,8 @@ class PanelBuilderMixin(UiMixinTyping):
             "Restart UI", "Restart the HappyMeasure UI?\n\nAny unsaved changes will be lost."
         ):
             return
+        if not self._save_before_close():
+            return
         try:
             executable = sys.executable
             script_path = os.path.abspath(sys.argv[0])

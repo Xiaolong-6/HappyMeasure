@@ -46,6 +46,9 @@ class Port:
         self.responses = {
             "*IDN?": b"KEITHLEY INSTRUMENTS INC.,MODEL 2401,SIM,1.0",
             ":OUTP?": b"0",
+            ":SOUR:FUNC?": b"VOLT",
+            ":ROUT:TERM?": b"REAR",
+            ":SYST:RSEN?": b"+0",
             ":SENS:CURR:PROT?": b"+1.000000E-03",
             ":SYST:ERR?": b'0,"No error"',
             READ: b"0.1,0.00001",
@@ -304,8 +307,10 @@ def test_range_history_records_effective_point_and_invalidates_auto_cache(serial
 
     def change(point, index, total):
         if index == 1:
+            port.responses[AUTO], port.responses[RANGE] = b"0", b"1e-6"
             control.request_fixed_range(1e-6, after_points=0)
         elif index == 2:
+            port.responses[AUTO] = b"1"
             control.request_autorange(True, after_points=2)
 
     result = SweepRunner(meter).run(
@@ -319,7 +324,7 @@ def test_range_history_records_effective_point_and_invalidates_auto_cache(serial
     assert fixed["range_A"] == 1e-6 and fixed["provenance"] == "configured"
     assert auto["after_points"] == 2 and auto["action"] == "autorange"
     assert auto["range_A"] is None and auto["provenance"] == "unknown"
-    assert port.commands.count(RANGE) == 1
+    assert port.commands.count(RANGE) == 2  # initial snapshot and explicit fixed change
     port.responses[RANGE] = b"nan"
     with pytest.raises(ValueError, match="Invalid current range"):
         meter.get_current_range()
@@ -380,11 +385,11 @@ def test_failed_range_command_invalidates_stale_fixed_range(serial_meter):
         raise TimeoutError("mock range timeout")
 
     meter.set_current_range = fail
-    result = SweepRunner(meter).run(
-        replace(FAST, auto_measure_range=False, continuous_time=True),
-        current_range_control=control,
-        should_stop=lambda: READ in port.commands,
-    )
+    config = replace(FAST, auto_measure_range=False, continuous_time=True)
+    result = SweepResult(config, [])
+    with pytest.raises(RuntimeError, match="mock range timeout"):
+        SweepRunner(meter).run(config, current_range_control=control, result_buffer=result)
+    assert READ not in port.commands and OFF in port.commands
     assert control.snapshot().provenance == "unknown"
     assert control.snapshot().actual_range_A is None and not result.range_events
     assert "mock range timeout" in result.warnings[0]
@@ -405,7 +410,9 @@ def test_driver_plan_stop_during_initial_source_never_enables_output():
     driver.output_off.assert_called_once()
 
 
-@pytest.mark.parametrize("fault", ["", "source", "protection", "queue", "off"])
+@pytest.mark.parametrize(
+    "fault", ["", "source", "protection", "queue", "off", "identity", "function", "route", "sense"]
+)
 def test_resume_before_first_enable_requires_a_fresh_verification(serial_meter, tmp_path, fault):
     meter, port = serial_meter
     port.block = ":SYST:ERR?"
@@ -423,17 +430,98 @@ def test_resume_before_first_enable_requires_a_fresh_verification(serial_meter, 
         port.responses[":SYST:ERR?"] = b'-222,"Data out of range"'
     if fault == "off":
         port.responses[":OUTP?"] = b"1"
+    if fault == "identity":
+        port.responses["*IDN?"] = b"KEITHLEY INSTRUMENTS INC.,MODEL 2401,SECOND,1.0"
+    if fault == "function":
+        port.responses[":SOUR:FUNC?"] = b"CURR"
+    if fault == "route":
+        port.responses[":ROUT:TERM?"] = b"FRON"
+    if fault == "sense":
+        port.responses[":SYST:RSEN?"] = b"1"
     run.request("resume", {})
     result = finish(run)
-    assert port.commands[n] == ":OUTP?"
+    assert port.commands[n] == "*IDN?"
+    if fault == "identity":
+        assert port.commands[n:] == ["*IDN?"] and "identity" in result["error"]
     if fault:
         assert result["state"] == "error" and ON not in port.commands and not result["points"]
     else:
         assert result["state"] == "completed" and port.commands.count(ON) == 1
-        assert port.commands[n : n + 5] == [
+        assert port.commands[n : n + 9] == [
+            "*IDN?",
             ":OUTP?",
+            ":SOUR:FUNC?",
+            ":ROUT:TERM?",
+            ":SYST:RSEN?",
             ":SOUR:VOLT:LEV?",
             ":SENS:CURR:PROT?",
             ":SYST:ERR?",
             ON,
         ]
+
+
+@pytest.mark.parametrize("failure", ["queue", "mode", "range", "protection", "stop"])
+def test_failed_live_range_cannot_publish_success_or_accept_more_samples(
+    serial_meter, tmp_path, failure
+):
+    from happymeasure.engine import storage
+
+    meter, port = serial_meter
+    port.responses[READ] = b"0.00001"
+    port.block = READ
+    run = start(replace(FAST, continuous_time=True), meter, tmp_path)
+    assert port.entered.wait(2)
+    run.request("range", {"action": "fixed", "value": 1e-6})
+    port.responses[AUTO] = b"1" if failure == "mode" else b"0"
+    port.responses[RANGE] = b"0.001" if failure == "range" else b"1e-6"
+    if failure == "queue":
+        port.responses[":SYST:ERR?"] = b'-222,"Data out of range"'
+    if failure == "protection":
+        port.responses[":SENS:CURR:PROT?"] = b"0.002"
+    if failure == "stop":
+        write = port.write
+
+        def stop_after_write(data):
+            size = write(data)
+            if data.strip() == b":SENS:CURR:RANG 1e-06":
+                run.request("stop", {})
+            return size
+
+        port.write = stop_after_write
+    port.release.set()
+    result = finish(run)
+    assert result["count"] == port.commands.count(READ) == 1
+    assert result["state"] == ("stopped" if failure == "stop" else "error")
+    assert result["outputVerified"] and not result["rangeEvents"]
+    assert run.control.snapshot().provenance == "unknown"
+    (saved,) = storage.restore(tmp_path, storage.list_backups(tmp_path)[0])
+    assert len(saved.points) == 1 and not saved.range_events
+    assert "range" in " ".join(saved.warnings).lower()
+    if failure == "stop":
+        idx = port.commands.index(":SENS:CURR:RANG 1e-06")
+        assert port.commands[idx + 1] == OFF
+
+
+@pytest.mark.parametrize("adapter", ["generic", "keithley"])
+def test_driver_plan_checks_identity_after_initial_pause(serial_meter, adapter):
+    from keith_ivt.drivers.adapter import SourceMeterAdapter
+    from keith_ivt.drivers.keithley2400_adapter import Keithley2400Driver
+    from keith_ivt.services.measurement_service import MeasurementService
+    from keith_ivt.sweeps.plan import plan_from_config
+
+    meter, port = serial_meter
+    if adapter == "generic":
+        driver = SourceMeterAdapter(meter)
+    else:
+        driver = Keithley2400Driver()
+        driver._driver = meter
+
+    def pause():
+        if b"SECOND" in port.responses["*IDN?"]:
+            return False
+        port.responses["*IDN?"] = b"KEITHLEY INSTRUMENTS INC.,MODEL 2401,SECOND,1.0"
+        return True
+
+    with pytest.raises(RuntimeError, match="identity"):
+        MeasurementService(driver).run_plan(plan_from_config(STEP), should_pause=pause)
+    assert port.commands[-1] == "*IDN?" and ON not in port.commands

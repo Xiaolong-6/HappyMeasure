@@ -140,6 +140,13 @@ class SourceMeterAdapter(SMUDriver):
             timestamp_s=time.time(),
         )
 
+    def recheck_before_enable(self) -> None:
+        recheck = getattr(self._meter, "recheck_before_enable", None)
+        if recheck is not None:
+            if self._config is None:
+                raise RuntimeError("Missing initial source configuration.")
+            recheck(self._config)
+
     def output_on(self) -> None:
         """Enable output."""
         self._meter.output_on()

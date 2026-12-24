@@ -326,6 +326,61 @@ export function normalizePreferences(raw: unknown): Prefs {
   return result;
 }
 
+export type Preset = { name: string; config: Config };
+
+// Never fill in missing source or protection values from defaults. The
+// engine still validates units, limits and plan consistency before Start.
+function validPreset(item: unknown): item is Preset {
+  if (!item || typeof item !== "object") return false;
+  const { name, config: c } = item as Partial<Preset>;
+  if (typeof name !== "string" || !name.trim() || !c || typeof c !== "object")
+    return false;
+  return (
+    (Object.keys(defaults) as (keyof Config)[]).every((key) => {
+      const v = c[key];
+      return (
+        typeof v === typeof defaults[key] &&
+        (typeof v !== "number" || Number.isFinite(v))
+      );
+    }) &&
+    ["VOLT", "CURR"].includes(c.mode) &&
+    ["STEP", "TIME", "ADAPTIVE"].includes(c.sweep_kind) &&
+    ["REAR", "FRON"].includes(c.terminal) &&
+    ["2W", "4W"].includes(c.sense_mode) &&
+    c.output_off_after_run === true
+  );
+}
+
+export function readPresets() {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem("hm:presets");
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const items = parsed.filter(validPreset);
+      return { items, damaged: items.length !== parsed.length, raw };
+    }
+  } catch {
+    // Includes disabled browser storage and truncated JSON.
+  }
+  return { items: [] as Preset[], damaged: true, raw };
+}
+
+export function savePresets(items: Preset[]) {
+  const { damaged, raw } = readPresets();
+  if (damaged) {
+    // Retain original text before replacing a partially readable list.
+    try {
+      if (raw === null) throw Error("Storage unavailable");
+      localStorage.setItem("hm:presets:recovery:" + crypto.randomUUID(), raw);
+    } catch {
+      window.dispatchEvent(new Event("hm-storage-failed"));
+      return false;
+    }
+  }
+  return save("presets", items);
+}
+
 export function loadPreferences() {
   return normalizePreferences(load<unknown>("prefs", null));
 }

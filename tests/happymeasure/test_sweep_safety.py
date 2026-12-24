@@ -134,3 +134,28 @@ def test_ambiguous_output_on_failure_still_attempts_output_off():
 
     assert inst.events[-1] == "output_off"
     assert inst.output_enabled is False
+
+
+@pytest.mark.parametrize("arrival", ["read", "callback", "raised", "never"])
+def test_hold_bias_needs_a_final_successful_stop_check(arrival):
+    meter = RecordingSourceMeter()
+    config = SweepConfig(SweepMode.VOLTAGE_SOURCE, 0, 0, 0.1, 0.001, output_off_after_run=False)
+
+    def stop():
+        if "read" in meter.events and arrival == "raised":
+            raise RuntimeError("lost control")
+        return (arrival == "read" and "read" in meter.events) or (
+            arrival == "callback" and "callback" in meter.events
+        )
+
+    def run():
+        SweepRunner(meter).run(
+            config, should_stop=stop, on_point=lambda *_: meter.events.append("callback")
+        )
+
+    if arrival == "raised":
+        with pytest.raises(RuntimeError, match="lost control"):
+            run()
+    else:
+        run()
+    assert meter.output_enabled is (arrival == "never")

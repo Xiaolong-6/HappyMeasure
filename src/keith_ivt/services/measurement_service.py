@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 import sys
 import time
 import math
@@ -103,9 +104,17 @@ class MeasurementService:
                 return reads
             self.driver.set_source(plan.source_mode, plan.values[0])
             while should_pause is not None and should_pause():
+                while True:
+                    if _should_stop():
+                        return reads
+                    time.sleep(0.05)
+                    if not should_pause():
+                        break
                 if _should_stop():
                     return reads
-                time.sleep(0.05)
+                recheck = getattr(self.driver, "recheck_before_enable", None)
+                if recheck is not None:
+                    recheck()
             if _should_stop():
                 return reads
             self.driver.output_on()
@@ -197,19 +206,39 @@ class MeasurementService:
     ) -> SweepResult:
         plan = plan_from_config(config)
 
-        def _bridge(read: DriverReadback, index: int, total: int) -> None:
-            if on_point is not None:
-                on_point(
-                    SweepPoint(source_value=read.source_value, measured_value=read.measured_value),
-                    index,
-                    total,
-                )
+        points: list[SweepPoint] = []
+        origin: float | None = None
+        use_driver_clock = False
 
-        reads = self.run_plan(plan, _bridge, should_stop, should_pause)
+        def _bridge(read: DriverReadback, index: int, total: int) -> None:
+            nonlocal origin, use_driver_clock
+            # Driver timestamps may be device-relative. Never mix them with
+            # the host monotonic clock, or reinterpret them as Unix time.
+            if origin is None:
+                use_driver_clock = read.timestamp_s is not None
+            now = read.timestamp_s if use_driver_clock else time.monotonic()
+            if now is None or not math.isfinite(now):
+                raise RuntimeError("Missing or invalid driver timestamp.")
+            if origin is None:
+                origin = now
+            elapsed = now - origin
+            if not math.isfinite(elapsed) or (points and elapsed < points[-1].elapsed_s):
+                raise RuntimeError("Invalid driver time sequence.")
+            point = SweepPoint(
+                read.source_value,
+                read.measured_value,
+                elapsed,
+                datetime.now().isoformat(timespec="milliseconds"),
+            )
+            points.append(point)
+            if on_point is not None:
+                on_point(point, index, total)
+
+        self.run_plan(plan, _bridge, should_stop, should_pause)
         return SweepResult(
             config=config,
-            points=[
-                SweepPoint(source_value=r.source_value, measured_value=r.measured_value)
-                for r in reads
-            ],
+            points=points,
+            planned_total=plan.point_count,
+            state="completed" if len(points) == plan.point_count else "stopped",
+            start_time=points[0].timestamp if points else "",
         )

@@ -50,11 +50,11 @@ import {
   timingRows,
   hasSettings,
   fmt,
-  load,
+  readPresets,
   measure,
   num,
   palette,
-  save,
+  savePresets,
   source,
   span,
   titleFor,
@@ -196,16 +196,21 @@ function Details({
   );
 }
 function Presets({ b }: Props) {
-  const [items, set] = useState(() =>
-    load<{ name: string; config: Config }[]>("presets", []),
-  );
+  const [{ items, damaged }, set] = useState(readPresets);
   const [name, edit] = useState("");
   function update(v: typeof items) {
-    save("presets", v);
-    set(v);
+    if (!savePresets(v)) return false;
+    set({ items: v, damaged: false, raw: null });
+    return true;
   }
   return (
     <>
+      {damaged && (
+        <p role="alert">
+          Some presets could not be read. The original data will be preserved
+          before saving changes.
+        </p>
+      )}
       <Field help={dataHelp.preset} label="Preset name">
         <input value={name} onChange={(e) => edit(e.target.value)} />
       </Field>
@@ -218,8 +223,8 @@ function Presets({ b }: Props) {
           items.some((x) => x.name === name.trim())
         }
         onClick={() => {
-          update([{ name: name.trim(), config: b.config }, ...items]);
-          edit("");
+          if (update([{ name: name.trim(), config: b.config }, ...items]))
+            edit("");
         }}
       >
         <Save />

@@ -60,7 +60,7 @@ class AutoBackupPreferenceMixin(UiMixinTyping):
                 self.backup_text.set("Backup failed. Save CSV or close to retry.")
                 self.log_event(f"Sweep {state}, backup failed: {exc}")
         else:
-            if getattr(self, "_close_after_sweep", False) and result.points:
+            if result.points:
                 pending_backups(self)[id(result)] = result
             self.backup_text.set("Backup: auto-save off")
             self.log_event(f"Sweep {state}. Automatic backup is disabled in Default Settings.")

@@ -6,12 +6,12 @@ import { Check, Field, currentProgram } from "./Setup";
 import {
   defaults,
   fmt,
-  load,
+  readPresets,
   measure,
   normalizePreferences,
   timingRows,
   source,
-  save,
+  savePresets,
   span,
   titleFor,
   wire,
@@ -37,7 +37,7 @@ export function Classic({ b }: Props) {
     });
   }
   function apply(data: Migration) {
-    const previous = load<Preset[]>("presets", []);
+    const previous = readPresets().items;
     const names = new Set(previous.map((p) => p.name));
     const items = data.presets.map(({ name, config }) => {
       const base = name;
@@ -52,7 +52,7 @@ export function Classic({ b }: Props) {
         },
       };
     });
-    if (!save("presets", [...items, ...previous])) return;
+    if (!savePresets([...items, ...previous])) return;
     if (applyPrefs)
       b.setSettings((p) => normalizePreferences({ ...p, ...data.prefs }));
     b.open("Presets");

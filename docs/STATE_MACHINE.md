@@ -27,6 +27,8 @@ Output and run state are independent. The worker checks Stop and pending Pause a
 
 The renderer keeps the draft locked while draining the last poll slices. A terminal reply can contain fewer points than its final count. Transport failure makes displayed output unknown. An operator Stop immediately suspends polling until a Stop acknowledgement arrives. A dropped Stop is retried up to three total attempts. Three consecutive poll errors or one 2.2-second poll timeout trigger automatic Stop recovery. The separate panel checks the age of the last accepted poll even while the main window continues broadcasting. The client resumes offset polls only after Stop is acknowledged and drains all pages through the final count. Three further consecutive faults leave an explicit incomplete display. Manual retry reissues Stop for that same ID and continues at the last accepted offset. Reconnection and removal of that trace remain blocked while incomplete. An errored serial run is disconnected on the terminal poll. Failure to verify output during disconnect enters Recovery. An imported record with no known outcome has state `unknown`, which is outside the live worker state machine.
 
+The main window retains the launch token outside its render tree until the terminal result is accounted for. If the workbench unmounts, it stops normal polling and cancels that launch by token. The fallback can check terminal status only after cancellation is acknowledged. A failed acknowledgement leaves ordinary heartbeats disabled. The independent panel keeps the previous readings labeled as historical while a new launch is pending.
+
 For the transport see [React desktop](REACT_DESKTOP.md). For shutdown and backup failures see [Error recovery](ERROR_RECOVERY.md).
 
 ## Classic desktop

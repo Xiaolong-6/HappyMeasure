@@ -160,3 +160,37 @@ def test_previously_verified_off_is_not_a_permanent_start_permission(bench):
     session.shutdown()
     assert events == ["*IDN?", ":OUTP?", "close"]
     assert session.meter is None and not session.runs
+
+
+@pytest.mark.parametrize("op", ["disconnect", "shutdown", "connect"])
+def test_idle_cleanup_never_writes_to_a_replacement(bench, op):
+    session, events, answers = bench
+    connect(session)
+    events.clear()
+    answers["*IDN?"] = "KEITHLEY INSTRUMENTS INC.,MODEL 2401,LAB-TEST-43,B01"
+    answers[":OUTP?"] = "1"
+    with pytest.raises(RuntimeError, match="identity changed"):
+        session.dispatch({"op": op, "config": SERIAL})
+    assert events == ["*IDN?", "close"]
+    assert session.meter is None and session.output_alert
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_removing_an_error_trace_retains_the_shutdown_policy(bench, monkeypatch, verified):
+    session, events, answers = bench
+    connect(session)
+    monkeypatch.setattr(engine.Run, "start", lambda *args: None)
+    cfg = dict(SERIAL, mode="VOLT", start=0, stop=0.1, step=0.01, compliance=0.001)
+    run = session.dispatch({"op": "start", "config": cfg, "confirmHardware": True})
+    session.latest.state = "error"
+    session.latest.output_verified = verified
+    session.dispatch({"op": "remove", "runId": run["runId"]})
+    events.clear()
+    if verified:
+        answers["*IDN?"] = "KEITHLEY INSTRUMENTS INC.,MODEL 2401,LAB-TEST-43,B01"
+        with pytest.raises(RuntimeError, match="identity changed"):
+            session.dispatch({"op": "disconnect"})
+        assert events == ["*IDN?", "close"]
+    else:
+        session.dispatch({"op": "disconnect"})
+        assert events == [":OUTP OFF", ":OUTP?", "close"]

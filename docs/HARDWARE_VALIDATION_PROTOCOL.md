@@ -42,9 +42,12 @@ For the updated serial driver, record the configured response terminator, the ac
 Use a simulated serial peer for these fault injections. Save a time-stamped command log with synthetic identifiers only.
 
 1. Change the reported serial number or model after desktop verification, keeping the port open. Start must query `*IDN?` again and close the changed target without any configuration or cleanup writes. Repeat between CLI discovery and preflight. Put "KEITHLEY" in another vendor's firmware field and verify that discovery rejects it.
-2. Pause after initial setup, before enable. On resume check `:OUTP?`, the source level (`:SOUR:VOLT:LEV?` or `:SOUR:CURR:LEV?`), compliance and the error queue. Change one value at a time and verify that no ON command is issued. Confirm the valid reply precision and formats separately on the intended model before deployment.
+2. Pause after initial setup, before enable. On resume verify the original identity, source function, terminals and remote sense setting as well as `:OUTP?`, the source level (`:SOUR:VOLT:LEV?` or `:SOUR:CURR:LEV?`), compliance and the error queue. Change one value at a time and verify that no ON command is issued. Confirm the valid reply precision and formats separately on the intended model before deployment.
 3. Reject the second Step or Adaptive source setting and queue an instrument error. Expect an error identifying the failed setpoint and only the verified prefix in the recovery file. Verify that Fast still uses a single `:READ?` per acquired point. A pending error at the end of a normally completed sweep must be checked after OFF before reporting success.
 4. Send bytes continuously without LF. Verify both Stop and timeout with a separate run for each. The driver uses at most 50 ms per read, a single reply deadline (normally 5 s) and a 4096-byte frame limit. After abandoning a reply, expect an OFF attempt and an unconfirmed status until reconnect. A delayed zero must never count as confirmation. Measure actual shutdown separately since scheduling, writes and transport failures can extend it.
+
+5. With a simulated serial peer only, change identity during a pre-enable pause and before an idle disconnect. The replacement must receive no output commands. Test an unconfirmed active shutdown separately and verify that OFF is attempted immediately.
+6. Reject a live fixed range, return an inconsistent mode or change the protection limit. Expect an error, a trusted prefix only and no applied event for that request. Stop during the range transaction must still prioritize OFF. On a real instrument without a DUT, check successful readback formats before qualifying the new queries.
 
 ## Level 1 — Known passive load
 

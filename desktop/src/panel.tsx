@@ -49,6 +49,7 @@ function snapshot(b: Bench) {
   const { route, limit, range } = shownSettings(c, t);
   return {
     run: b.active || b.starting,
+    historical: !b.active || t?.id !== b.active,
     updated: b.active ? b.updated : Date.now(),
     state: b.starting
       ? "Pending"
@@ -186,7 +187,7 @@ export function DetachedPanel() {
             {[v.source, v.read].map(([value, u], i) => (
               <div key={i}>
                 <label>
-                  {v.no && (stale || !v.run) ? "Last " : ""}
+                  {v.no && (stale || v.historical) ? "Last " : ""}
                   {i ? v.readLabel : v.sourceLabel}
                 </label>
                 <div className="digits">

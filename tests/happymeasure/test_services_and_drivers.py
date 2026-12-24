@@ -210,6 +210,16 @@ def test_keithley_driver_adapter_uses_serial_backend(monkeypatch):
     fake = FakeSerial.instances[-1]
     assert fake.config.port == "COM8"
     assert fake.config.baud_rate == 19200
+    drv.configure_source_measure(
+        SourceMode.CURRENT,
+        MeasureMode.VOLTAGE,
+        compliance=3,
+        nplc=1,
+        autorange=True,
+        measure_range=10,
+    )
+    assert fake.config.auto_source_range and not fake.config.auto_measure_range
+    assert fake.config.measure_range == 10
     drv.set_source(SourceMode.CURRENT, 1e-3)
     assert drv.read().measured_value == 2.0
     drv.output_on()
@@ -294,3 +304,58 @@ def test_formatting_helpers():
     assert "µA" in format_current(2e-6)
     assert "kΩ" in format_resistance(1200)
     assert format_si("bad", "V") == "bad V"
+
+
+@pytest.mark.parametrize("kind", ["STEP", "ADAPTIVE"])
+def test_plan_retains_return_sweep_per_axis_range_and_time(kind):
+    from unittest.mock import Mock
+    from keith_ivt.drivers.base import DriverReadback
+    from keith_ivt.models import SweepConfig, SweepKind, SweepMode, source_values_for_config
+    from keith_ivt.services.measurement_service import MeasurementService
+
+    config = SweepConfig(
+        SweepMode.VOLTAGE_SOURCE,
+        0,
+        0.2,
+        0.1,
+        0.001,
+        sweep_kind=SweepKind(kind),
+        adaptive_segments="0,0.2,0.1",
+        hysteresis=True,
+        auto_measure_range=False,
+        measure_range=0.001,
+    )
+    values = source_values_for_config(config)
+    driver = Mock()
+    driver.read.side_effect = [DriverReadback(x, x / 10000, 100 + i) for i, x in enumerate(values)]
+    callbacks = []
+    result = MeasurementService(driver).run_legacy_config(
+        config, on_point=lambda p, *_: callbacks.append(p)
+    )
+    assert callbacks == result.points
+    assert [p.source_value for p in callbacks] == [0, 0.1, 0.2, 0.1, 0]
+    assert [p.elapsed_s for p in callbacks] == [0, 1, 2, 3, 4]
+    assert result.start_time == callbacks[0].timestamp and result.planned_total == 5
+    cfg = driver.configure_source_measure.call_args.kwargs
+    assert cfg["autorange"] and cfg["source_range"] is None and cfg["measure_range"] == 0.001
+
+
+@pytest.mark.parametrize("flag", ["continuous_time", "fast_acquisition", "custom_acquisition"])
+def test_unrepresentable_time_policies_rejected_before_io(flag):
+    from unittest.mock import Mock
+    from keith_ivt.models import SweepConfig, SweepKind, SweepMode
+    from keith_ivt.services.measurement_service import MeasurementService
+
+    config = SweepConfig(
+        SweepMode.VOLTAGE_SOURCE,
+        0,
+        0.2,
+        0.1,
+        0.001,
+        sweep_kind=SweepKind.CONSTANT_TIME,
+        **{flag: True},
+    )
+    driver = Mock()
+    with pytest.raises(ValueError, match="run_source_meter"):
+        MeasurementService(driver).run_legacy_config(config)
+    assert not driver.mock_calls

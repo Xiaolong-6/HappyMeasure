@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { AlertCircle, X } from "lucide-react";
 import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { saveCsv } from "./bridge";
+import { EmergencyRecovery } from "./EmergencyRecovery";
 import { fixture, inspectImport } from "./packageProbe";
 import { Dialogs } from "./Dialogs";
 import { TooltipLayer } from "./help/TooltipLayer";
@@ -193,12 +194,16 @@ class DisplayBoundary extends Component<{ children: ReactNode }> {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <section role="alert" style={{ padding: 32 }}>
+      <section
+        role="alert"
+        style={{ padding: 32, maxHeight: "100vh", overflow: "auto" }}
+      >
         <h2>HappyMeasure could not display this window.</h2>
-        <p>
-          Verify output at the instrument. Use the window close button to stop
-          the engine and check unsaved data.
-        </p>
+        {detached ? (
+          <p>Use the main window to stop. Verify output at the instrument.</p>
+        ) : (
+          <EmergencyRecovery />
+        )}
         <button
           onClick={() => {
             try {

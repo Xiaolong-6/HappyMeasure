@@ -7,7 +7,7 @@ import webbrowser
 from tkinter import messagebox
 
 from keith_ivt.services.update_check import check_github_release
-from keith_ivt.services.update_installer import launch_update_installer
+from keith_ivt.services.update_installer import is_frozen_app, launch_update_installer
 from keith_ivt.version import __version__
 
 
@@ -149,6 +149,13 @@ class UpdateControllerMixin(UiMixinTyping):
         asset_url = result.get("asset_download_url")
         asset_sha256 = result.get("asset_sha256")
         asset_name = result.get("asset_name") or "HappyMeasure Windows portable zip"
+        if not is_frozen_app():
+            if messagebox.askyesno(
+                "Update available",
+                f"{latest} is available. Source installations update manually. Open the release page?",
+            ):
+                self._open_update_release_page()
+            return
         if not asset_url or not asset_sha256:
             if messagebox.askyesno(
                 "Update available",
@@ -169,7 +176,7 @@ class UpdateControllerMixin(UiMixinTyping):
             f"Release package: {asset_name}\n\n"
             "Download and install now? Your settings, presets, logs, exports, backups, and data folders will be kept."
         )
-        if messagebox.askyesno("Install update", question):
+        if messagebox.askyesno("Install update", question) and self._save_before_close():
             self._start_update_install(result)
 
     def _start_update_install(self, result: dict[str, str | None]) -> None:

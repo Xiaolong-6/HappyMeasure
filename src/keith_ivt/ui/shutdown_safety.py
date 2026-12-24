@@ -150,8 +150,7 @@ class ShutdownSafetyMixin(UiMixinTyping):
                 self.backup_text.set("Backup failed. Save CSV or close to retry.")
                 self.log_event(f"Partial measurement backup failed: {backup_exc}")
         else:
-            if getattr(self, "_close_after_sweep", False):
-                pending_backups(self)[id(result)] = result
+            pending_backups(self)[id(result)] = result
             self.backup_text.set("Backup: auto-save off")
             self.log_event(
                 "Partial measurement recovered in memory; automatic backup is disabled in Default Settings."

@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 // An isolated engine fixture can lose either direction of a message. The
 // native package and acquisition tests separately cover real simulator data.
 export async function inspectControl(browser, url) {
-  for (const mode of ["lost-start", "cancel-start", "lost-stop", "hung-poll"]) {
+  for (const mode of [
+    "lost-start",
+    "cancel-start",
+    "lost-stop",
+    "hung-poll",
+    "launch",
+    "live",
+  ]) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     });
@@ -14,6 +21,8 @@ export async function inspectControl(browser, url) {
     let launch,
       stopped = false,
       dropped = false;
+    const fault = ["launch", "live"].includes(mode);
+    let pending = true;
     const run = { runId: "1", total: null };
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript((model) => {
@@ -49,9 +58,25 @@ export async function inspectControl(browser, url) {
         case "start":
           launch = q.launchId;
           if (mode === "lost-start") throw Error("Lost start response");
-          if (mode === "cancel-start") return new Promise(() => {});
+          if (mode === "cancel-start" || mode === "launch")
+            return new Promise(() => {});
           return ok(run);
+        case "recovery_state":
+          return ok({
+            outputAlert: "",
+            pending: pending
+              ? [{ runId: "1", name: "Test", error: "Disk full" }]
+              : [],
+          });
+        case "backup":
+          assert.equal(q.runId, "1");
+          pending = false;
+          return ok({});
         case "abort_start":
+          if (mode === "live" && !dropped) {
+            dropped = true;
+            throw Error("Lost emergency Stop");
+          }
           if (!launch || q.launchId !== launch)
             errors.push("wrong launch token");
           stopped = true;
@@ -82,7 +107,34 @@ export async function inspectControl(browser, url) {
     });
     try {
       await page.goto(url);
+      if (fault)
+        await page.evaluate((mode) => {
+          window.failRender = mode;
+        }, mode);
       await page.locator("footer .start:enabled").click();
+      if (fault) {
+        await page
+          .getByText("HappyMeasure could not display this window.")
+          .waitFor();
+        await page.getByText(/Measurement ended/).waitFor();
+        assert.ok(stopped);
+        assert.equal(ops.filter((op) => op === "start").length, 1);
+        assert.deepEqual(errors, []);
+        if (mode === "live") {
+          const first = ops.indexOf("abort_start");
+          assert.deepEqual(ops.slice(first, first + 2), [
+            "abort_start",
+            "abort_start",
+          ]);
+        }
+        await page.getByRole("button", { name: "Retry backup" }).click();
+        await page.getByText(/Unsaved trace/).waitFor({ state: "detached" });
+        assert.equal(pending, false);
+        const count = ops.length;
+        await page.waitForTimeout(500);
+        assert.equal(ops.length, count);
+        continue;
+      }
       if (mode === "cancel-start") {
         await page.locator("header .output.unknown").waitFor();
         await page.locator("footer .stop:enabled").click();
@@ -109,6 +161,6 @@ export async function inspectControl(browser, url) {
     }
   }
   console.log(
-    "HM_CONTROL_OK damaged preferences, lost Start, early Stop, dropped Stop, hung poll",
+    "HM_CONTROL_OK damaged preferences, lost Start, early Stop, dropped Stop, hung poll, render recovery",
   );
 }
