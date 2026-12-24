@@ -52,6 +52,7 @@ import {
   type Severity,
   type LogEvent,
 } from "./events";
+import { recordedPauseEnds } from "./intervals";
 import { Samples } from "./samples";
 import { loadTraces, upload } from "./transfers";
 
@@ -146,6 +147,7 @@ export function useBench() {
   }
   const [modal, open] = useState("");
   const [fit, fitSet] = useState(0);
+  const [timeJump, jumpTo] = useState<{ id: string; a: number; b: number }>();
   const autoId = useRef(0),
     locked = useRef(false),
     refresh = useRef(settings.refresh);
@@ -190,6 +192,14 @@ export function useBench() {
   };
   const change = (id: string, u: Partial<Trace>) =>
     setRuns((list) => list.map((r) => (r.id === id ? { ...r, ...u } : r)));
+  function locateInterval(right: number) {
+    if (!current || right < 1 || right >= current.points.length) return;
+    if (!current.visible) change(current.id, { visible: true });
+    open("");
+    setPlot(true);
+    setViews((v) => (v.includes("Time") ? v : [...v, "Time"]));
+    jumpTo({ id: current.id, a: right - 1, b: right });
+  }
   async function reviewRecovery(show = false) {
     const report = await call<Recovery>("recovery_state");
     setRecovery(report);
@@ -453,6 +463,7 @@ export function useBench() {
   }
   async function follow(run: Trace, retry = false) {
     const runId = run.id;
+    let pauseEnds = new Set(run.pauseEnds);
     const stop = new AbortController();
     stream.current = { id: runId, stop };
     let lastOutput: boolean | undefined;
@@ -480,6 +491,10 @@ export function useBench() {
         if (!mounted.current) return;
         if (!stopConfirmed && stop.signal.aborted) continue;
         append(run.points, runId, b);
+        if (b.pausedGaps?.length) {
+          pauseEnds = new Set(pauseEnds);
+          for (const index of b.pausedGaps) pauseEnds.add(index);
+        }
         setUpdated(Date.now());
         faults = 0;
         const more = run.points.length < b.count;
@@ -510,6 +525,10 @@ export function useBench() {
           warning: b.warning,
           range: b.range,
           pausePending: b.pausePending,
+          pauseEnds:
+            final && !more
+              ? recordedPauseEnds(run.points, b.pauseEvents, "wall_clock")
+              : pauseEnds,
           activeElapsedS: b.activeElapsedS,
           error: b.error,
           backupError: b.backupError,
@@ -833,6 +852,12 @@ export function useBench() {
         },
         setLoading,
       );
+      for (const t of received)
+        t.pauseEnds = recordedPauseEnds(
+          t.points,
+          t.pauseEvents,
+          t.elapsedBasis,
+        );
       received.reverse();
       if (!received.length) throw Error("No traces found.");
       setRuns((old) => [...received, ...old]);
@@ -991,6 +1016,9 @@ export function useBench() {
     open,
     fit,
     fitSet,
+    timeJump,
+    locateInterval,
+    jumpTo,
     error,
     say,
     change,

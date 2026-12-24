@@ -633,13 +633,23 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     gap: 3px;
     padding-inline: 2px;
   }
-  .editor .modeShape {
-    width: 14px;
-  }
+  /* Keep the editable draft labelled, even when the heading shares one row
+     with modes. Preserve the full accessible names of both icon buttons. */
   .editor .sectionTitle {
-    margin: 0;
+    display: contents;
   }
-  .editor .sectionTitle strong,
+  .editor .sectionTitle strong {
+    color: var(--green);
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .editor .sectionTitle .row {
+    order: 1;
+    gap: 1px;
+  }
+  .editor .modeShape {
+    display: none;
+  }
   .editor .sectionTitle button span {
     position: absolute;
     clip-path: inset(50%);
@@ -648,8 +658,8 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     overflow: hidden;
   }
   .editor .sectionTitle button {
-    width: 26px;
-    height: 27px;
+    width: 27px;
+    height: 29px;
     padding: 0;
   }
   .editor .setupBody,

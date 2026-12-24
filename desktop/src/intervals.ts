@@ -1,27 +1,71 @@
 import type { Samples } from "./samples";
+import type { PauseEvent } from "./model";
+import { timingIssue } from "./plotMath.ts";
 
 // Called for traces with a validated, strictly increasing timeline.
 // Keep the lifetime maximum, but bound the drawing to recent gaps.
-const stats = new WeakMap<Samples, { next: number; max: number }>();
+const stats = new WeakMap<
+  Samples,
+  { next: number; max: number; right: number }
+>();
 const windowSize = 120;
 
 export function intervals(p: Samples) {
   if (p.length < 2) return;
   let cache = stats.get(p);
   if (!cache || cache.next > p.length) {
-    cache = { next: 1, max: 0 };
+    cache = { next: 1, max: 0, right: 1 };
     stats.set(p, cache);
   }
   const times = p.elapsed;
   while (cache.next < p.length) {
     const i = cache.next++;
-    cache.max = Math.max(cache.max, times[i] - times[i - 1]);
+    const gap = times[i] - times[i - 1];
+    if (gap > cache.max) {
+      cache.max = gap;
+      cache.right = i;
+    }
   }
   const recent = [];
   for (let i = Math.max(1, p.length - windowSize); i < p.length; i++) {
     recent.push(times[i] - times[i - 1]);
   }
-  return { longest: cache.max, recent, peak: Math.max(...recent) };
+  return {
+    longest: cache.max,
+    right: cache.right,
+    recent,
+    peak: Math.max(...recent),
+  };
+}
+
+// Materialize once on completion or import. Pauses happen between
+// transactions. Ignore clockless files, zero duration and pre-run events.
+export function recordedPauseEnds(
+  points: Samples,
+  events?: PauseEvent[],
+  basis?: string,
+) {
+  if (
+    !events?.length ||
+    basis !== "wall_clock" ||
+    points.length < 2 ||
+    timingIssue(points)
+  )
+    return;
+  const times = points.elapsed;
+  const ends = new Set<number>();
+  for (const { start_s, end_s } of events) {
+    if (!(start_s < end_s)) continue;
+    let lo = 0,
+      hi = times.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (times[mid] < end_s) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0 && lo < times.length && start_s >= times[lo - 1]) ends.add(lo);
+  }
+  return ends;
 }
 
 export function gapText(seconds: number | undefined) {

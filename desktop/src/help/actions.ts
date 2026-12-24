@@ -271,7 +271,11 @@ export const monitorHelp = {
   ),
   longest: hint(
     "Longest interval",
-    "Largest time gap between consecutive samples in this run. A long pause or range change can widen this gap.",
+    "Largest interval between consecutive samples in this run. A recorded pause is marked only if it overlaps the interval.",
+  ),
+  locate: hint(
+    "Locate longest interval",
+    "Open the Time plot and place A/B on the two samples around this interval. Fit resumes the normal window.",
   ),
   chart: hint(
     "Recent sample intervals",

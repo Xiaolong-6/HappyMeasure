@@ -278,7 +278,8 @@ main[data-plot-focus="true"] .workspace > .traces {
     gap: 2px;
   }
   .legendGroup .legendToggle {
-    width: 21px;
+    width: 26px;
+    height: 27px;
   }
   .plotStatus .timeWindow select {
     max-width: 136px;

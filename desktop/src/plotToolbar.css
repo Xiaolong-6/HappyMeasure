@@ -116,3 +116,28 @@
     height: 15px;
   }
 }
+.plotBar .plotFormats {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 7px 22px #12293926;
+}
+.plotBar .controls .plotFormats button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  height: 34px;
+  padding-inline: 10px;
+  font-weight: 500;
+  gap: 12px;
+}
+.plotFormats b {
+  text-align: left;
+  min-width: 29px;
+  color: var(--green);
+}

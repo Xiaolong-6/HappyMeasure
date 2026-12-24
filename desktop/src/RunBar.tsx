@@ -20,6 +20,8 @@ import {
   titleFor,
 } from "./model";
 import type { Bench } from "./useBench";
+import { rateText, sampleRate } from "./plotMath";
+import { rateTip } from "./help/analysis";
 
 function DraftSummary({ b }: { b: Bench }) {
   const c = b.config,
@@ -72,6 +74,8 @@ function ActiveSummary({ b }: { b: Bench }) {
     c = t.config,
     n = t.points.length;
   const seconds = t.activeElapsedS;
+  const hz = sampleRate(t.points);
+  const rate = (hz === null ? "—" : rateText(hz)) + " Sa/s";
   const duration =
     c.sweep_kind === "TIME" && !c.continuous_time ? c.duration_s : null;
   const fraction = t.total
@@ -104,21 +108,14 @@ function ActiveSummary({ b }: { b: Bench }) {
     <>
       <div className={"next" + (t.state === "paused" ? " onHold" : "")}>
         <label>{phase}</label>
-        <b>
-          {num(n)}
-          {t.total ? " / " + num(t.total) : ""} pts
-        </b>
+        <b>{seconds == null ? "—" : seconds.toFixed(2) + " s active"}</b>
       </div>
       <div {...tip(runHelp.progress)} className="summary liveProgress">
         <div className="between">
-          <b>
-            {remaining}
-            {fraction !== null &&
-              " · " + (100 * Math.min(1, fraction)).toFixed(1) + "%"}
-          </b>
-          <span>
-            {seconds == null ? "—" : seconds.toFixed(2) + " s active"}
-          </span>
+          <b>{remaining}</b>
+          {fraction !== null && (
+            <b>{(100 * Math.min(1, fraction)).toFixed(1)}%</b>
+          )}
         </div>
         {fraction !== null && (
           <progress
@@ -127,6 +124,13 @@ function ActiveSummary({ b }: { b: Bench }) {
             value={Math.min(1, fraction)}
           />
         )}
+      </div>
+      <div
+        className="liveReadings"
+        {...tip(rateTip(num(n) + " pts · " + rate, hz !== null))}
+      >
+        <b>{num(n)} pts</b>
+        <span>{rate}</span>
       </div>
     </>
   );

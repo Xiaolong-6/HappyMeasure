@@ -184,6 +184,27 @@ def test_repeated_offset_retrieves_complete_terminal_prefix_without_consuming():
             trace.poll(offset)
 
 
+def test_pause_markers_belong_to_right_endpoint_even_on_retry_and_page_boundaries(monkeypatch):
+    monkeypatch.setattr(worker, "CHUNK", 2)
+    points = [SweepPoint(i, -i, float(i)) for i in range(1, 6)]
+    result = SweepResult(
+        SweepConfig(SweepMode.VOLTAGE_SOURCE, 0, 1, 1, 0.001), points, state="running"
+    )
+    result.pause_events.extend(
+        {"start_s": a, "end_s": b}
+        for a, b in ((0.1, 0.5), (1.1, 1.5), (2, 2.2), (2.4, 3), (3.4, 3.4), (5, 6))
+    )
+    trace = worker.Run(DeviceTrace(result, "test"), None)
+    assert trace.poll(0)["pausedGaps"] == [1]
+    assert trace.poll(2)["pausedGaps"] == [2]
+    assert trace.poll(1)["pausedGaps"] == [1, 2]
+    assert "pauseEvents" not in trace.poll(2)
+    assert trace.poll(3)["pausedGaps"] == trace.poll(5)["pausedGaps"] == []
+    trace.state = "completed"
+    assert trace.poll(2)["pausedGaps"] == [2]
+    assert trace.poll(4)["pauseEvents"] == result.pause_events
+
+
 def test_last_seven_time_readings_leave_all_10001_points_replayable_for_csv():
     n = 10_001
     points = storage.new_points()

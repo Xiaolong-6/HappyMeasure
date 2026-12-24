@@ -690,10 +690,13 @@ dialog::backdrop {
     font-size: 12px;
   }
 }
-@media (max-height: 760px) {
+@media (max-height: 800px) {
   header {
-    min-height: 48px;
+    min-height: 42px;
+    --more-height: 39px;
   }
+}
+@media (max-height: 760px) {
   .stack {
     gap: 10px;
   }
@@ -705,9 +708,9 @@ dialog::backdrop {
   }
 }
 
-/* Preserve a readable strip and complete table rows when commands overflow. */
+/* The extra command row reserves its height, leaving the meter uncovered. */
 header:has(.menu) {
-  margin-bottom: 45px;
+  margin-bottom: var(--more-height, 45px);
 }
 .commands .menu {
   display: flex;
@@ -718,8 +721,8 @@ header:has(.menu) {
   top: 100%;
   right: 0;
   left: 0;
-  padding: 5px 14px;
-  height: 45px;
+  padding-inline: 14px;
+  height: var(--more-height, 45px);
   border: 0;
   border-bottom: 1px solid var(--edge);
   border-radius: 0;

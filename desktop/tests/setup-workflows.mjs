@@ -17,6 +17,12 @@ export async function checkCompactSetup(page) {
   async function inspect() {
     assert.equal(await editor.locator(".runLabels input").count(), 2);
     assert.equal(await editor.locator(".sweepFields input").count(), 3);
+    const heading = editor.locator(".sectionTitle strong");
+    assert.equal(await heading.innerText(), "Next run");
+    assert.ok(
+      (await heading.boundingBox()).width > 30,
+      "Draft heading clipped",
+    );
     const clipped = await editor.evaluate((panel) => {
       const body = panel.querySelector(".setupBody");
       const area = body.getBoundingClientRect();
@@ -48,6 +54,9 @@ export async function checkCompactSetup(page) {
   await command("More").click();
   await inspect();
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await inspect();
+  await page.setViewportSize({ width: 800, height: 600 });
   await scale("100");
   await page.setViewportSize(viewport);
   console.log("HM_COMPACT_SETUP_OK Step, Device and Comment at 800×600");

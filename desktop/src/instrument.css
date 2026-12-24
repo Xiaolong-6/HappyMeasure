@@ -553,22 +553,22 @@ footer {
     font-size: 14px;
   }
 }
-@media (max-height: 760px) {
+@media (max-height: 800px) {
   footer {
     height: 54px;
   }
   .meter:not(.large) {
-    height: 89px;
+    height: 83px;
   }
   .meter:not(.large) .readout,
   .meter:not(.large) .identity {
-    height: 86%;
+    height: 90%;
   }
   .meter:not(.large) .digits {
-    font-size: min(3.55vw, 37px);
+    font-size: min(3.55vw, 35px);
   }
   .meter:not(.large) .measured .digits {
-    font-size: min(3.83vw, 39px);
+    font-size: min(3.83vw, 37px);
   }
 }
 .next:has(.nextComment) {
@@ -585,4 +585,41 @@ footer {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* When Focus, Plot or View setup hides Monitor, keep the full count and
+   mean rate next to progress. A held or reduced chart never owns these. */
+.liveReadings {
+  display: grid;
+  padding-inline: 16px;
+  min-width: 128px;
+  border-left: 1px solid var(--edge);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mid);
+  white-space: nowrap;
+}
+.liveReadings b {
+  color: var(--ink);
+  font-weight: 630;
+}
+main[data-plot-focus="false"]:has(> .monitor) + footer .liveReadings {
+  display: none;
+}
+.liveProgress .between {
+  gap: 6px;
+  font-size: clamp(13px, 1em, 15px);
+}
+@media (max-width: 980px) {
+  .liveReadings {
+    min-width: 110px;
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .liveProgress .between {
+    font-size: 12.5px;
+  }
+  .liveProgress .between b + b {
+    flex-shrink: 0;
+  }
 }

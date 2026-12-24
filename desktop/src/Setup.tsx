@@ -698,7 +698,9 @@ export function Setup({
     <aside aria-label="Setup" className={"editor" + (wide ? " wide" : "")}>
       <div className="setupHeader">
         <div className="sectionTitle between">
-          <strong>Setup</strong>
+          <strong>
+            {b.active ? "Active run" : b.starting ? "Starting" : "Next run"}
+          </strong>
           <div className="row">
             <button
               type="button"

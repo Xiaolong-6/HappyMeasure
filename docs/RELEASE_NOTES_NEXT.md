@@ -1,6 +1,10 @@
-# HappyMeasure 1.2b32
+# HappyMeasure 1.2b33
 
 ## Desktop workspace
+
+- Compare measured points across curves with **Shared X**, set axis limits in display or SI units, and save PNG, SVG or PDF charts.
+- Locate the longest sample interval from Monitor or Details. Inspect the adjacent A/B readings and see confirmed pauses as breaks in Time plots.
+- Keep live totals in Monitor or the footer when Monitor is hidden. During acquisition, Traces starts collapsed and restores its previous layout on completion.
 
 - Choose **Focus** to enlarge the graphs while keeping the meter and run controls visible. Return with the same zoom, A/B readings and draft.
 - Expand the legend to check full trace names and sample counts. Shared curve segments can show alternating colors. Axis labels adapt to small signals and narrow views. PNG captions wrap.

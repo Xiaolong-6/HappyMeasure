@@ -86,6 +86,29 @@ const trace = {
   color: "#9260cf",
 };
 
+test("Time traces have no line or selectable chord over an acknowledged pause", () => {
+  for (const n of [10, 10000]) {
+    const points = Array.from({ length: n }, (_, i) => [
+      0,
+      1e-6,
+      i / n + (i >= n / 2 ? 5 : 0),
+    ]);
+    const options = { view: "Time", lastN: 0, markers: false, dark: false };
+    const pick = (pauseEnds) =>
+      paint(
+        canvas(640, 320),
+        canvas(640, 320),
+        {
+          ...options,
+          traces: [{ ...trace, points, pauseEnds }],
+        },
+        null,
+      ).pickCurve({ x: 320, y: 155 });
+    assert.equal(pick(undefined), trace.id);
+    assert.equal(pick(new Set([n / 2])), undefined);
+  }
+});
+
 test("Time paints the range of a dense column and still snaps to every original sample", () => {
   const peak = 34897;
   const points = Array.from({ length: 131072 }, (_, i) => [

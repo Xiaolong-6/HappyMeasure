@@ -17,6 +17,7 @@ import { pageIcon } from "./menuPages";
 import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { CompareSettings } from "./CompareSettings";
+import { IntervalLocator } from "./IntervalLocator";
 import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
 import { statusLabel, type Plan } from "./model";
 import { useEffect, useRef, useState } from "react";
@@ -368,6 +369,7 @@ function Body({ b }: Props) {
       return (
         <>
           <b>{t ? "Trace " + t.no : "Next run"}</b>
+          {t && <IntervalLocator b={b} />}
           <Details c={t?.config ?? c} plan={t ? t.plan : b.preview} trace={t} />
           {t?.configIssue && <div className="warning">{t.configIssue}</div>}
           {t && (

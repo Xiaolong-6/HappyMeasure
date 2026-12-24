@@ -184,7 +184,7 @@ export function parse(text: string, unit: string) {
     .trim()
     .replaceAll("−", "-")
     .match(
-      /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(?:([a-zA-Zµμ]{0,2})([AVs]))?$/,
+      /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(?:([a-zA-Zµμ]{0,2})([AVsΩ]))?$/,
     );
   if (!m || (m[3] && m[3] !== unit)) return NaN;
   const factor = inputScales[m[2] ?? ""];

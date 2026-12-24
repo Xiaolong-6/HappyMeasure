@@ -1,3 +1,5 @@
+import { useId, useRef } from "react";
+import type { PlotFormat } from "./plotExport";
 import { tip } from "./help/tip";
 import { plotHelp, viewTip } from "./help/analysis";
 import {
@@ -24,7 +26,7 @@ type Tools = {
   hasData: boolean;
   cursors: PlotCursors;
   toggle: (view: PlotView) => void;
-  exportPng: () => void;
+  exportPlot: (format: PlotFormat) => void;
   preview?: () => void;
   next?: () => void;
   split: boolean;
@@ -36,7 +38,7 @@ export function PlotToolbar({
   hasData,
   cursors,
   toggle,
-  exportPng,
+  exportPlot,
   preview,
   next,
   split,
@@ -102,15 +104,7 @@ export function PlotToolbar({
         >
           <Maximize />
         </button>
-        <button
-          disabled={!b.plot || !hasData}
-          {...tip(plotHelp.export)}
-          aria-label="Save plot"
-          onClick={() => requestAnimationFrame(exportPng)}
-        >
-          <ArrowDownToLine />
-          <span>Save plot</span>
-        </button>
+        <SavePlot disabled={!b.plot || !hasData} save={exportPlot} />
         <button
           {...tip(plotHelp.options)}
           aria-label="Plot options"
@@ -140,5 +134,65 @@ export function PlotToolbar({
         )}
       </div>
     </div>
+  );
+}
+
+// A top-layer popover stays outside scrollable chart cells and never
+// intercepts the live Escape / Stop shortcut. The trigger keeps its footprint.
+function SavePlot({
+  disabled,
+  save,
+}: {
+  disabled: boolean;
+  save: Tools["exportPlot"];
+}) {
+  const id = useId();
+  const menu = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <button
+        disabled={disabled}
+        {...tip(plotHelp.export)}
+        aria-label="Save plot"
+        popoverTarget={id}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          menu.current!.style.top =
+            Math.min(innerHeight - 140, box.bottom + 5) + "px";
+          menu.current!.style.right =
+            Math.max(8, innerWidth - box.right) + "px";
+        }}
+      >
+        <ArrowDownToLine />
+        <span>Save plot</span>
+      </button>
+      <div
+        popover="auto"
+        role="group"
+        aria-label="Plot format"
+        ref={menu}
+        id={id}
+        className="plotFormats"
+      >
+        {(["png", "svg", "pdf"] as const).map((format) => (
+          <button
+            key={format}
+            aria-label={"Save " + format.toUpperCase()}
+            disabled={disabled}
+            onClick={() => {
+              menu.current?.hidePopover();
+              requestAnimationFrame(() => save(format));
+            }}
+          >
+            <b>{format.toUpperCase()}</b>
+            {format === "png"
+              ? "Image"
+              : format === "svg"
+                ? "Vector image"
+                : "Vector document"}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

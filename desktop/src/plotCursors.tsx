@@ -17,7 +17,11 @@ type Pair = CursorPins & { next: Slot };
 
 // Cursors reference acquisition indices, never display pixels or offsets in
 // Last N. Switching to incompatible axes or hiding a trace retires the pair.
-export function usePlotCursors(series: PlotTrace[], selectedId?: string) {
+export function usePlotCursors(
+  series: PlotTrace[],
+  selectedId?: string,
+  jump?: { id: string; a: number; b: number },
+) {
   const [active, setActive] = useState(false);
   const [pair, setPair] = useState<Pair>();
   const trace = series.find((item) => item.id === pair?.id);
@@ -31,6 +35,14 @@ export function usePlotCursors(series: PlotTrace[], selectedId?: string) {
   useLayoutEffect(() => {
     setPair((previous) => (previous?.id === selectedId ? previous : undefined));
   }, [selectedId]);
+  // Capture the exact two readings the user requested. A later, larger
+  // interval in a running trace must not move this pair.
+  useLayoutEffect(() => {
+    if (jump && jump.id === selectedId) {
+      setActive(true);
+      setPair({ ...jump, next: "a" });
+    }
+  }, [jump, selectedId]);
   function pin(id: string, index: number) {
     setPair((previous) => {
       if (!previous || previous.id !== id) return { id, a: index, next: "b" };

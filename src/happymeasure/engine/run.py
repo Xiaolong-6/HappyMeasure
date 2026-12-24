@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import asdict, replace
 from pathlib import Path
 import threading
@@ -235,11 +236,24 @@ class Run:
         # storage. A pause after the last acquired point costs it no time.
         elapsed = self.result.points[count - 1].elapsed_s if count else 0.0
         active_elapsed = elapsed
+        # Report only the zero-based right endpoints on this page. A pause
+        # between two pages belongs to the page containing the next reading.
+        # Several pauses before one reading still cost only one index.
+        paused_gaps: list[int] = []
+        prior = (
+            self.result.points[offset - 1].elapsed_s
+            if offset and points and self.result.pause_events
+            else 0.0
+        )
         for pause in self.result.pause_events:
             start, end = pause.get("start_s"), pause.get("end_s")
             if isinstance(start, (int, float)) and isinstance(end, (int, float)):
                 if 0 <= start <= end <= elapsed:
                     active_elapsed -= end - start
+                    if points and start < end and prior < end <= points[-1].elapsed_s:
+                        index = offset + bisect_left(points, end, key=lambda p: p.elapsed_s)
+                        if index and (not paused_gaps or index != paused_gaps[-1]):
+                            paused_gaps.append(index)
         # Keep terminal metadata off paginated replies until the last slice.
         terminal = {}
         if state not in ACTIVE and offset + len(points) == count:
@@ -265,6 +279,7 @@ class Run:
             "output": output,
             "outputVerified": verified,
             "pausePending": pause_pending,
+            "pausedGaps": paused_gaps,
             "activeElapsedS": max(0.0, active_elapsed),
             **terminal,
             "backupSaved": self.backup_saved,

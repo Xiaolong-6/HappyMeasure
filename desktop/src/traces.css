@@ -496,6 +496,7 @@
 }
 @container (max-width:510px) {
   .trace-table td button {
+    min-width: 26px;
     padding-inline: 3px;
   }
   .trace-table .trace-name i {
@@ -509,12 +510,16 @@
     font-size: 11.5px;
   }
 }
-@container (max-width:497px) {
+@container (max-width:520px) {
   .trace-table .storage:not(.attention) svg {
     display: none;
   }
   .traceAnalysis button.workflowAction svg {
     display: inline;
+  }
+  .traceTools button,
+  .historyControls .columnPicker {
+    min-width: 28px;
   }
   .traceAnalysis button.workflowAction span {
     display: none;
@@ -525,7 +530,7 @@
     padding-inline: 3px;
   }
   .traceTools .exportToggle {
-    padding-inline: 4px;
+    padding-inline: 5px;
   }
   .traceTools button {
     padding-inline: 4px;
@@ -533,4 +538,14 @@
   .traceAnalysis + .traceFiles::before {
     margin-inline: 0;
   }
+}
+
+/* Keep View data and the trace controls while the selection and file
+   operations are locked. Expanding the rows still gives access to the eyes. */
+.traces[data-live="true"] :is(.traceFinder, .workflowAction, .traceFiles) {
+  display: none;
+}
+.traces[data-live="true"] .traceAnalysis button span,
+.traces[data-live="true"] .columnPicker span {
+  display: inline;
 }

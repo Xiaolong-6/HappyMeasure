@@ -21,6 +21,7 @@ import { Setup } from "./Setup";
 import type { Bench } from "./useBench";
 
 import { intervals, gapText, recentSignal } from "./intervals";
+import { IntervalLocator } from "./IntervalLocator";
 
 function TimingChart({
   stats,
@@ -114,19 +115,19 @@ function Monitor({
           View setup <ChevronRight />
         </button>
       </div>
-      <section className="sampleStats">
-        <div className="between">
-          <div {...tip(monitorHelp.readings)}>
-            <label>Readings</label>
-            <b>{num(t.points.length)}</b>
-          </div>
-          <div {...tip(monitorHelp.rate)}>
-            <label>Mean rate</label>
-            <b>
-              {hz === null ? "—" : rateText(hz)} <small>Sa/s</small>
-            </b>
-          </div>
+      <div className="sampleSummary between">
+        <div {...tip(monitorHelp.readings)}>
+          <label>Readings</label>
+          <b>{num(t.points.length)}</b>
         </div>
+        <div {...tip(monitorHelp.rate)}>
+          <label>Mean rate</label>
+          <b>
+            {hz === null ? "—" : rateText(hz)} <small>Sa/s</small>
+          </b>
+        </div>
+      </div>
+      <section className="sampleStats">
         <dl>
           <div>
             <dt>Elapsed</dt>
@@ -138,7 +139,9 @@ function Monitor({
           </div>
           <div {...tip(monitorHelp.longest)}>
             <dt>Longest interval</dt>
-            <dd>{gapText(gaps?.longest)}</dd>
+            <dd>
+              <IntervalLocator b={b} compact />
+            </dd>
           </div>
         </dl>
         {gaps && <TimingChart stats={gaps} />}

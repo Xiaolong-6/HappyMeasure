@@ -151,7 +151,10 @@ export function PlotStatus({
   heldTime: boolean;
   scrollable: boolean;
 }) {
-  const hz = shown ? sampleRate(shown.points) : null;
+  // The monitor (or its compact footer) owns live statistics. Historical
+  // overlays still identify their own sample count if the live trace is hidden.
+  const live = !!shown && shown.id === b.active;
+  const hz = shown && !live ? sampleRate(shown.points) : null;
   const time = b.plot && b.views.includes("Time");
   const legend = b.plot && shown;
   const hint = scrollable
@@ -159,12 +162,13 @@ export function PlotStatus({
     : "Drag to pan · Scroll to zoom · Double-click to fit";
   const count = shown?.points.length ?? 0;
   const rate =
-    shown &&
-    (hz !== null
-      ? " · " + rateText(hz) + " Sa/s"
-      : count > 1
-        ? " · " + (timingIssue(shown.points) ?? "Rate unavailable")
-        : "");
+    !shown || live
+      ? ""
+      : hz !== null
+        ? " · " + rateText(hz) + " Sa/s"
+        : count > 1
+          ? " · " + (timingIssue(shown.points) ?? "Rate unavailable")
+          : "";
   const stats =
     shown && "Trace " + shown.no + " · " + num(count) + " pts" + rate;
   return (
@@ -189,7 +193,13 @@ export function PlotStatus({
           />
         </label>
       )}
-      {shown ? (
+      {live ? (
+        heldTime && (
+          <span className="plotCount">
+            <b>Time view held</b>
+          </span>
+        )
+      ) : shown ? (
         <span className="plotCount" {...tip(rateTip(stats ?? "", hz !== null))}>
           {heldTime && <b>Time view held · </b>}
           {(!legend || b.loading || shown.id !== b.current?.id) && (

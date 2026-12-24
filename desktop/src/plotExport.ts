@@ -1,5 +1,9 @@
+import { vectorFigure, svgFigure } from "./plotVector";
+import { pdfFigure } from "./plotPdf";
 import type { Trace } from "./model";
 import { legendLines, plotColor } from "./plotLegend";
+
+export type PlotFormat = "png" | "svg" | "pdf";
 
 const font = '550 12px "Inter Variable", sans-serif';
 const failed = "Unable to render the chart image.";
@@ -10,6 +14,7 @@ export async function plotImage(
   grid: HTMLElement,
   series: Trace[],
   dark: boolean,
+  format: PlotFormat = "png",
 ): Promise<Blob> {
   const charts = Array.from(
     grid.querySelectorAll<HTMLCanvasElement>(".plotArea canvas:first-of-type"),
@@ -55,6 +60,39 @@ export async function plotImage(
     rows.push(y);
     y += size;
   }
+  function drawLabels(ctx: CanvasRenderingContext2D) {
+    ctx.font = font;
+    names.forEach((lines, i) => {
+      const x = (i % cells) * cell + 17;
+      const top = rows[Math.floor(i / cells)];
+      ctx.fillStyle = plotColor(series[i], dark);
+      ctx.fillRect(x, top - 5, 20, 3);
+      ctx.fillStyle = dark ? "#edf4fa" : "#243947";
+      lines.forEach((line, n) => ctx.fillText(line, x + 28, top + n * 16));
+    });
+  }
+  if (format !== "png") {
+    const layout = charts.map((canvas, i) => ({
+      canvas,
+      x: ((i % columns) * width) / ratio,
+      y: (Math.floor(i / columns) * height) / ratio,
+    }));
+    const figure = vectorFigure(
+      logicalWidth,
+      series.length ? y - 6 : body / ratio,
+      dark,
+      layout,
+      drawLabels,
+    );
+    const bodyText =
+      format === "svg" ? svgFigure(figure) : pdfFigure(figure, ctx);
+    const blob = new Blob([bodyText], {
+      type: format === "svg" ? "image/svg+xml" : "application/pdf",
+    });
+    if (blob.size > 8 * 1024 * 1024)
+      throw Error("Vector file too large. Show fewer traces or save a PNG.");
+    return blob;
+  }
   dest.width = columns * width;
   dest.height = series.length ? Math.ceil((y - 6) * ratio) : body;
   ctx.fillStyle = dark ? "#16232e" : "#ffffff";
@@ -67,15 +105,7 @@ export async function plotImage(
     ),
   );
   ctx.scale(ratio, ratio);
-  ctx.font = font;
-  names.forEach((lines, i) => {
-    const x = (i % cells) * cell + 17;
-    const top = rows[Math.floor(i / cells)];
-    ctx.fillStyle = plotColor(series[i], dark);
-    ctx.fillRect(x, top - 5, 20, 3);
-    ctx.fillStyle = dark ? "#edf4fa" : "#243947";
-    lines.forEach((line, n) => ctx.fillText(line, x + 28, top + n * 16));
-  });
+  drawLabels(ctx);
   return new Promise((resolve, reject) =>
     dest.toBlob((blob) => (blob ? resolve(blob) : reject(Error(failed)))),
   );

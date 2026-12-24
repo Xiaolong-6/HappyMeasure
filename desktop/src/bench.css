@@ -64,11 +64,6 @@ header:has(.menu) .commands {
   width: auto;
   padding-inline: 20px;
 }
-@media (max-height: 840px) {
-  header {
-    min-height: 48px;
-  }
-}
 @media (max-width: 980px) {
   .monitor.wide {
     width: 49vw;
@@ -82,7 +77,8 @@ header:has(.menu) .commands {
 .monitor {
   width: var(--panel);
   flex-shrink: 0;
-  padding: clamp(12px, 2vh, 22px) clamp(14px, 1.4vw, 24px);
+  --monitor-edge: clamp(12px, 2vh, 22px);
+  padding: var(--monitor-edge) clamp(14px, 1.4vw, 24px);
   background: var(--soft);
   border-right: 1px solid var(--edge);
   overflow: auto;
@@ -130,23 +126,35 @@ header:has(.menu) .commands {
 .monitor strong.row svg {
   color: var(--teal);
 }
+/* Only the measurement sidebar scrolls. Its counter stays readable when an
+   operator reviews the active program or the acquisition interval history. */
+.monitor:has(.sampleSummary) {
+  scroll-padding-top: 85px;
+}
+.sampleSummary {
+  position: sticky;
+  top: calc(-1 * var(--monitor-edge));
+  z-index: 1;
+  background: var(--soft);
+  padding-block: 10px 6px;
+}
 .sampleStats {
-  margin: 16px 0;
+  margin-bottom: 16px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--edge);
 }
-.sampleStats label {
+.sampleSummary label {
   font-size: 12px;
   font-weight: 550;
   color: var(--mid);
 }
-.sampleStats .between b {
+.sampleSummary b {
   display: block;
   font: 550 clamp(21px, 1.9vw, 34px)/1.44 var(--mono);
   letter-spacing: -0.06em;
   color: var(--green);
 }
-.sampleStats small {
+.sampleSummary small {
   font-size: 13px;
   font-weight: 450;
   letter-spacing: -0.02em;
@@ -163,8 +171,11 @@ header:has(.menu) .commands {
   .monitor dl > div {
     padding-block: 3px;
   }
+  .sampleSummary {
+    padding-block: 6px 4px;
+  }
   .sampleStats {
-    margin-block: 10px;
+    margin-bottom: 10px;
     padding-bottom: 10px;
   }
   .signalStats {
@@ -201,16 +212,12 @@ header:has(.menu) .commands {
 }
 @media (max-height: 760px) {
   .monitor {
-    padding-block: 8px;
+    --monitor-edge: 8px;
   }
-  .monitor dl > div {
-    padding-block: 3px;
+  .monitor .sampleSummary {
+    border-bottom: 1px solid var(--edge);
   }
-  .sampleStats {
-    margin: 9px 0;
-    padding-bottom: 10px;
-  }
-  .monitor dl {
-    margin-block: 5px;
+  .monitor .signalStats strong {
+    font-size: clamp(13px, 1em, 14px);
   }
 }

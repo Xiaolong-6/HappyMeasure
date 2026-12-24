@@ -1,7 +1,8 @@
 // Only reached when the native host explicitly runs --ui-self-test.
 // Exercise the same upload, import, rendering and atomic CSV path as a user.
 import { invoke } from "@tauri-apps/api/core";
-import { saveCsv } from "./bridge";
+import { saveCsv, saveFile } from "./bridge";
+import { plotImage } from "./plotExport";
 import type { Trace } from "./model";
 
 const rows = 1_000_000;
@@ -47,5 +48,12 @@ export async function inspectImport(trace: Trace, started: number) {
   }
   if (!(await saveCsv("HappyMeasure-scale.csv", [trace.id])))
     throw Error("Missing large trace export.");
+  const grid = canvas.closest<HTMLElement>(".plotGrid");
+  if (!grid) throw Error("Missing measured plot.");
+  for (const format of ["svg", "pdf"] as const) {
+    const data = await plotImage(grid, [trace], false, format);
+    if (!(await saveFile("HappyMeasure-scale." + format, data)))
+      throw Error("Missing " + format + " export.");
+  }
   await invoke("scale_report", { importMs });
 }

@@ -1,4 +1,5 @@
 import { inspectTraceActions } from "./trace-workflows.mjs";
+import { inspectAxes } from "./axes-workflows.mjs";
 import assert from "node:assert/strict";
 import { inspectProgram } from "./program-workflows.mjs";
 import { inspectLegend } from "./curve-workflows.mjs";
@@ -7,6 +8,7 @@ import { inspectLegend } from "./curve-workflows.mjs";
 // and copying a program must leave the connected simulator untouched.
 export async function inspectTraces(page, capture) {
   await inspectTraceActions(page, capture);
+  await inspectAxes(page);
   const rows = page.locator(".trace-table tbody tr");
   const row = rows.last(),
     newest = rows.first();
@@ -98,8 +100,37 @@ export async function inspectLive(page) {
   assert.equal(await page.locator(".planPane").count(), 0);
   await page.locator("footer progress").waitFor();
   assert.doesNotMatch(await page.locator(".meter").innerText(), /No live data/);
+  const fallback = page.locator("footer .liveReadings");
+  const history = page.locator(".trace-title");
+  const readings = async () => {
+    assert.ok(await fallback.isVisible());
+    assert.match(await fallback.innerText(), /[0-9,]+ pts\s+\d[\d.]* Sa\/s/);
+  };
+  assert.ok(await fallback.isHidden());
+  assert.doesNotMatch(await page.locator(".plotStatus").innerText(), /Sa\/s/);
+  assert.doesNotMatch(await page.locator(".meter").innerText(), /Point \d/);
+  assert.equal(await history.getAttribute("aria-expanded"), "false");
+  assert.ok(await page.getByLabel("Time view", { exact: true }).isVisible());
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 800, height: 600 });
+  const chart = page.locator(".plotGrid");
+  const height = (await chart.boundingBox()).height;
+  assert.ok(height >= 290, "Compact acquisition chart crowded by history");
+  const pinned = await monitor.evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+    const rect = panel.querySelector(".sampleSummary").getBoundingClientRect();
+    const area = panel.getBoundingClientRect();
+    panel.scrollTop = 0;
+    return rect.top >= area.top && rect.bottom <= area.bottom;
+  });
+  assert.ok(pinned, "Monitor lost the live readings when scrolled");
+  await history.click();
+  await page.locator(".trace-table").waitFor();
+  assert.ok((await chart.boundingBox()).height < height);
+  await history.click();
   await monitor.getByText("View setup").click();
   await page.locator(".returnMonitor").waitFor();
+  await readings();
   assert.ok(
     await page
       .locator(".editor fieldset")
@@ -119,11 +150,32 @@ export async function inspectLive(page) {
   const focus = page.locator(".plotFocus");
   await focus.click();
   assert.ok(await monitor.isHidden());
+  await readings();
+  for (const selector of [
+    "header .output",
+    ".sourceReading .subMeter",
+    "footer .stop",
+    "footer .liveReadings",
+  ]) {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(
+      box &&
+        box.x >= 0 &&
+        box.y >= 0 &&
+        box.x + box.width <= 800 &&
+        box.y + box.height <= 600,
+      selector + " clipped in compact Focus",
+    );
+  }
   assert.ok(await page.locator("footer .stop").isEnabled());
   assert.ok(await page.locator(".meter").isVisible());
   await focus.click();
   await monitor.waitFor();
-  console.log("HM_MONITOR_OK statistics, locked setup, Stop");
+  assert.ok(await fallback.isHidden());
+  await page.setViewportSize(viewport);
+  console.log(
+    "HM_MONITOR_OK statistics, compact Focus, history, locked setup, Stop",
+  );
 }
 
 // Check cancellation directly. Headless Chromium can ignore browser shortcuts

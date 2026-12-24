@@ -17,6 +17,7 @@ export type Chunk = {
   output?: boolean | null;
   outputVerified?: boolean;
   pausePending?: boolean;
+  pausedGaps?: number[];
   activeElapsedS?: number;
   backupSaved?: boolean;
   backupError?: string;

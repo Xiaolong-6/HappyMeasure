@@ -126,7 +126,7 @@ async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, re
 }
 
 // Only the packaged, simulator-only probe can request this report. The host
-// supplies the report path. Verify the exported row count independently.
+// supplies the report path. Check the files independently after native writes.
 #[tauri::command]
 async fn scale_report(
     window: tauri::Window,
@@ -151,9 +151,16 @@ async fn scale_report(
             rows += 1;
         }
         if rows != 1_000_000 { return Err("Incomplete scale export.".into()); }
+        let svg = std::fs::read_to_string(path.with_extension("svg")).map_err(|e| e.to_string())?;
+        let pdf = std::fs::read_to_string(path.with_extension("pdf")).map_err(|e| e.to_string())?;
+        if !svg.starts_with("<svg ") || !svg.contains("<path ") || !svg.ends_with("</svg>")
+            || svg.contains("<image") || !pdf.starts_with("%PDF-") || !pdf.contains(" l\n")
+            || pdf.contains("/Subtype /Image") || !pdf.ends_with("%%EOF\n") {
+            return Err("Invalid vector export from the large trace.".into());
+        }
         if let Some(report) = std::env::var_os("HAPPYMEASURE_PROBE_RESULT") {
             let mut out = std::fs::File::create_new(report).map_err(|e| e.to_string())?;
-            let result = serde_json::json!({"rows":rows,"import_to_draw_ms":import_ms});
+            let result = serde_json::json!({"rows":rows,"import_to_draw_ms":import_ms,"vector_exports":["svg","pdf"]});
             out.write_all(result.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -175,15 +182,17 @@ async fn save_file(
     spawn_blocking(move || -> Result<Option<String>, String> {
         let suggested = Path::new(&name);
         let extension = suggested.extension().and_then(|s| s.to_str()).ok_or("Missing file format")?;
-        if !matches!(extension, "csv" | "png" | "txt" | "json") || name.contains(['/', '\\', ':', '\0']) {
+        if !matches!(extension, "csv" | "png" | "svg" | "pdf" | "txt" | "json") || name.contains(['/', '\\', ':', '\0']) {
             return Err("Invalid export name or format".into());
         }
         let path = if let Some(dir) = &session.probe {
-            // The simulator-only package gate exercises the normal CSV writer
+            // The simulator-only package gate exercises the normal writers
             // against an isolated destination, without interacting with a user.
             match name.as_str() {
                 "HappyMeasure-probe.csv" if run_ids.is_some() => dir.path().join("export.csv"),
                 "HappyMeasure-scale.csv" if run_ids.is_some() => dir.path().join("scale.csv"),
+                "HappyMeasure-scale.svg" if run_ids.is_none() => dir.path().join("scale.svg"),
+                "HappyMeasure-scale.pdf" if run_ids.is_none() => dir.path().join("scale.pdf"),
                 _ => return Err("Unexpected test export.".into()),
             }
         } else {

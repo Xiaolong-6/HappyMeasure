@@ -1,0 +1,27 @@
+.intervalLocator {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 9px;
+}
+.intervalLocator strong {
+  font-weight: 640;
+  margin-left: auto;
+}
+.intervalLocator svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.monitor .intervalLocator.compact {
+  font: inherit;
+  padding: 2px 4px;
+  margin: -4px -4px -4px 0;
+  min-height: 24px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}

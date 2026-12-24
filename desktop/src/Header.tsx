@@ -226,13 +226,17 @@ function Ratio({ b }: { b: Bench }) {
   const [digits, unit] = quotient.split(" ");
   return (
     <div className="readout quotient" {...tip(headerHelp.ratio)}>
-      <label>{b.active ? "" : "Last "}V / I · calculated</label>
+      <label>{b.active ? "V / I" : "Last V / I · calculated"}</label>
       <div className="digits">
         <span>{digits}</span>
         <small>{unit}</small>
       </div>
       <div className="subMeter">
-        {last ? (
+        {!last ? (
+          "Awaiting reading"
+        ) : b.active ? (
+          "Calculated from last sample"
+        ) : (
           <>
             Point <b>{num(t.points.length)}</b>
             {last.t != null && (
@@ -242,8 +246,6 @@ function Ratio({ b }: { b: Bench }) {
               </>
             )}
           </>
-        ) : (
-          "Awaiting reading"
         )}
       </div>
     </div>

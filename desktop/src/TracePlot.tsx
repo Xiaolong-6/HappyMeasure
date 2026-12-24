@@ -1,6 +1,8 @@
 import { tip } from "./help/tip";
 import { plotHelp } from "./help/analysis";
-import { RotateCcw } from "lucide-react";
+import { BoundsEditor, SharedReading, type Reading } from "./PlotInspect";
+import { intervalBounds, type TimeJump, type Rulers } from "./plotTools";
+import { RotateCcw, ChartNoAxesColumn, Axis3d } from "lucide-react";
 import type { PlotCursors } from "./plotCursors";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { paint, type ChartOptions, type CursorAnchor } from "./plotCanvas";
@@ -10,6 +12,8 @@ export type { XYPoint, PlotTrace, PlotView } from "./plotMath";
 
 interface PlotProps extends ChartOptions {
   fitKey: number;
+  timeJump?: TimeJump;
+  onTimeJump?: () => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   cursorGroup?: string;
   scrollable?: boolean;
@@ -31,11 +35,16 @@ function mount(
   overlay: HTMLCanvasElement,
   initial: PlotProps,
   setManual: (manual: boolean) => void,
+  tools: HTMLDivElement,
+  setReading: (reading: Reading) => void,
+  setShared: (shared: boolean) => void,
 ) {
   let options = initial;
   let axis = axisKey(initial);
   let zoom: Extent | null = null;
   let linked: CursorAnchor | undefined;
+  let shared = false;
+  let chosen: CursorAnchor | undefined;
   function setZoom(next: Extent | null) {
     const changed = !!next !== !!zoom;
     zoom = next;
@@ -70,7 +79,7 @@ function mount(
   }
   function receive(event: Event) {
     const { origin, group: key, value } = (event as CustomEvent).detail;
-    if (origin !== overlay && group() === key && !drag && !pointer) {
+    if (!shared && origin !== overlay && group() === key && !drag && !pointer) {
       linked = value;
       chart?.cursor(null, value);
     }
@@ -81,8 +90,28 @@ function mount(
   function flushPaint() {
     if (!repaint) return false;
     repaint = false;
-    chart = paint(base, overlay, options, zoom);
+    chart = paint(base, overlay, options, zoom, base, tools.offsetWidth);
     return true;
+  }
+  function compare(step = 0) {
+    chart?.cursor(null);
+    const reading = chart?.inspect(chosen, step);
+    if (reading) chosen = reading.anchor;
+    setReading(reading);
+  }
+  function toggleShared() {
+    leave();
+    shared = !shared;
+    chosen = undefined;
+    setShared(shared);
+    if (shared) {
+      base.scrollIntoView({ block: "nearest" });
+      flushPaint();
+      compare();
+    } else {
+      chart?.cursor(null);
+      setReading(undefined);
+    }
   }
   // Cursor-only changes touch the overlay, excluded from image export.
   function request(full = false) {
@@ -92,7 +121,8 @@ function mount(
     frame = requestAnimationFrame(() => {
       frame = 0;
       const painted = flushPaint();
-      if (pointer) broadcast(chart?.cursor(pointer));
+      if (shared) compare();
+      else if (pointer) broadcast(chart?.cursor(pointer));
       else if (painted) chart?.cursor(null, linked);
     });
   }
@@ -103,7 +133,7 @@ function mount(
   function leave() {
     pointer = null;
     linked = undefined;
-    chart?.cursor(null);
+    if (!shared) chart?.cursor(null);
     broadcast();
   }
   function down(event: PointerEvent) {
@@ -131,7 +161,7 @@ function mount(
       });
       if (next) setZoom(next);
       request(true);
-    } else {
+    } else if (!shared) {
       linked = undefined;
       pointer = p;
       request();
@@ -143,7 +173,20 @@ function mount(
     release();
     if (moved) return;
     const p = position(event);
-    if (options.cursors?.active) {
+    if (shared) {
+      const hit = original.pickSample(p);
+      if (hit) {
+        chosen = {
+          id: hit.s.trace.id,
+          index: hit.s.start + hit.i,
+          x: hit.s.x[hit.i],
+        };
+        compare();
+        tools
+          .querySelector<HTMLButtonElement>(".toggleShared")
+          ?.focus({ preventScroll: true });
+      }
+    } else if (options.cursors?.active) {
       const hit = original.pickSample(p);
       if (hit) {
         options.cursors.pin(hit.s.trace.id, hit.s.start + hit.i);
@@ -177,6 +220,7 @@ function mount(
 
   const observer = new ResizeObserver(() => request(true));
   observer.observe(base);
+  observer.observe(tools);
   const resize = () => request(true);
   window.addEventListener("resize", resize);
   window.addEventListener("hm-plot-cursor", receive);
@@ -190,6 +234,20 @@ function mount(
   void document.fonts.ready.then(resize);
   return {
     fit,
+    getRulers() {
+      flushPaint();
+      return chart?.rulers;
+    },
+    apply(next: Extent) {
+      leave();
+      setZoom(next);
+      request(true);
+    },
+    toggleShared,
+    step(n: number) {
+      flushPaint();
+      compare(n);
+    },
     refresh(next: PlotProps) {
       const nextAxis = axisKey(next);
       const reset =
@@ -201,10 +259,35 @@ function mount(
         broadcast();
         linked = undefined;
       }
+      if (
+        shared &&
+        (nextAxis !== axis ||
+          next.cursors?.active ||
+          next.traces.filter(
+            (t) =>
+              t.mode === (next.sourceMode ?? next.traces[0]?.mode) &&
+              t.points.length,
+          ).length < 2 ||
+          (chosen && !next.traces.some((t) => t.id === chosen?.id)))
+      )
+        toggleShared();
       options = next;
       axis = nextAxis;
       if (reset) fit();
       else request(true);
+      if (next.view === "Time" && next.timeJump) {
+        const jump = next.timeJump;
+        const trace = next.traces.find((t) => t.id === jump.id);
+        const target =
+          trace && intervalBounds(trace, jump, axis.endsWith("-index"));
+        if (target) {
+          leave();
+          setZoom(target);
+          base.scrollIntoView({ block: "nearest" });
+          request(true);
+        }
+        next.onTimeJump?.();
+      }
     },
     destroy() {
       disposed = true;
@@ -239,6 +322,15 @@ export function TracePlot(props: PlotProps) {
   );
   const overlay = useRef<HTMLCanvasElement>(null);
   const [manual, setManual] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [reading, setReading] = useState<Reading>();
+  const [editing, edit] = useState<Rulers>();
+  const tools = useRef<HTMLDivElement>(null);
+  const axis = axisKey(props);
+  useLayoutEffect(
+    () => edit(undefined),
+    [axis, props.fitKey, props.lastN, view, !plotted.length],
+  );
   const chart = useRef<ReturnType<typeof mount> | undefined>(undefined);
   useLayoutEffect(() => {
     const controller = mount(
@@ -246,11 +338,14 @@ export function TracePlot(props: PlotProps) {
       overlay.current!,
       props,
       setManual,
+      tools.current!,
+      setReading,
+      setShared,
     );
     chart.current = controller;
     return () => controller.destroy();
   }, [canvasRef]);
-  useLayoutEffect(() => chart.current?.refresh(props));
+  useLayoutEffect(() => chart.current?.refresh(props), [props]);
   return (
     <>
       <canvas
@@ -281,16 +376,78 @@ export function TracePlot(props: PlotProps) {
           touchAction: props.scrollable ? "pan-y" : "none",
         }}
       />
-      {manual && (
-        <button
-          className="resumeFit"
-          {...tip(plotHelp.resume)}
-          onClick={() => chart.current?.fit()}
-        >
-          <RotateCcw />
-          {view === "Time" ? "Time held" : "Zoomed"} · Fit
-        </button>
+      {shared && (
+        <SharedReading
+          reading={reading}
+          step={(n) => chart.current?.step(n)}
+          close={() => chart.current?.toggleShared()}
+        />
       )}
+      <div className="axisTools" ref={tools}>
+        {manual && (
+          <button
+            className="resumeFit"
+            {...tip(plotHelp.resume)}
+            onClick={() => chart.current?.fit()}
+          >
+            <RotateCcw />
+            <span>{view === "Time" ? "Time held" : "Zoomed"} ·</span> Fit
+          </button>
+        )}
+        {plotted.length > 1 && (
+          <button
+            className="toggleShared"
+            aria-label="Shared X cursor"
+            aria-pressed={shared}
+            disabled={props.cursors?.active}
+            {...tip({
+              title: "Shared X cursor",
+              body: props.cursors?.active
+                ? "Turn off A/B to compare readings across traces."
+                : "Click a sample to hold readings at the same X across curves. Each row uses its own original sample number.",
+              shortcut: "← → step along the selected curve",
+            })}
+            onClick={() => chart.current?.toggleShared()}
+            onKeyDown={(e) => {
+              if (shared && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+                e.preventDefault();
+                chart.current?.step(e.key === "ArrowRight" ? 1 : -1);
+              }
+            }}
+          >
+            <ChartNoAxesColumn />
+            <span>Shared X</span>
+          </button>
+        )}
+        {plotted.length > 0 && (
+          <div>
+            <button
+              aria-label="Axis limits"
+              aria-expanded={!!editing}
+              {...tip({
+                title: "Axis limits",
+                body: "Set X and Y limits for this plot. Fit axes restores automatic scaling.",
+              })}
+              onClick={() =>
+                edit(editing ? undefined : chart.current?.getRulers())
+              }
+            >
+              <Axis3d />
+              <span>Axes</span>
+            </button>
+            {editing && (
+              <BoundsEditor
+                rulers={editing}
+                close={() => edit(undefined)}
+                apply={(value) => {
+                  chart.current?.apply(value);
+                  edit(undefined);
+                }}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </>
   );
 }

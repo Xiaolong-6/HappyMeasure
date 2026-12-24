@@ -354,8 +354,16 @@ export function TraceTable({
   mode: Trace["mode"];
   highlight: (id?: string) => void;
 }) {
-  const [fold, collapse] = useState(false),
-    t = b.current,
+  // Opening the history during acquisition is local to that run. Finishing
+  // restores the operator's previous review layout, even after a manual Stop.
+  const [idleFold, setIdleFold] = useState(false);
+  const [expandedRun, setExpandedRun] = useState("");
+  const fold = b.active ? expandedRun !== b.active : idleFold;
+  function collapse(value: boolean) {
+    if (b.active) setExpandedRun(value ? "" : b.active);
+    else setIdleFold(value);
+  }
+  const t = b.current,
     root = useRef<HTMLDivElement>(null);
   function jump(r: Trace) {
     collapse(false);
@@ -382,7 +390,11 @@ export function TraceTable({
       scroller.scrollTop += rect.bottom - box.bottom;
   }, [t?.id, fold, b.runs.length]);
   return (
-    <section className="traces" aria-label="Trace history">
+    <section
+      className="traces"
+      aria-label="Trace history"
+      data-live={!!b.active}
+    >
       <div className="traceBar between">
         <div
           className="historyControls"

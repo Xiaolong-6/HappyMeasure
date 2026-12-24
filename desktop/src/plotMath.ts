@@ -11,6 +11,7 @@ export interface PlotTrace {
   color: string;
   mode: "VOLT" | "CURR";
   points: Points;
+  pauseEnds?: ReadonlySet<number>;
 }
 export interface Series {
   trace: PlotTrace;
@@ -343,8 +344,19 @@ export function envelope(
   if (series.limits.yl === Infinity) return [];
   const pairs = blockExtrema(series);
   const result: number[] = [];
+  // Keep the samples on both sides of each measured pause even when
+  // the entire interval projects to a single screen column.
+  const breaks =
+    series.view === "Time" && series.trace.pauseEnds?.size
+      ? [...series.trace.pauseEnds]
+          .map((i) => i - series.start)
+          .filter((i) => i > 0 && i < x.length)
+      : [];
+  let nextBreak = 0;
   let i = 0;
   while (i < x.length) {
+    while (breaks[nextBreak] <= i) nextBreak++;
+    const stop = breaks[nextBreak] ?? x.length;
     const first = i;
     const column = Math.floor(scale(x[i]));
     let low = i,
@@ -352,14 +364,14 @@ export function envelope(
     ++i;
     if (Number.isFinite(y[first])) {
       while (
-        i < x.length &&
+        i < stop &&
         Number.isFinite(y[i]) &&
         Math.floor(scale(x[i])) === column
       ) {
         if (
           pairs &&
           i % BLOCK === 0 &&
-          i + BLOCK < x.length &&
+          i + BLOCK < stop &&
           Math.floor(scale(x[i + BLOCK - 1])) === column
         ) {
           const at = (i / BLOCK) * 2;

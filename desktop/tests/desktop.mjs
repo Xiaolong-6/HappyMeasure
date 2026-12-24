@@ -64,6 +64,7 @@ let closing = false,
   cancelOnce = false,
   imageHeight = 0,
   imageWidth = 0;
+const documents = new Map();
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -214,6 +215,10 @@ async function save(name, bytes) {
   if (cancelOnce) {
     cancelOnce = false;
     return null;
+  }
+  if (name.endsWith(".svg") || name.endsWith(".pdf")) {
+    documents.set(name, Buffer.from(bytes).toString("utf8"));
+    return name;
   }
   if (name.endsWith(".png")) {
     imageHeight = Buffer.from(bytes).readUInt32BE(20);
@@ -510,10 +515,41 @@ async function controls() {
     "resume",
   );
   summary.controls.resumeToDataMs = Math.round(performance.now() - resumedAt);
+  // Follow the measured interval across the acknowledged pause. Polling
+  // continues with the chart held on the two original acquisition indices.
+  const locate = page.getByRole("button", {
+    name: /^Locate longest interval .*Pause$/,
+  });
+  await locate.click({ timeout: 5000 });
+  const pins = page.locator(".cursorChips .pinIndex");
+  await page.locator(".cursorDeltas").waitFor({ timeout: 3000 });
+  await page.locator(".resumeFit").waitFor({ timeout: 3000 });
+  const verifyPair = async () => {
+    const labels = await pins.allTextContents();
+    check(
+      labels.join(",") === "#" + paused + ",#" + (paused + 1),
+      "Wrong interval pair " + labels,
+    );
+  };
+  await verifyPair();
+  const heldAt = run.points.length;
+  await until(() => run.points.length > heldAt, "polls during interval review");
+  check(await ui(".stop").isEnabled(), "Stop unavailable on a held chart");
+  await verifyPair();
   const stoppedAt = performance.now();
   await ui(".stop").click();
   await finished("stopped");
   summary.controls.stopToReadyMs = Math.round(performance.now() - stoppedAt);
+  await ui(".resumeFit").click();
+  await ui("button[aria-label='A/B cursors']").click();
+  await ui(".plot-toggle").click();
+  await ui(".meter button[aria-label='Details']").click();
+  await locate.click({ timeout: 5000 });
+  await page.locator(".cursorDeltas").waitFor({ timeout: 3000 });
+  await verifyPair();
+  await ui(".resumeFit").click();
+  await ui("button[aria-label='A/B cursors']").click();
+  console.log("HM_GAP_OK live and recorded pause, held A/B, Stop, hidden plot");
   summary.controls.stoppedRows = await exportAndCompare();
 
   stage = "restart and close";
@@ -817,7 +853,39 @@ async function workflows() {
     "Blank or undersized plots",
   );
   await ui("[data-tip='Save plot']").click();
+  await ui('[aria-label="Save PNG"]').click();
   await until(() => imageHeight >= 1000, "full stacked PNG");
+  for (const format of ["svg", "pdf"]) {
+    await ui("[data-tip='Save plot']").click();
+    await ui('[aria-label="Save ' + format.toUpperCase() + '"]').click();
+    const name = "HappyMeasure-plot." + format;
+    await until(() => documents.has(name), "full stacked " + format);
+    const file = documents.get(name);
+    if (format === "svg") {
+      const ok = await page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, "image/svg+xml");
+        return (
+          doc.documentElement.nodeName === "svg" &&
+          !doc.querySelector("script,image,parsererror") &&
+          doc.querySelectorAll("path").length > 5 &&
+          doc.querySelectorAll("clipPath").length >= 5 &&
+          doc.documentElement.height.baseVal.value >= 1000
+        );
+      }, file);
+      check(ok, "Invalid or incomplete stacked vector SVG");
+    } else {
+      const offset = Number(file.match(/startxref\s+(\d+)/)?.[1]);
+      check(
+        file.startsWith("%PDF-1.4") &&
+          file.slice(offset).startsWith("xref") &&
+          !file.includes("/Image") &&
+          file.includes(" W n") &&
+          file.includes(" Tj"),
+        "Invalid or flattened PDF",
+      );
+    }
+  }
+  console.log("HM_VECTOR_OK stacked PNG, SVG and PDF");
   await page.setViewportSize(viewport);
   stage = "Stop with zero points";
   await ui(".editor details summary").click();
@@ -1210,6 +1278,7 @@ async function exercise() {
   );
   imageWidth = 0;
   await ui("[data-tip='Save plot']").click();
+  await ui('[aria-label="Save PNG"]').click();
   await until(() => imageWidth > 0, "measured plot export");
   check(imageWidth === measured, "Plan included in measured export");
   await start();

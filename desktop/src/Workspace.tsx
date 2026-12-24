@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ChartNoAxesCombined } from "lucide-react";
 import { tip } from "./help/tip";
 import { plotHelp } from "./help/analysis";
-import { plotImage } from "./plotExport";
+import { plotImage, type PlotFormat } from "./plotExport";
 import { PlotToolbar } from "./PlotToolbar";
 import { TracePlot, type PlotView } from "./TracePlot";
 import type { Trace } from "./model";
@@ -61,6 +61,8 @@ function Plot({
         selectedId={selectedId}
         onSelectTrace={b.active ? undefined : b.select}
         onManualChange={view === "Time" ? setHeldTime : undefined}
+        timeJump={view === "Time" ? b.timeJump : undefined}
+        onTimeJump={() => b.jumpTo(undefined)}
         emptyState={
           b.outputFault
             ? {
@@ -125,7 +127,10 @@ export function Workspace({ b }: { b: Bench }) {
   const [scrollable, setScrollable] = useState(false);
   const [heldTime, setHeldTime] = useState(false);
   const [highlight, setHighlight] = useState<string>();
-  const cursors = usePlotCursors(series, b.current?.id);
+  const cursors = usePlotCursors(series, b.current?.id, b.timeJump);
+  useLayoutEffect(() => {
+    if (b.timeJump) openNext(false);
+  }, [b.timeJump]);
   useLayoutEffect(() => {
     const grid = plots.current;
     if (!grid) {
@@ -147,11 +152,16 @@ export function Workspace({ b }: { b: Bench }) {
     if (next.length) b.setViews(next);
     b.setPlot(true);
   }
-  async function exportPng() {
+  async function exportPlot(format: PlotFormat) {
     if (!plots.current) return;
     try {
-      const png = await plotImage(plots.current, series, b.settings.dark);
-      await b.download("HappyMeasure-plot.png", png);
+      const file = await plotImage(
+        plots.current,
+        series,
+        b.settings.dark,
+        format,
+      );
+      await b.download("HappyMeasure-plot." + format, file);
     } catch (reason) {
       b.error(reason instanceof Error ? reason.message : String(reason));
     }
@@ -172,7 +182,7 @@ export function Workspace({ b }: { b: Bench }) {
             hasData={!!series.length}
             cursors={cursors}
             toggle={toggle}
-            exportPng={exportPng}
+            exportPlot={exportPlot}
             preview={
               canPreview
                 ? () => {

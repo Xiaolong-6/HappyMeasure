@@ -105,7 +105,7 @@ export const plotHelp = {
   },
   export: {
     title: "Save plot",
-    body: "Save a PNG of all selected charts and their legend, including charts below the viewport. The preview and cursor overlays are excluded.",
+    body: "Save all selected charts and the legend as PNG, SVG or PDF. Includes charts below the viewport. Excludes preview and cursor overlays.",
     detail: "Use CSV export for full-resolution readings.",
   },
   cursors: {

@@ -1,4 +1,10 @@
 import {
+  initialComparison,
+  probeRows,
+  sameSource,
+  type Rulers,
+} from "./plotTools.ts";
+import {
   light,
   night,
   ui,
@@ -109,12 +115,21 @@ function projection(
   return layer;
 }
 
+// Exporters replay only the last committed base layer and held viewport.
+export const plotSnapshots = new WeakMap<
+  HTMLCanvasElement,
+  { options: ChartOptions; zoom: Extent | null }
+>();
+
 export function paint(
   canvas: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
   options: ChartOptions,
   zoom: Extent | null,
+  projectionOwner = canvas,
+  headerToolsWidth = 0,
 ) {
+  plotSnapshots.set(canvas, { options, zoom });
   const { ctx: c, w, h, dpr } = prepare(canvas);
   const { ctx: o } = prepare(overlay);
   const { traces, view, dark, markers, lastN } = options;
@@ -130,7 +145,7 @@ export function paint(
   const reason =
     index && matching.map((t) => timingIssue(t.points)).find(Boolean);
   const layers = matching.map((t) =>
-    projection(canvas, t, view, lastN, index, zoom?.x),
+    projection(projectionOwner, t, view, lastN, index, zoom?.x),
   );
   const series = layers.map(({ data }, i) => ({ ...data, trace: matching[i] }));
   const { xLabel, xUnit, yLabel, yUnit } = quantities(view, mode, index);
@@ -282,7 +297,7 @@ export function paint(
   // multi-view pane. No labels or zoom controls cover sample geometry.
   c.textAlign = "left";
   const inset = compact ? 10 : 15;
-  const headingWidth = Math.max(40, w - 2 * inset - (zoom ? 118 : 0));
+  const headingWidth = Math.max(40, w - 2 * inset - headerToolsWidth);
   const mixed = traces.some((t) => t.mode !== mode);
   const title = view === "dV/dI" && headingWidth < 285 ? "dV/dI" : yLabel;
   const sourceNote = mixed
@@ -336,7 +351,8 @@ export function paint(
       // Avoid tessellating millions of invisible dashes.
       if (accent && (Math.abs(px) > w * 8 || Math.abs(py) > h * 8))
         accent = false;
-      if (connected) c.lineTo(px, py);
+      if (connected && !(view === "Time" && trace.pauseEnds?.has(s.start + i)))
+        c.lineTo(px, py);
       else c.moveTo(px, py);
       connected = true;
     }
@@ -377,7 +393,15 @@ export function paint(
     for (let j = 0; j < length; j++) {
       const i = indices ? indices[j] : j;
       // Even with markers disabled, draw isolated samples between singularities.
-      if (!dots && (Number.isFinite(y[i - 1]) || Number.isFinite(y[i + 1])))
+      const endPoint =
+        view === "Time" &&
+        (trace.pauseEnds?.has(s.start + i) ||
+          trace.pauseEnds?.has(s.start + i + 1));
+      if (
+        !dots &&
+        !endPoint &&
+        (Number.isFinite(y[i - 1]) || Number.isFinite(y[i + 1]))
+      )
         continue;
       const px = X(x[i]),
         py = Y(y[i]);
@@ -434,6 +458,8 @@ export function paint(
           prev = undefined;
           continue;
         }
+        if (view === "Time" && s.trace.pauseEnds?.has(s.start + i))
+          prev = undefined;
         const vx = (prev?.x ?? x) - x,
           vy = (prev?.y ?? y) - y;
         const u = Math.max(
@@ -592,8 +618,6 @@ export function paint(
     if (!selected) return;
     const { s, i } = selected;
     const source = s.x[i];
-    const equal = (a: number, b: number) =>
-      Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
     const anchor = { id: s.trace.id, index: s.start + i, x: source };
     const posX = X(source),
       posY = Y(s.y[i]);
@@ -610,7 +634,7 @@ export function paint(
       if (s !== t && (options.cursors?.active || !(s.monotone && t.monotone)))
         continue;
       const k = s === t ? i : nearest(t.x, source);
-      if (!equal(t.x[k], source) || !Number.isFinite(t.y[k])) continue;
+      if (!sameSource(t.x[k], source) || !Number.isFinite(t.y[k])) continue;
       const py = Y(t.y[k]);
       if (t !== s && py >= top && py <= bottom)
         dot(o, posX, py, 4, t.trace.color, ink.bg);
@@ -749,5 +773,81 @@ export function paint(
       return null;
     return { x: { lo: loX, hi: hiX }, y: { lo: loY, hi: hiY } };
   }
-  return { cursor, zoomAt, inside, pickCurve, pickSample };
+
+  // The shared probe is a durable reading, separate from both ordinary
+  // hover and the two-point cursor. It is never painted onto the base.
+  function inspect(anchor?: CursorAnchor, move = 0) {
+    const s = series.find((t) => t.trace.id === anchor?.id);
+    const i = anchor && s ? anchor.index - s.start : -1;
+    let hit = s && i >= 0 && i < s.x.length ? { s, i } : undefined;
+    if (hit && move) {
+      const k = hit.i + move;
+      // Step by acquisition index through zero crossings and gaps. Invalid
+      // ordinates are reported explicitly and draw no marker.
+      if (
+        k >= 0 &&
+        k < hit.s.x.length &&
+        X(hit.s.x[k]) >= left &&
+        X(hit.s.x[k]) <= right
+      )
+        hit = { s: hit.s, i: k };
+    }
+    if (!anchor) {
+      const centre = extent.x.lo + (width * dx) / 2;
+      hit = initialComparison(series, centre, (x, y) =>
+        inside({ x: X(x), y: Y(y) }),
+      );
+      hit ??= pickSample({ x: left + width / 2, y: top + height / 2 });
+    }
+    if (!hit) return;
+    const source = hit.s.x[hit.i],
+      pos = X(source);
+    if (pos < left || pos > right) return;
+    const chosen = {
+      id: hit.s.trace.id,
+      index: hit.s.start + hit.i,
+      x: source,
+    };
+    const rows = probeRows(series, chosen, yUnit);
+    const matches = rows.flatMap((row) =>
+      row.value === null ? [] : [{ no: row.no, value: row.value }],
+    );
+    const delta =
+      series.length === 2 &&
+      view === "Linear" &&
+      series.every((t) => t.monotone)
+        ? difference(matches)
+        : null;
+    o.save();
+    o.lineWidth = 1.25;
+    o.setLineDash([4, 3]);
+    line(o, snap(pos), top, snap(pos), bottom, ink.cross);
+    o.setLineDash([]);
+    for (const row of rows) {
+      const y = Y(row.y);
+      if (inside({ x: pos, y })) dot(o, pos, y, 4.5, row.color, ink.bg);
+    }
+    o.restore();
+    const room = Math.max(pos - left, right - pos);
+    const cardWidth = Math.min(246, Math.max(190, room - 16), width - 8);
+    return {
+      anchor: chosen,
+      placement: {
+        left: pos - left > right - pos ? left + 4 : right - cardWidth - 4,
+        width: cardWidth,
+      },
+      heading: xLabel + "  " + readout(source, xUnit, dx),
+      rows,
+      delta: delta && {
+        name: delta.name,
+        text: valueText(delta.value, yUnit, 9),
+      },
+    };
+  }
+  const rulers: Rulers = {
+    extent,
+    x: { name: xLabel, unit: xAxis.unit, base: xUnit },
+    y: { name: yLabel, unit: yAxis.unit, base: yUnit, log },
+  };
+  return { cursor, zoomAt, inside, pickCurve, pickSample, rulers, inspect };
 }
