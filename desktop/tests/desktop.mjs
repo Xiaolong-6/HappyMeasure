@@ -1,3 +1,4 @@
+import { inspectUpdates } from "./update-workflows.mjs";
 import { inspectTooltips } from "./tooltip-workflows.mjs";
 import { inspectUnsaved } from "./recovery-workflows.mjs";
 import { inspectControl } from "./control-workflows.mjs";
@@ -958,6 +959,8 @@ async function exercise() {
   await page.exposeFunction("__hmTestSave", save);
   const url = "http://127.0.0.1:" + server.httpServer.address().port + "/";
   if (process.argv.includes("--workflows")) {
+    stage = "Desktop updates";
+    await inspectUpdates(browser, url);
     stage = "Contextual help";
     await inspectTooltips(browser, url);
     stage = "Control acknowledgements";

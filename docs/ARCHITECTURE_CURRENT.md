@@ -25,7 +25,9 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx`, `TraceFinder.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
 | `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts`, `canvas.ts` | Project and reduce for display, render on animation frames and separate temporary highlights and cursor overlays from PNG export. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
-| `Dialogs.tsx`, `DeskTools.tsx` | Present output review, import, recovery, diagnostics, update check and settings controls. |
+| `Dialogs.tsx`, `DeskTools.tsx` | Present output review, import, recovery, diagnostics and settings controls. |
+| `Updates.tsx`, `useDesktopUpdates.ts`, `updatePolicy.ts` | Own the daily check preference, idle scheduling, user review and manual fallback. |
+| `src-tauri/src/update_feed.rs`, `updates.rs` | Restrict network requests to the release feed, verify the installer and coordinate the safe handoff. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |
 | `src/happymeasure/engine/session.py`, `config.py` | Own connection identity, capability checks, validated plans, the trace registry, pending import review and unresolved recovery state. |
 | `run.py`, `storage.py`, `transfer.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
@@ -37,6 +39,12 @@ The desktop engine stores triples in an append-only packed buffer. Live acquisit
 CSV exports use the same stream writers as the on-disk recovery files. The native Save As path selects the destination and receives ordered UTF-8 chunks directly from the engine. Rust checks the byte count, syncs and atomically persists the selected destination. A failed disk write drains the remaining pipe frames before another command. Only the main WebView invokes the engine. The panel receives snapshots over a per-session `BroadcastChannel`. It does not start another measurement process or open a device. A stale snapshot invalidates its output display. The main window ignores control requests for a previous run.
 
 The worker appends accepted samples to a fresh `SweepResult`. The UI requests contiguous slices and catches up independently of rendering. Display windows, pixel reduction, cursor movement and plot visibility cannot change the saved readings. The acquisition loop has no UI callback that waits for rendering or pipe output. The [desktop guide](REACT_DESKTOP.md) owns the protocol and operator workflow.
+
+### Update boundary
+
+Only the main WebView requests checks and installation. Rust owns the fixed GitHub origin and the public key embedded at build time. The UI can request a version, never a download URL, installer path, command line or replacement key. Checks use a separate blocking worker with time and size limits. No network request holds the measurement transport lock.
+
+A confirmed installation reserves the update operation and keeps Stop and polling available. The engine's read-only `update_ready` check runs before downloading and just before requesting shutdown. Both the installed location and marker are required. The host re-reads the feed, checks the requested version, verifies the Tauri signature and its signed version, and compares the staged bytes under a read lock. A refused shutdown or unsuccessful engine exit prevents the installer from running. A normal window close can cancel a pending download. The NSIS handoff starts only after the engine has exited and waits for the UI binary to be released. See [Windows installation](WINDOWS_INSTALLER.md).
 
 ### Contextual help
 

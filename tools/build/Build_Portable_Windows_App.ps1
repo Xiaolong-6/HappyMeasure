@@ -138,6 +138,7 @@ New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\config" | Out-Null
 Copy-Item -Force "packaging\README_FIRST_PORTABLE.txt" "dist\HappyMeasure\README_FIRST.txt" -ErrorAction SilentlyContinue
 if (-not $Classic) {
     Copy-Item -LiteralPath "docs\REACT_DESKTOP.md" -Destination "dist\HappyMeasure\REACT_DESKTOP.md"
+    Copy-Item -LiteralPath "docs\WINDOWS_INSTALLER.md" -Destination "dist\HappyMeasure\WINDOWS_INSTALLER.md"
     Copy-Item -LiteralPath "docs\ENGINE_ENDURANCE.md" -Destination "dist\HappyMeasure\ENGINE_ENDURANCE.md"
     Copy-Item -LiteralPath "packaging\Run-8h-Simulator.cmd" -Destination "dist\HappyMeasure\Run-8h-Simulator.cmd"
     Add-Content -LiteralPath "dist\HappyMeasure\README_FIRST.txt" -Value @"

@@ -2,9 +2,7 @@
 
 This branch builds the [React desktop](REACT_DESKTOP.md) with a Tauri 2 shell and a separate PyInstaller **onedir** measurement engine. The classic Tk application remains available as a separate build.
 
-The current deliverable is:
-
-- `HappyMeasure-<version>-windows-portable.zip`
+The portable deliverable is `HappyMeasure-<version>-windows-portable.zip`. After the audit, CI also builds a [per-user installer](WINDOWS_INSTALLER.md) from the same directory. Publishing an update remains a separate release decision.
 
 The former desktop Map Reconstruction portable application was retired from this repository. Browser Map Reconstruction is maintained separately in `Xiaolong-6/HM-Map-Reconstruction`.
 

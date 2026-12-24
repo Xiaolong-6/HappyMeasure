@@ -33,6 +33,11 @@ export function commandHelp(
 
 export const headerHelp = {
   dismiss: hint("Dismiss", "Hide this message and return to the workspace."),
+  update: (version: string) =>
+    hint(
+      "HappyMeasure " + version + " available",
+      "Review the release in About. Opening this panel does not start installation.",
+    ),
   more: hint("More", "Show the commands that do not fit in the command bar."),
   hardware: (name: string | undefined, locked: boolean) =>
     hint(
@@ -310,6 +315,28 @@ export const settingsHelp = {
   add: hint(
     "Add to presets",
     "Add the reviewed programs. Duplicate names receive a number and your current setup stays unchanged.",
+  ),
+  autoUpdates: hint(
+    "Automatic update checks",
+    "Check GitHub Releases in the background once a day while idle. You decide when to install.",
+  ),
+  later: hint(
+    "Later",
+    "Hide this reminder until the next check. You can reopen About at any time.",
+  ),
+  reviewUpdate: (blocked: string) =>
+    hint(
+      "Review update",
+      blocked ||
+        "Check for unsaved traces and review the restart before downloading.",
+    ),
+  install: hint(
+    "Install and restart",
+    "Download the update, verify its signature and close HappyMeasure for installation.",
+  ),
+  releases: hint(
+    "Open GitHub Releases",
+    "Open HappyMeasure releases in your default browser to download the update manually.",
   ),
   updates: hint(
     "Check for updates",

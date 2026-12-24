@@ -1,6 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod engine;
+mod update_feed;
+mod updates;
 
 use engine::Engine;
 use serde_json::Value;
@@ -40,6 +42,7 @@ async fn open_panel(app: tauri::AppHandle, channel: String) -> Result<(), String
 struct Session {
     child: Mutex<Option<Engine>>,
     closing: AtomicBool,
+    updating: AtomicBool,
     probe: Option<tempfile::TempDir>,
     mounted: Arc<AtomicBool>,
     rejected: AtomicBool,
@@ -95,6 +98,10 @@ async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, re
                 ((request["op"] == "start" || request["op"] == "connect") &&
                     request["config"]["debug"] != true)) {
             return Err("The packaged probe only accepts the simulator.".into());
+        }
+        if session.updating.load(Ordering::Acquire)
+            && !matches!(request["op"].as_str(), Some("abort_start" | "stop" | "poll" | "recovery_state" | "preview")) {
+            return Err("Update in progress. Try again after it finishes.".into());
         }
         if request["op"] == "shutdown" ||
             (session.closing.load(Ordering::Acquire) && request["op"] != "poll" && request["op"] != "stop" && request["op"] != "abort_start") {
@@ -215,6 +222,9 @@ fn alert(text: &str) {
 }
 
 fn run(probe: bool) -> Result<(), String> {
+    if updates::setup_in_progress() {
+        return Err("Setup is in progress. Start HappyMeasure again when it finishes.".into());
+    }
     let mounted = Arc::new(AtomicBool::new(false));
     let data = if probe {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -224,13 +234,15 @@ fn run(probe: bool) -> Result<(), String> {
     let session = Arc::new(Session {
         child: Mutex::new(Some(Engine::spawn(data.as_ref())?)),
         closing: AtomicBool::new(false),
+        updating: AtomicBool::new(false),
         probe: data,
         rejected: AtomicBool::new(false),
         mounted: Arc::clone(&mounted),
     });
     tauri::Builder::default()
         .manage(session)
-        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close, scale_report])
+        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close, scale_report,
+            updates::check_update, updates::install_update, updates::open_releases])
         .on_window_event(|window, event| {
             if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -295,6 +307,12 @@ fn run(probe: bool) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--verify-update") {
+        return if std::env::args_os().nth(2)
+            .is_some_and(|dir| update_feed::verify_candidate(Path::new(&dir))) {
+            ExitCode::SUCCESS
+        } else { ExitCode::FAILURE };
+    }
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--engine-self-test") {
         return if engine::self_test().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }

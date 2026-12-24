@@ -1,0 +1,64 @@
+# Windows installation
+
+Use the x64 installer on a Windows machine with the Microsoft Edge WebView2 Runtime. It installs the desktop and its measurement engine for the current Windows user. No system Python or administrator account is required.
+
+## Install, upgrade and remove
+
+1. Close HappyMeasure after confirming output is off and saving any outstanding traces.
+2. Run `HappyMeasure-<version>-windows-x64-setup.exe`. The destination is `%LOCALAPPDATA%\Programs\HappyMeasure`. A Start menu entry is created. The finish page offers a desktop shortcut.
+3. Launch **HappyMeasure**. Do not start the measurement engine separately. The installed copy has an `installed.flag` file next to the executable. Leave the portable copy unchanged.
+4. To remove the installed copy, close the application and choose **HappyMeasure** in Windows **Settings → Apps → Installed apps**. Saved CSV files, automatic backups under `%LOCALAPPDATA%\HappyMeasure\backups` and WebView preferences are outside the installed payload. Removal leaves those data in place.
+
+Keep personal files and edited examples outside the program directory. A new build replaces the bundled examples and configuration templates. During an upgrade, files outside the new package list stay in the previous directory under a temporary sibling of the installation. Keep these remnants until you have checked their contents.
+
+## Installer contract
+
+The in-app handoff uses `/UPDATE`. The installer verifies the current user's registered installation and its marker, waits up to 30 seconds for the main and engine executables to become writable and never kills either process. A successful update reopens the desktop. An explicit `/S` suppresses prompts and relaunch for unattended checks. An upgrade requires a verified existing installation. A normal first installation refuses an occupied, unrecognized directory.
+
+Setup takes an exclusive, delete-on-close file lock beside the installation, extracts into a sibling directory and swaps entire directories on the same volume. This keeps obsolete binaries out of the active installation. A failed replacement or registration attempts to restore the previous directory. If Windows also blocks that rename, setup reports the location of the previous copy. Preserve it and resolve the file lock before trying again. Uninstall and cleanup use a list compiled from the build. They refuse directory links in the cleanup paths and avoid recursive deletion.
+
+## Build and verification
+
+Prepare the [audited React portable build](WINDOWS_PORTABLE_BUILD.md) on Windows. Install NSIS 3 with the standard System plugin in the default location or on PATH. From the repository root in PowerShell, use the same runtime version as the underlying build.
+
+```powershell
+$version = (Get-Content -Raw dist\release-artifacts.json | ConvertFrom-Json).version
+.\packaging\windows\Build-Installer.ps1 -Version $version
+```
+
+The installer wraps the complete `dist\HappyMeasure` directory and adds the install marker and uninstaller. Building it alone neither signs nor publishes the executable.
+
+On a disposable Windows profile with no previous HappyMeasure installation, run the following check.
+
+```powershell
+.\packaging\windows\Test-Installer.ps1 -Version $version
+```
+
+This checks installed file hashes, the Start menu and uninstall registration, engine startup, refusal while either executable is locked, replacement by a second installation and preservation of an unrelated file on uninstall. The second install reuses the candidate installer with a changed installed file to prove replacement. This tests the local handoff independently of any public release or physical instrument.
+
+## Configure the publisher once
+
+Use one long-lived Tauri signing key for desktop updates. This key is independent of Windows Authenticode. Keep an encrypted backup in a publisher-controlled vault. Never commit the private key, its password or a generated update bundle.
+
+1. On a trusted release machine, run `npm ci` in `desktop`. Choose a new path outside the repository. Generate an encrypted key with the pinned CLI and store the password in the vault.
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME\.tauri" | Out-Null
+   .\node_modules\.bin\tauri.cmd signer generate -w "$HOME\.tauri\HappyMeasure.key"
+   ```
+
+2. Copy the full text of `HappyMeasure.key.pub` to the GitHub Actions repository **variable** `TAURI_SIGNING_PUBLIC_KEY`. Local Windows builders must set that environment variable before compiling the desktop.
+3. For manual signed builds in GitHub Actions, configure the matching private key file contents and password as **secrets** `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Limit access to trusted release maintainers. To retain the private key offline, use the local signing path below instead.
+4. Distribute the first verified installer containing the public key manually. Builds without a pinned public key support notifications and a manual download only. An installed copy never learns a new key from a network response. Losing the signing key requires manual installation of a new trusted build.
+
+## Prepare a signed update
+
+Every ordinary push to main builds candidates and uses a disposable verification key. It never uses the production signing secret, creates a tag or publishes a release. The single update feed is `https://github.com/Xiaolong-6/HappyMeasure/releases/latest/download/latest.json`. A 404 is expected before the first compatible release.
+
+1. Complete the [release checklist](RELEASE_CHECKLIST.md) at the intended commit. For a signed candidate, use **Actions → CI → Run workflow**, select **main** and enable **Prepare signed files for review**. Alternatively build and test locally, set `TAURI_SIGNING_PRIVATE_KEY_PATH` to the private key path and supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a secure environment. From the repository root run `node packaging/windows/prepare-update.mjs`. No publishing credentials are needed.
+2. The helper uses the pinned Tauri CLI to sign the final installer with the Cargo and npm version in its trusted comment. The packaged desktop verifies the candidate against its embedded key before the helper copies the signed files. If using Authenticode, complete executable and installer signing before preparing the detached signature. Rebuilding or modifying the installer requires a fresh signature.
+3. Inspect the `windows-setup-<commit>` artifact. Confirm the three files belong together. The public tag uses the runtime version, for example `v1.2b24`. The manifest uses SemVer, for example `1.2.0-beta.24`, and the platform key `windows-x86_64`. Keep the exact installer name and repository URL in the manifest.
+4. Only when a release has been separately approved, attach the setup executable, its `.sig` and `latest.json` together to the same GitHub Release. Include the audited portable ZIP and its checksum as needed. Only the release selected by GitHub as **Latest** serves this feed. A workflow artifact, draft or prerelease does not advance it.
+5. On a disposable Windows profile, verify the previously installed build sees the approved release and can defer or install it. Verify the restarted version, saved presets, exports and recovery copies. A downloaded installer with a bad signature or version mismatch must never launch.
+
+The workflow has read-only repository permissions. Setup and the release helper do not create or publish GitHub Releases.

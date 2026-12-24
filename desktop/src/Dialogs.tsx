@@ -10,13 +10,8 @@ import {
   settingsHelp,
   stopHelp,
 } from "./help/actions";
-import {
-  Appearance,
-  Classic,
-  Duplicates,
-  Recovery,
-  Updates,
-} from "./DeskTools";
+import { Appearance, Classic, Duplicates, Recovery } from "./DeskTools";
+import { Updates } from "./Updates";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { TimeWindow } from "./PlotStatus";
 import { CompareSettings } from "./CompareSettings";
@@ -667,6 +662,12 @@ function Body({ b }: Props) {
                 Stopped or interrupted measurements still save partial data when
                 available.
               </span>
+              <Check
+                help={settingsHelp.autoUpdates}
+                label="Check GitHub for updates daily when idle"
+                on={p.autoUpdates}
+                set={(autoUpdates) => patch({ autoUpdates })}
+              />
               <div className="rule" />
             </>
           )}
@@ -751,8 +752,9 @@ function Body({ b }: Props) {
 export function Dialogs({ b }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const hardware = b.modal === "Hardware" && !b.outputFault;
+  const held = (hardware && b.busy) || b.updates.installing;
   const close = () =>
-    hardware && b.busy
+    held
       ? undefined
       : b.modal === "Import review"
         ? void b.ingest("resolve_import", { action: "cancel" })
@@ -784,7 +786,7 @@ export function Dialogs({ b }: Props) {
             <button
               aria-label="Close"
               {...tip(dataHelp.close)}
-              disabled={hardware && b.busy}
+              disabled={held}
               onClick={close}
             >
               <X />

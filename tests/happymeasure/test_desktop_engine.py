@@ -280,3 +280,38 @@ def test_manual_backup_and_stop_recovery_with_normal_autosave_disabled(session):
     partial = (set(storage.list_backups(session.folder)) - set(files)).pop()
     recovered = storage.restore(session.folder, partial)[0]
     assert len(recovered.points) == final["count"]
+
+
+def test_update_readiness_is_idle_only_and_never_stops_a_run(session):
+    assert send(session, "update_ready") == {}
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config=dict(FAST, continuous_time=True))["runId"]
+    wait_points(session, rid, 4)
+    with pytest.raises(ValueError, match="active run"):
+        send(session, "update_ready")
+    assert send(session, "poll", runId=rid)["state"] == "running"
+    send(session, "pause", runId=rid)
+    with pytest.raises(ValueError, match="active run"):
+        send(session, "update_ready")
+    send(session, "stop", runId=rid)
+    wait_run(session, rid)
+    assert send(session, "update_ready") == {}
+    assert session.meter is not None
+
+
+def test_update_readiness_rejects_unsaved_data_and_unknown_output(session):
+    send(session, "connect", config=FAST)
+    rid = send(session, "start", config=FAST, autoBackup=False)["runId"]
+    wait_run(session, rid)
+    with pytest.raises(RuntimeError, match="unsaved"):
+        send(session, "update_ready")
+    send(session, "backup", runId=rid)
+    assert send(session, "update_ready") == {}
+    session.output_alert = "Check output"
+    with pytest.raises(RuntimeError, match="Check output"):
+        send(session, "update_ready")
+    assert session.output_alert == "Check output"
+    session.output_alert = ""
+    session._pending_import = [session.runs[rid].result]
+    with pytest.raises(RuntimeError, match="import"):
+        send(session, "update_ready")

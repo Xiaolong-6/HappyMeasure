@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BookOpen,
   ChartSpline,
+  Download,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -213,6 +214,17 @@ export function Header({ b }: { b: Bench }) {
         Output{" "}
         {outputLabel(b.output, b.verified, !!b.device?.debug).toLowerCase()}
       </button>
+      {b.updates.notify && b.updates.release && !b.active && !b.starting && (
+        <button
+          className="updateNotice"
+          aria-label={"Update available · " + b.updates.release.version}
+          {...tip(headerHelp.update(b.updates.release.version))}
+          onClick={() => b.open("About")}
+        >
+          <Download aria-hidden="true" />
+          <span>Update</span>
+        </button>
+      )}
       <Commands b={b} />
     </header>
   );

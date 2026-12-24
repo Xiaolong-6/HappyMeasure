@@ -1,0 +1,41 @@
+header .updateNotice {
+  border-color: #57d8c655;
+  background: #174743;
+  color: #89f3db;
+  font-size: 13px;
+}
+@media (max-width: 1024px) {
+  header .updateNotice span {
+    display: none;
+  }
+}
+.updateSection {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.updateSection [role="status"] {
+  font-weight: 610;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.updateSection [role="status"]:empty {
+  position: absolute;
+}
+.updateSection .row {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.updateSection details p {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--soft);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18vh;
+  overflow-y: auto;
+}

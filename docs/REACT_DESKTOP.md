@@ -2,7 +2,9 @@
 
 ## Start on Windows
 
-Extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. This preview awaits physical hardware qualification.
+For a per-user installation, run the [Windows installer](WINDOWS_INSTALLER.md) and open HappyMeasure from the Start menu. Check the update instructions below before switching builds.
+
+For a portable copy, extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. This preview awaits physical hardware qualification.
 
 On first launch, **Instrument setup** opens on the serial tab.
 
@@ -110,7 +112,13 @@ Unreadable preset entries are skipped. Valid entries remain available. On the fi
 
 In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
 
-**About → Check for updates** reads GitHub Releases metadata on request. This check does not download or install an application.
+## Check for updates
+
+By default, the main desktop checks the official GitHub Releases feed once per 24 hours while idle. The request sends no measurement, serial number, device name or port. Disable **Check GitHub for updates daily when idle** in **Settings** for offline work. **About → Check for updates** still works on demand. A missing feed means that no update is currently offered. Network failures during an automatic check stay quiet.
+
+An **Update** button appears in the header when a newer build is available. Choose **Later** to defer. In an installed build with the trusted public key, choose **Review update**, save any draft edits as a preset, then select **Install and restart**. Finish the measurement, resolve output warnings and save any outstanding data first. The app checks again before shutdown. A changed release, download error or failed signature leaves the installed version intact.
+
+Portable copies and installations built without a release key open the fixed GitHub Releases page for manual download. Never replace a running installation. Install the complete desktop and engine together. The Vite browser preview and the separate panel do not run update checks.
 
 ## Process and data ownership
 
@@ -130,6 +138,7 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `export`, `export_stream`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
 | `recovery_state`, `discard_unsaved`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
 | `migrate`, `updates`, `diagnostic` | Validate classic settings, check releases or run disconnected diagnostics |
+| `update_ready` | Read-only check for an active worker, output uncertainty, pending import or unsaved data before an installer handoff |
 | `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
 
 The WebView sends files larger than 768 KiB in byte blocks. Import needs temporary space for the input file. A partially transferred trace stays out of the list until all rows pass length, order and finiteness checks. Large imports and backups keep their full stored records independently of the visible plot window.

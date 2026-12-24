@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useDesktopUpdates } from "./useDesktopUpdates";
 import {
   readProfile,
   routing,
@@ -205,6 +206,11 @@ export function useBench() {
   const [connectionError, setConnectionError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [packageTest, setPackageTest] = useState(false);
+  const updates = useDesktopUpdates(
+    !!info.version && !packageTest,
+    settings.autoUpdates,
+    !busy && !modal && !active && !starting && !outputFault && !incomplete,
+  );
   function remember(next: InstrumentProfile) {
     setProfile(next);
     if (!storeProfile(next)) {
@@ -331,7 +337,7 @@ export function useBench() {
     let alive = true;
     setPlan(undefined);
     setInvalid("");
-    if (active || !info.version) return;
+    if (active || !info.version || updates.installing) return;
     if (
       device &&
       !device.fast &&
@@ -375,7 +381,7 @@ export function useBench() {
       alive = false;
       clearTimeout(id);
     };
-  }, [draft, info, active, device]);
+  }, [draft, info, active, device, updates.installing]);
 
   function trace(id: string, c: Config, total: number | null): Trace {
     const idx = autoId.current++;
@@ -810,6 +816,8 @@ export function useBench() {
     duplicates,
     verified,
     recovery,
+    reviewRecovery,
+    updates,
     retryBackup,
     discardUnsaved,
     acknowledgeOff,
@@ -829,7 +837,7 @@ export function useBench() {
     select,
     active,
     current,
-    busy: busy || !!starting,
+    busy: busy || !!starting || updates.installing,
     starting,
     updated,
     output: recovery.outputAlert || !device ? null : output,

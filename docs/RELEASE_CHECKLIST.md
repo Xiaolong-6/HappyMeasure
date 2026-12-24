@@ -65,6 +65,8 @@ Do not upgrade the claim beyond the recorded evidence: no passive-load quantitat
 
 ## 5. Windows portable package CI
 
+For an installed desktop update, also follow the [update signing checklist](WINDOWS_INSTALLER.md#prepare-a-signed-update). Verify the installer, its version-bound signature, the update feed and the existing installed version's trust key together. Test the upgrade from the previous release in a disposable Windows profile. A green build by itself does not publish an update.
+
 The `Windows portable package smoke (Python 3.12)` job runs on every push to `main` after the source gates pass. It must be green on the exact commit selected for release. The job:
 
 1. builds the HappyMeasure portable application from that commit;

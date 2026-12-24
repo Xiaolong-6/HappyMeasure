@@ -333,6 +333,16 @@ class Session:
             return {}
         if self.latest and self.latest.state in ACTIVE:
             raise ValueError("Stop the active run before this operation.")
+        if op == "update_ready":
+            # Never initiate shutdown to find out whether it was safe to
+            # update. Shutdown would itself stop a live acquisition.
+            if self.output_alert:
+                raise RuntimeError(self.output_alert)
+            if self._unwritten():
+                raise RuntimeError("Save or review unsaved measurements before updating.")
+            if self._upload is not None or self._pending_import:
+                raise RuntimeError("Finish the pending import before updating.")
+            return {}
         if op == "hello":
             ports = available_serial_ports()
             return {"version": VERSION, "models": debug_model_names(), "ports": ports}

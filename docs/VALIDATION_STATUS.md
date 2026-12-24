@@ -1,5 +1,7 @@
 # Current Validation Status
 
+The 1.2b24 [Windows installer](WINDOWS_INSTALLER.md) gate covers first install, a locked executable, replacement and removal. The update tests use simulated UI replies and disposable signing keys. They exercise offline and daily checks, explicit confirmation, stale versions, altered bytes, pending data, active acquisition and output uncertainty. A public release, Authenticode identity, real-instrument run and upgrade from a previous signed public installer are separate checks.
+
 The 1.2b23 regression checks cover loss of the main display during Start or acquisition, malformed presets, pre-enable identity and wiring changes, rejected live ranges, Stop at the last read, classic unsaved results and update targeting. The serial changes require a fresh no-DUT check on the intended meter. A source test pass does not qualify the Windows package or physical output.
 
 The 1.2b22 [contextual help](REACT_DESKTOP.md#read-a-control-hint) checks cover integration estimates, direction-dependent compliance, disabled actions and placement around the run controls. Chromium tests verify keyboard descriptions, dialog and panel hints, a narrow More menu and exactly one Stop request when Escape is pressed over a hint in the running main view. The isolated fixture checks that reading a hint does not connect or scan ports. Physical output and sampling behavior still need separate hardware validation.
@@ -28,7 +30,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b23** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b24** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 

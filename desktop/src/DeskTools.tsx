@@ -273,32 +273,6 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
     </details>
   );
 }
-export function Updates({ b }: Props) {
-  const [message, set] = useState("");
-  return (
-    <>
-      <button
-        className="outline"
-        {...tip(settingsHelp.updates)}
-        disabled={b.busy || !!b.active}
-        onClick={() =>
-          b.guard(async () => {
-            set("Checking GitHub Releases…");
-            try {
-              set((await call<{ message: string }>("updates")).message);
-            } catch (e) {
-              set("");
-              throw e;
-            }
-          })
-        }
-      >
-        Check for updates
-      </button>
-      {message && <p>{message}</p>}
-    </>
-  );
-}
 export function Recovery({ b }: Props) {
   const r = b.recovery;
   const [checked, confirm] = useState(false);

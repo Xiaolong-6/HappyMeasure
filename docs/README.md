@@ -37,6 +37,7 @@ Simulator/CI success is not proof of real-hardware compatibility. Existing MODEL
 - `RELEASE_CHECKLIST.md` — release procedure, automated package gate and screenshot refresh gate
 - `RELEASE_NOTES_NEXT.md` — next public release draft
 - `CHANGELOG.md` — concise historical release record
+- [Windows installer and updates](WINDOWS_INSTALLER.md) — installation, signing, update verification and removal
 - `WINDOWS_PORTABLE_BUILD.md` — Windows portable build/audit contract
 - `WINDOWS_PYTHON314_BUILD.md` — Python 3.14 packaging exception
 - `MANUAL_SMOKE_TESTS.md` — optional desktop/operator smoke checks

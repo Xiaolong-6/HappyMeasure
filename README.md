@@ -2,11 +2,13 @@
 
 HappyMeasure is a Windows measurement application for general I–V and time workflows. This branch builds a new TypeScript / React / Tauri desktop with a Python measurement engine. The classic Tk application remains available from source and via the classic build switch.
 
+The [Windows installer and update guide](docs/WINDOWS_INSTALLER.md) covers installation, signed updates and portable builds. A push to main creates review artifacts only. The first update-enabled installation needs a release build with the trusted public key embedded.
+
 Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview. For a second display use **Front panel**. If a backup fails, choose **Recovery** to retry or save a CSV elsewhere. See the [recovery guide](docs/ERROR_RECOVERY.md) for output checks and interrupted traces.
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b23**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
+The current development identity is **1.2b24**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
 
 On first launch the React desktop opens **Instrument setup**. Choose **Use simulator** to explore the preview. For a serial instrument, confirm the port, baud rate, terminals and sensing, then choose **Verify & continue**. Verification checks identity and output state without enabling output. [Startup verification](docs/REACT_DESKTOP.md#start-on-windows) is optional for recognized devices. Every physical run still requires a separate output review.
 

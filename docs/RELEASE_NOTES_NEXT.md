@@ -10,6 +10,8 @@
 
 ## Desktop measurement workspace
 
+- Added the [per-user Windows installer](WINDOWS_INSTALLER.md) and a single GitHub Releases update feed. Automatic checks run while idle and can be disabled. Installation requires user confirmation, a trusted version-bound signature, a clean session and successful engine shutdown.
+
 - Added [contextual hints](REACT_DESKTOP.md#read-a-control-hint) on hover and keyboard focus for setup, commands, plot and trace tools, and the separate panel. Hints explain current NPLC, compliance units and unavailable actions. Escape retains its existing Stop behavior.
 - Added a full-width instrument display with an Enlarge action and compact Step and Time previews. Long device names retain their distinguishing suffixes.
 - Placed workspace commands on the right in workflow order. More holds only the commands that do not fit. Hardware and output state remain on the left.

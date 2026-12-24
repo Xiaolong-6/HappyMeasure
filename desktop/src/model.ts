@@ -269,6 +269,7 @@ export const prefs = {
   refresh: 150,
   record: true,
   autoBackup: true,
+  autoUpdates: true,
   columns: ["Source", "Limit", "Points", "Time"],
 };
 export type Prefs = typeof prefs;
@@ -294,6 +295,7 @@ export function normalizePreferences(raw: unknown): Prefs {
     "markers",
     "record",
     "autoBackup",
+    "autoUpdates",
   ] as const) {
     const value = data[key];
     if (typeof value === "boolean") result[key] = value;

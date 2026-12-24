@@ -4,12 +4,18 @@ on:
   push:
     branches: [main, 'test/windows/**']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      prepare_signed_update:
+        description: Prepare signed files for review on main (no publication)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +33,9 @@ jobs:
       - name: Check push commit-by-commit version sequence
         if: github.event_name == 'push'
         run: python tools/release/check_version_sequence.py --base "${{ github.event.created && 'origin/main' || github.event.before }}" --head "${{ github.sha }}"
+      - name: Check manual build version
+        if: github.event_name == 'workflow_dispatch'
+        run: python tools/release/check_version_sequence.py --base HEAD^ --head HEAD
       - name: Check pull-request commit-by-commit version sequence
         if: github.event_name == 'pull_request'
         run: python tools/release/check_version_sequence.py --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
@@ -63,7 +72,9 @@ jobs:
 
   package-smoke:
     name: Windows portable package smoke (Python 3.12)
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/test/windows/'))
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/test/windows/')) ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
     needs: [version-policy, test]
     runs-on: windows-latest
     timeout-minutes: 60
@@ -75,6 +86,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Build HappyMeasure portable
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         shell: pwsh
         run: .\tools\build\Build_Portable_Windows_App.ps1
       - name: Audit portable contents, privacy and hashes
@@ -102,5 +115,33 @@ jobs:
           path: |
             dist/HappyMeasure-*-windows-portable.zip
             dist/release-artifacts.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build the per-user Windows installer and exercise upgrade and removal
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE) { throw "NSIS installation failed." }
+          }
+          $version = (Get-Content -Raw dist\release-artifacts.json | ConvertFrom-Json).version
+          .\packaging\windows\Build-Installer.ps1 -Version $version
+          .\packaging\windows\Test-Installer.ps1 -Version $version
+      - name: Verify the setup file with a disposable Tauri signing key
+        run: node packaging/windows/prepare-update.mjs --test
+      - name: Prepare signed update files without publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.prepare_signed_update
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node packaging/windows/prepare-update.mjs
+      - name: Upload Windows installer for review
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-setup-${{ github.sha }}
+          path: |
+            dist/HappyMeasure-*-windows-x64-setup.exe
+            dist/HappyMeasure-*-windows-x64-setup.exe.sig
+            dist/latest.json
           if-no-files-found: error
           retention-days: 14

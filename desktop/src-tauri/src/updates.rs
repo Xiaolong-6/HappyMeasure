@@ -1,0 +1,222 @@
+//! Native update handoff. No command accepts a file name or an arbitrary URL.
+use crate::{engine::Engine, update_feed, Session};
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{atomic::Ordering, Arc},
+};
+use tauri::{async_runtime::spawn_blocking, Manager};
+
+const BUSY: &str = "Another operation is in progress. Try again when idle.";
+const CLOSED: &str = "The measurement engine is unavailable. Restart HappyMeasure.";
+
+fn folder() -> Option<PathBuf> {
+    let path = std::env::current_exe().ok()?;
+    let dir = path.parent()?;
+    let expected = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("Programs")
+        .join("HappyMeasure");
+    if dir.canonicalize().ok()? != expected.canonicalize().ok()? {
+        return None;
+    }
+    Some(dir.to_path_buf())
+}
+
+fn installed() -> bool {
+    folder().is_some_and(|p| {
+        fs::read_to_string(p.join("installed.flag"))
+            .is_ok_and(|flag| flag.lines().next() == Some("HappyMeasure"))
+    })
+}
+
+pub fn setup_in_progress() -> bool {
+    folder().is_some_and(|dir| dir.with_extension("installing").exists())
+}
+
+fn authorize(window: &tauri::Window, session: &Session) -> Result<(), String> {
+    if window.label() != "main" || session.probe.is_some() {
+        return Err("Updates are available only in the main window.".into());
+    }
+    if session.closing.load(Ordering::Acquire) || session.updating.load(Ordering::Acquire) {
+        return Err(BUSY.into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn check_update(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+) -> Result<Value, String> {
+    authorize(&window, &state)?;
+    spawn_blocking(|| update_feed::check(installed()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn open_releases(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+) -> Result<(), String> {
+    authorize(&window, &state)?;
+    let root = std::env::var_os("SystemRoot").ok_or("Windows folder unavailable.")?;
+    Command::new(Path::new(&root).join("explorer.exe"))
+        .arg(update_feed::RELEASES)
+        .spawn()
+        .map_err(|_| "Cannot open GitHub Releases.")?;
+    Ok(())
+}
+
+fn acknowledged(reply: Value) -> Result<(), String> {
+    if reply["ok"] == true {
+        Ok(())
+    } else {
+        Err(reply["error"].as_str().unwrap_or(BUSY).to_owned())
+    }
+}
+
+fn ready(engine: &mut Engine) -> Result<(), String> {
+    acknowledged(engine.request(&json!({"id":"native-check-update","op":"update_ready"}))?)
+}
+
+fn cache_dir(window: &tauri::Window) -> Result<PathBuf, String> {
+    let dir = window
+        .app_handle()
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("updates");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Clean only our own old, single-file setup downloads. Never traverse a
+    // folder or delete a different user's files in a shared temp directory.
+    if let Ok(files) = fs::read_dir(&dir) {
+        for entry in files.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("hm-setup-")
+                && name.ends_with(".exe")
+                && entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|mtime| mtime.elapsed().is_ok_and(|age| age.as_secs() > 86400))
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(dir)
+}
+
+fn stage(dir: &Path, bytes: &[u8]) -> Result<(tempfile::TempPath, File), String> {
+    let mut tmp = tempfile::Builder::new()
+        .prefix("hm-setup-")
+        .suffix(".exe")
+        .tempfile_in(dir)
+        .map_err(|e| e.to_string())?;
+    tmp.write_all(bytes)
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    let path = tmp.into_temp_path();
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Hold read sharing only until the verified installer is executing.
+        options.share_mode(1);
+    }
+    let mut locked = options.open(&path).map_err(|e| e.to_string())?;
+    let mut stored = Vec::new();
+    (&mut locked)
+        .take(bytes.len() as u64 + 1)
+        .read_to_end(&mut stored)
+        .map_err(|e| e.to_string())?;
+    if stored != bytes {
+        return Err("Installer changed on disk. Try again.".into());
+    }
+    Ok((path, locked))
+}
+
+fn handoff(window: &tauri::Window, session: &Session, version: &str) -> Result<(), String> {
+    if !installed() || setup_in_progress() {
+        return Err("Use the installed desktop to update.".into());
+    }
+    {
+        let mut slot = session.child.lock().map_err(|_| CLOSED)?;
+        ready(slot.as_mut().ok_or(CLOSED)?)?;
+    }
+    // No serial or application lock during a network operation. A normal
+    // user close can still win the race and cancel this installation.
+    let bytes = update_feed::download(version)?;
+    let (path, _lock) = stage(&cache_dir(window)?, &bytes)?;
+    drop(bytes);
+    let mut slot = session.child.lock().map_err(|_| CLOSED)?;
+    let engine = slot.as_mut().ok_or(CLOSED)?;
+    ready(engine)?;
+    if session.closing.swap(true, Ordering::AcqRel) {
+        return Err(BUSY.into());
+    }
+    let result = (|| -> Result<(), String> {
+        acknowledged(slot.as_mut().ok_or(CLOSED)?.request_shutdown()?)?;
+        slot.take().ok_or(CLOSED)?.wait()?;
+        Command::new(&path).arg("/UPDATE").spawn().map_err(|_| {
+            "Unable to launch setup. Check Windows permissions or install manually."
+        })?;
+        let _ = path.keep();
+        Ok(())
+    })();
+    if let Err(error) = result {
+        if slot.is_none() {
+            *slot = Engine::spawn(None).ok();
+        }
+        let missing = slot.is_none();
+        drop(slot);
+        session.closing.store(false, Ordering::Release);
+        if let Some(web) = window.get_webview_window("main") {
+            let _ = web.eval("window.dispatchEvent(new Event('hm-close-blocked'))");
+        }
+        return Err(if missing { CLOSED.to_string() } else { error });
+    }
+    drop(slot);
+    // Setup waits for both executables to be released before replacing files.
+    window.app_handle().exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_update(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+    version: String,
+) -> Result<(), String> {
+    authorize(&window, &state)?;
+    let session = Arc::clone(state.inner());
+    spawn_blocking(move || {
+        if session.updating.swap(true, Ordering::AcqRel) {
+            return Err(BUSY.into());
+        }
+        let result = handoff(&window, &session, &version);
+        session.updating.store(false, Ordering::Release);
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn staged_bytes_match_and_cancel_is_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, guard) = stage(dir.path(), b"verified").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"verified");
+        drop(guard);
+        drop(path);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
