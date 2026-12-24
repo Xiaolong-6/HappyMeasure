@@ -15,6 +15,7 @@ import {
   source,
   span,
   titleFor,
+  wire,
 } from "./model";
 import type { Bench } from "./useBench";
 
@@ -167,7 +168,27 @@ export function Footer({ b }: { b: Bench }) {
       ) : (
         <>
           <div className="next">
-            <label>Next run</label>
+            <div className="nextHeading">
+              <label>Next run</label>
+              <button
+                className="reviewWiring"
+                type="button"
+                disabled={b.busy}
+                title="Review next terminals and sensing"
+                onClick={() => {
+                  b.setSetup(true);
+                  requestAnimationFrame(() => {
+                    const el = document.querySelector<HTMLSelectElement>(
+                      ".setupRouting select",
+                    );
+                    el?.scrollIntoView({ block: "center" });
+                    el?.focus({ preventScroll: true });
+                  });
+                }}
+              >
+                {wire(b.config)}
+              </button>
+            </div>
             <b title={b.config.device_name}>{b.config.device_name}</b>
           </div>
           <DraftSummary b={b} />

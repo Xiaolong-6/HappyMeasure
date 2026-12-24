@@ -52,15 +52,38 @@ export async function inspectLegend(page) {
   await page.keyboard.press("Escape");
   assert.equal(await window.inputValue(), original);
   await page.locator(".view-time").click();
-  // Restore a complete pair on the selected trace for the clear test.
-  await rows.last().locator('[title="Hide trace"]').click();
+  // Hold the pending paint until after the first real pointer click. The
+  // hidden trace must never receive A, even one frame after a view change.
+  const resume = await page.evaluateHandle(() => {
+    const frame = window.requestAnimationFrame;
+    const queue = [];
+    window.requestAnimationFrame = (fn) => -queue.push(fn);
+    return () => {
+      window.requestAnimationFrame = frame;
+      for (const fn of queue) window.requestAnimationFrame(fn);
+    };
+  });
   const canvas = page.locator(".plotArea canvas:last-of-type").first();
-  const rect = await canvas.boundingBox();
-  for (const x of [0.35, 0.74])
+  const click = async (x) => {
+    const rect = await canvas.boundingBox();
     await page.mouse.click(
       rect.x + rect.width * x,
       rect.y + rect.height * 0.52,
     );
+  };
+  try {
+    await rows
+      .last()
+      .locator('[title="Hide trace"]')
+      .evaluate((b) => b.click());
+    await click(0.35);
+  } finally {
+    await resume.evaluate((release) => release());
+    await resume.dispose();
+  }
+  assert.ok((await number()) > 0, "A was lost between visibility and repaint");
+  assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
+  await click(0.74);
   await pair.waitFor({ timeout: 4000 });
   await rows.last().locator('[title="Show trace"]').click();
   assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);

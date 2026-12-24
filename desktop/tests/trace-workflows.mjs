@@ -25,6 +25,16 @@ export async function inspectTraceActions(page, capture) {
   await current.locator('[title="Hide trace"]').click();
   assert.equal(await current.getAttribute("aria-selected"), "true");
   assert.equal(await current.getAttribute("data-display"), "Hidden");
+  const actual = await page
+    .locator(".plotGrid canvas:first-of-type")
+    .first()
+    .getAttribute("aria-label");
+  assert.match(actual, /Trace 01/);
+  assert.doesNotMatch(actual, /Trace 02/);
+  assert.match(
+    await traces.locator(".export-selected").getAttribute("aria-label"),
+    /trace 02.*hidden/,
+  );
   // Finding a record never filters the table or changes its visibility.
   await plan.click();
   await page.keyboard.press("Control+f");

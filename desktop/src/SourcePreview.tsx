@@ -25,7 +25,7 @@ function draw(
   if (!p?.values.length || w < 120 || h < 100) return;
   const { positions, total } = p;
   const ink = dark ? night : light;
-  const color = dark ? "#5ce0c6" : "#00786e";
+  const color = dark ? "#7ac5ff" : "#126ca9";
   const hold = c.sweep_kind === "TIME";
   // A scheduled hold can have only one sample, yet spans the whole duration.
   const values = hold ? [p.values[0], p.values[0]] : p.values;
@@ -148,8 +148,8 @@ function draw(
   }
   if (!hold && count > 1) {
     const fill = g.createLinearGradient(0, top, 0, bottom);
-    fill.addColorStop(0, dark ? "#50d5b921" : "#0084761d");
-    fill.addColorStop(1, dark ? "#50d5b904" : "#00847603");
+    fill.addColorStop(0, dark ? "#70c2ff23" : "#1272bd21");
+    fill.addColorStop(1, dark ? "#70c2ff04" : "#1272bd03");
     g.fillStyle = fill;
     const area = new Path2D();
     area.moveTo(xAt(0), bottom);
@@ -187,7 +187,7 @@ function draw(
     const width = Math.min(w - 10, g.measureText(label).width + 24);
     const leftTip = Math.min(w - width - 4, Math.max(4, px - width / 2));
     const topTip = py < top + 40 ? py + 12 : py - 40;
-    g.fillStyle = dark ? "#d3fff6" : "#113846";
+    g.fillStyle = dark ? "#d8efff" : "#113751";
     g.beginPath();
     g.roundRect(leftTip, topTip, width, 28, 5);
     g.fill();

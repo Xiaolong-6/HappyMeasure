@@ -1,9 +1,17 @@
+.planBar,
+.planView {
+  --plan-ink: #126ca9;
+}
+.dark .planBar,
+.dark .planView {
+  --plan-ink: #7ac5ff;
+}
 .planBar strong {
   gap: 8px;
   font-size: 14px;
 }
 .planBar strong svg {
-  color: var(--teal);
+  color: var(--plan-ink);
 }
 .planBar strong small {
   color: var(--mid);
@@ -65,12 +73,12 @@
   content: "";
   width: 20px;
   height: 3px;
-  background: var(--teal);
+  background: var(--plan-ink);
   border-radius: 1px;
 }
 .planKey b {
   font-weight: 550;
-  color: var(--green);
+  color: var(--plan-ink);
   font-family: var(--mono);
 }
 @container (max-width:570px) {

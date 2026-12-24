@@ -155,7 +155,7 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
             Δt <strong>{fmt(delta.t, "s")}</strong>
           </span>
           <span title="Resistance (V/I)B − (V/I)A">
-            ΔR{" "}
+            Δ(V/I){" "}
             <strong>
               {resistanceDeltaText(
                 delta.r,

@@ -57,7 +57,7 @@ export async function inspectTraces(page, capture) {
   await clear();
   const deltas = page.locator(".cursorDeltas");
   await deltas.waitFor({ timeout: 4000 });
-  for (const name of ["ΔV", "ΔI", "Δt", "ΔR"])
+  for (const name of ["ΔV", "ΔI", "Δt", "Δ(V/I)"])
     assert.ok((await deltas.innerText()).includes(name));
   assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
   await row.locator('[title="Show trace"]').click();

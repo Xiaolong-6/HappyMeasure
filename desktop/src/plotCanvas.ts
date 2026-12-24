@@ -211,12 +211,47 @@ export function paint(
     ? " · " + (mode === "VOLT" ? "V" : "I") + " source only"
     : "";
   c.font = "610 " + (font + 1) + "px " + ui;
-  c.fillText(
-    title + " (" + yAxis.unit + ")" + (log ? " · log" : "") + sourceNote,
-    inset,
-    compact ? 14 : 16,
-    headingWidth,
-  );
+  const axisTitle =
+    title + " (" + yAxis.unit + ")" + (log ? " · log" : "") + sourceNote;
+  const titleY = compact ? 14 : 16;
+  c.fillText(axisTitle, inset, titleY, headingWidth);
+  // A selected but hidden trace can own the meter and CSV action. Identify
+  // the actual series here, including when a search popup covers the legend.
+  const focus =
+    matching.find((t) => t.id === options.selectedId) ?? matching[0];
+  const room = headingWidth - c.measureText(axisTitle).width - 20;
+  if (focus && room > 55) {
+    const edge = inset + headingWidth;
+    const suffix = matching.length > 1 ? "  +" + (matching.length - 1) : "";
+    const tag = "#" + (focus.no ?? focus.id);
+    c.font = "600 " + font + "px " + ui;
+    const fits = (s: string) => c.measureText(s).width + 18 <= room;
+    const short = tag + suffix;
+    const prefix = (fits("Plotted  " + short) ? "Plotted  " : "") + tag;
+    let label = prefix + suffix;
+    const letters = Array.from(focus.name.slice(0, 112)).slice(0, 55);
+    let name = letters.join("");
+    if (name && fits(prefix + "  ·  0000…" + suffix)) {
+      let cut = name.length !== focus.name.length;
+      while (
+        name &&
+        !fits(prefix + "  ·  " + name + (cut ? "…" : "") + suffix)
+      ) {
+        letters.pop();
+        name = letters.join("");
+        cut = true;
+      }
+      if (name) label = prefix + "  ·  " + name + (cut ? "…" : "") + suffix;
+    }
+    const labelWidth = c.measureText(label).width;
+    if (fits(label)) {
+      c.textAlign = "right";
+      c.fillStyle = ink.fg;
+      c.fillText(label, edge, titleY);
+      c.fillStyle = focus.color;
+      c.fillRect(edge - labelWidth - 18, titleY - 1.5, 12, 3);
+    }
+  }
   c.textAlign = "center";
 
   const pixelKey = [left, dx, extent.x.lo, width].join("/");

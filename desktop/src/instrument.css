@@ -466,3 +466,40 @@ footer {
     font-size: min(3.83vw, 39px);
   }
 }
+.nextHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 17px;
+}
+.nextHeading label {
+  white-space: nowrap;
+}
+.nextHeading .reviewWiring {
+  color: var(--mid);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1;
+  background: none;
+  padding: 0 6px;
+  height: 20px;
+  border-radius: 3px;
+  border: 1px solid var(--edge);
+}
+.nextHeading .reviewWiring:hover:not(:disabled) {
+  background: var(--mint);
+  color: var(--green);
+}
+@media (max-width: 980px) {
+  .nextHeading {
+    gap: 6px;
+  }
+  .nextHeading label {
+    letter-spacing: 0.5px;
+  }
+  .nextHeading .reviewWiring {
+    font-size: 10.8px;
+    padding: 0 3px;
+    height: 17px;
+  }
+}

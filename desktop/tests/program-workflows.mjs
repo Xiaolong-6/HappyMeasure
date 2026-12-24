@@ -47,6 +47,23 @@ export async function inspectProgram(page, capture) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 800, height: 600 });
   await close.waitFor();
+  // Reviewing a different wiring draft must not relabel the old trace.
+  const wiring = ui(".reviewWiring");
+  const recorded = await ui(".meter .identity .subMeter").innerText();
+  await wiring.click();
+  const terminal = ui(".setupRouting select");
+  await ui(".setupRouting select:focus").waitFor({ timeout: 3000 });
+  assert.ok(await terminal.evaluate((el) => document.activeElement === el));
+  const originalTerminal = await terminal.inputValue();
+  const draftTerminal = originalTerminal === "REAR" ? "FRON" : "REAR";
+  await terminal.selectOption(draftTerminal);
+  assert.match(
+    await wiring.innerText(),
+    draftTerminal === "FRON" ? /Front/ : /Rear/,
+  );
+  assert.equal(await ui(".meter .identity .subMeter").innerText(), recorded);
+  await terminal.selectOption(originalTerminal);
+  await ui(".start:enabled").waitFor();
   assert.ok(await ui(".readingPane").isHidden());
   await close.click();
   assert.ok(await held.isVisible());

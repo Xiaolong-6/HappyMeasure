@@ -189,11 +189,16 @@ function TraceExport({ b }: { b: Bench }) {
       <button
         title="Export selected CSV"
         className="export-selected"
-        aria-label={"Export selected trace " + t.no + " as CSV"}
+        aria-label={
+          "Export selected trace " +
+          t.no +
+          " as CSV" +
+          (t.visible ? "" : " (hidden)")
+        }
         disabled={!t?.points.length || locked || !!t.recovering}
         onClick={() => save([t])}
       >
-        <Download />
+        {t.visible ? <Download /> : <EyeOff />}
         <span>
           Export <span className="scopeId">#{t.no}</span>
         </span>

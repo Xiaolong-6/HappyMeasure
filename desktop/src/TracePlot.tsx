@@ -74,18 +74,24 @@ function mount(
     }
   }
 
-  // At most one paint per animation frame. Cursor-only changes touch the
-  // overlay canvas, which is intentionally excluded from image export.
+  // Coalesce updates until the next frame. A press must see the committed
+  // traces even if the frame after a view or visibility change is pending.
+  function flushPaint() {
+    if (!repaint) return false;
+    repaint = false;
+    chart = paint(base, overlay, options, zoom);
+    return true;
+  }
+  // Cursor-only changes touch the overlay, excluded from image export.
   function request(full = false) {
     if (disposed) return;
     repaint ||= full;
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      if (repaint) chart = paint(base, overlay, options, zoom);
+      const painted = flushPaint();
       if (pointer) broadcast(chart?.cursor(pointer));
-      else if (repaint) chart?.cursor(null, linked);
-      repaint = false;
+      else if (painted) chart?.cursor(null, linked);
     });
   }
   function position(event: MouseEvent) {
@@ -99,8 +105,10 @@ function mount(
     broadcast();
   }
   function down(event: PointerEvent) {
-    if (!chart || event.button !== 0 || drag) return;
+    if (event.button !== 0 || drag) return;
     if (options.scrollable && event.pointerType === "touch") return;
+    if (flushPaint()) chart?.cursor(null, linked);
+    if (!chart) return;
     const from = position(event);
     if (!chart.inside(from)) return;
     leave();
@@ -224,6 +232,9 @@ const fill = {
 
 export function TracePlot(props: PlotProps) {
   const { canvasRef, view, traces } = props;
+  const plotted = traces.filter(
+    (t) => t.points.length && t.mode === (props.sourceMode ?? traces[0]?.mode),
+  );
   const overlay = useRef<HTMLCanvasElement>(null);
   const [manual, setManual] = useState(false);
   const chart = useRef<ReturnType<typeof mount> | undefined>(undefined);
@@ -247,8 +258,15 @@ export function TracePlot(props: PlotProps) {
         aria-label={
           view +
           " plot. " +
-          traces
-            .map((t) => t.name + " (" + t.points.length + " points)")
+          plotted
+            .map(
+              (t) =>
+                (t.no ? "Trace " + t.no + " · " : "") +
+                t.name +
+                " (" +
+                t.points.length +
+                " points)",
+            )
             .join(", ")
         }
       />
