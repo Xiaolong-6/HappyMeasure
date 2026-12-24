@@ -13,7 +13,9 @@ This document defines staged real-hardware validation. Simulator, mock serial, C
 
 ## Level 0A — Built-in Hardware Diagnostics
 
-Enable **Settings → Show developer tools** and choose **Run Hardware Diagnostics...**.
+In the React preview, disconnect the active session and reopen **Hardware → Serial instrument**. Select the intended port and baud rate. Run **Hardware diagnostics** only after the no-DUT check. **Save summary** exports version, recognized model, local time, baud and check statuses. Review the detailed local result for warnings and manual checks. This summary covers Level 0A only.
+
+In the classic desktop, enable **Settings → Show developer tools** and choose **Run Hardware Diagnostics...**.
 
 The diagnostic is intentionally narrow. It verifies communication/identity and output-off state behind an explicit no-DUT gate. It must not reset/configure the SMU, issue `READ?`, set a source value, start a measurement or enable source output.
 

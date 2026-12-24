@@ -6,6 +6,10 @@ The measurement process owns the full trace until it is removed or the process e
 
 If shutdown is unconfirmed after a disconnect, choose **Review shutdown** in the footer. The warning remains available while reviewing the trace. A late serial reply cannot resolve an out-of-sequence shutdown check. Record a manual check only after confirming the state on the instrument.
 
+### Interrupted CSV operations
+
+The desktop loads each input as a group. If a data page fails validation, the client discards the new group and requests removal of the new engine copies. Reopen the original file if needed. The engine cleans up a staged upload on abort or session shutdown. Check free space in the temporary folder if staging fails. A failed native export leaves the original destination intact. Retry in a writable location after resolving the error.
+
 ### When closing is blocked
 
 Closing the main window asks the engine to stop and join the worker, disconnect and check for unresolved problems. A negative acknowledgement leaves the engine pipe open. The main window returns to recovery review. Closing the separate front panel has no effect on acquisition.

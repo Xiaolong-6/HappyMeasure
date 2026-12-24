@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from keith_ivt.data.dataset_store import DatasetStore
+from keith_ivt.data.exporters import write_csv_stream
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.instrument.simulator import SimulatedKeithley, debug_model_names
@@ -19,6 +20,7 @@ from keith_ivt.services.serial_discovery import (
 from keith_ivt.version import VERSION
 
 from . import storage
+from .transfer import CsvFrames, Upload, sample_page
 from .tools import diagnostic, migrate, updates
 from .config import decode_config, preview
 from .run import ACTIVE, Run, verify_off
@@ -40,6 +42,7 @@ class Session:
         self.latest: Run | None = None
         self.store = DatasetStore()
         self.output_alert = ""
+        self._upload: Upload | None = None
         self._pending_import: list[SweepResult] = []
         self._pending_export: tuple[str, ...] = ()
 
@@ -61,12 +64,20 @@ class Session:
             finally:
                 meter.close()
 
+    def _discard_upload(self) -> None:
+        old, self._upload = self._upload, None
+        if old is not None:
+            old.close()
+
     def shutdown(self) -> None:
         run = self.latest
         if run and run.worker:
             run.request("stop", {})
             run.worker.join()
-        self._disconnect()
+        try:
+            self._disconnect()
+        finally:
+            self._discard_upload()
 
     def _unwritten(self) -> list[dict[str, str]]:
         return [
@@ -120,7 +131,7 @@ class Session:
         if (config.fast_acquisition or config.custom_acquisition) and not self.fast:
             raise ValueError("Fast and Custom require a validated MODEL 2401 or simulator.")
         total = preview(config)["total"]
-        trace = self.store.add_result(SweepResult(config, []))
+        trace = self.store.add_result(SweepResult(config, storage.new_points()))
         run = Run(trace, total)
         run.auto_backup = msg.get("autoBackup") is not False
         try:
@@ -169,7 +180,7 @@ class Session:
             )
         return {"runs": runs}
 
-    def dispatch(self, msg: dict[str, Any]) -> dict[str, Any]:
+    def dispatch(self, msg: dict[str, Any], *, frames: CsvFrames | None = None) -> dict[str, Any]:
         op = msg["op"]
         if op == "shutdown":
             self.shutdown()
@@ -218,12 +229,25 @@ class Session:
             return preview(decode_config(msg["config"]))
         if op == "start":
             return self._start(decode_config(msg["config"]), msg)
-        if op == "export":
+        if op == "sample_page":
+            run = self._find(msg["runId"])
+            if run.worker is not None:
+                raise ValueError("Use polling for acquired data.")
+            return sample_page(run.id, run.result, msg.get("offset", 0))
+        if op in ("export", "export_stream"):
             self._pending_export = ()
             ids = msg.get("runIds")
             if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
                 raise ValueError("Select traces to export.")
-            text = storage.export_csv([self._find(i).result for i in ids])
+            results = [self._find(i).result for i in ids]
+            if op == "export_stream":
+                if frames is None:
+                    raise ValueError("Missing native CSV stream.")
+                write_csv_stream(results, frames)
+                frames.flush()
+                self._pending_export = tuple(ids)
+                return {"bytes": frames.sent}
+            text = storage.export_csv(results)
             self._pending_export = tuple(ids)
             return {"csv": text}
         if op == "backup":
@@ -252,27 +276,49 @@ class Session:
             return {}
         if op == "backups":
             return {"names": storage.list_backups(self.folder)}
-        if op in ("restore", "import"):
+        if op == "import_begin":
+            self._discard_upload()
             self._pending_import = []
-            results = (
-                storage.restore(self.folder, msg["name"])
-                if op == "restore"
-                else storage.import_csv(msg["csv"])
-            )
+            self._upload = Upload(msg["size"])
+            return {"token": self._upload.token}
+        if op in ("import_block", "import_abort", "import_finish"):
+            upload = self._upload
+            if upload is None or upload.token != msg.get("token"):
+                raise ValueError("Unexpected upload token.")
+            if op == "import_abort":
+                self._discard_upload()
+                return {}
+            if op == "import_block":
+                try:
+                    return {"received": upload.append(msg["offset"], msg["data"])}
+                except Exception:
+                    self._discard_upload()
+                    raise
+            try:
+                results = upload.finish()
+            finally:
+                self._discard_upload()
+        if op in ("restore", "import", "import_finish"):
+            self._pending_import = []
+            if op == "restore":
+                results = storage.restore(self.folder, msg["name"])
+            elif op == "import":
+                results = storage.import_csv(msg["csv"])
             if msg.get("review") is True and self.runs:
-                known = {storage.trace_identity(r.result) for r in self.runs.values()}
-                exact = sum(storage.trace_identity(r) in known for r in results)
-                if exact:
+                matches = storage.duplicate_indices([r.result for r in self.runs.values()], results)
+                if matches:
                     self._pending_import = results
-                    return {"duplicates": exact, "runs": []}
+                    return {"duplicates": len(matches), "runs": []}
             return self._register(results)
         if op == "resolve_import":
             incoming, self._pending_import = self._pending_import, []
             if not incoming or msg.get("action") == "cancel":
                 return {"runs": []}
             if msg.get("action") == "skip":
-                known = {storage.trace_identity(r.result) for r in self.runs.values()}
-                incoming = [r for r in incoming if storage.trace_identity(r) not in known]
+                matches = storage.duplicate_indices(
+                    [r.result for r in self.runs.values()], incoming
+                )
+                incoming = [r for i, r in enumerate(incoming) if i not in matches]
             elif msg.get("action") != "keep":
                 raise ValueError("Choose whether to import duplicates.")
             return self._register(incoming)

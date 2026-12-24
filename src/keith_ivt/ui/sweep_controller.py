@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 import queue
 import threading
 import time
@@ -269,7 +270,7 @@ class SweepControllerMixin(UiMixinTyping):
                 self._redraw_all_plots(live_only=True)
         self.root.after(35 if processed >= max_messages else 100, self._process_queue)
 
-    def _retain_last_reading(self, config: SweepConfig, points: list[SweepPoint]) -> None:
+    def _retain_last_reading(self, config: SweepConfig, points: Sequence[SweepPoint]) -> None:
         """A terminal message can share a batch with the very last point."""
         self._readout_config = config
         self._last_source_value = points[-1].source_value if points else None

@@ -13,6 +13,7 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
 | `Setup.tsx`, `model.ts` | Keep draft values distinct from normalized base-unit snapshots and reject a stale preview after an edit. |
+| `transfers.ts`, `samples.ts` | Send bounded CSV blocks, validate imported sample pages and publish three Float64 columns. Live samples append directly from ordinary poll replies. |
 | `Monitor.tsx`, `Header.tsx` | Present active timing, source provenance and output state from existing snapshots. Scan appended time intervals incrementally without serial queries. |
 | `comparison.ts`, `CompareSettings.tsx` | Compare recorded initial configurations and active draft values in base units. Preserve missing fields and keep reference selection separate from draft origin. |
 | `Workspace.tsx`, `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts` | Select compatible axes, project and reduce for display, render on animation frames and separate cursor overlays from PNG export. |
@@ -20,9 +21,11 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |
 | `src/happymeasure/engine/session.py`, `config.py` | Own connection identity, capability checks, validated plans, the trace registry, pending import review and unresolved recovery state. |
-| `run.py`, `storage.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
+| `run.py`, `storage.py`, `transfer.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
 
-CSV exports use the same stream writers as the on-disk recovery files. The native Save As path selects the destination and retrieves the serialized text directly from the engine without sending a large array of bytes through React. Only the main WebView invokes the engine. The panel receives snapshots over a per-session `BroadcastChannel`. It does not start another measurement process or open a device. A stale snapshot invalidates its output display. The main window ignores control requests for a previous run.
+The desktop engine stores triples in an append-only packed buffer. Live acquisition also retains per-reading timestamps. The classic desktop keeps its list-based storage. A stored trace can be transferred as little-endian triples only while idle. Reading a page copies a bounded prefix without pinning a growing buffer. The browser borrows source, reading and time columns for linear views. Derived views allocate only their transformed values.
+
+CSV exports use the same stream writers as the on-disk recovery files. The native Save As path selects the destination and receives ordered UTF-8 chunks directly from the engine. Rust checks the byte count, syncs and atomically persists the selected destination. A failed disk write drains the remaining pipe frames before another command. Only the main WebView invokes the engine. The panel receives snapshots over a per-session `BroadcastChannel`. It does not start another measurement process or open a device. A stale snapshot invalidates its output display. The main window ignores control requests for a previous run.
 
 The worker appends accepted samples to a fresh `SweepResult`. The UI requests contiguous slices and catches up independently of rendering. Display windows, pixel reduction, cursor movement and plot visibility cannot change the saved readings. The acquisition loop has no UI callback that waits for rendering or pipe output. The [desktop guide](REACT_DESKTOP.md) owns the protocol and operator workflow.
 

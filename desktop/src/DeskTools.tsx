@@ -164,7 +164,8 @@ export function Appearance({ b }: Props) {
 }
 export function Diagnostic({ b, c }: Props & { c: Config }) {
   const [confirmed, confirm] = useState(false);
-  const [report, set] = useState("");
+  type Result = { report: string; status: string; summary: object };
+  const [result, set] = useState<Result>();
   return (
     <details>
       <summary>Hardware diagnostics</summary>
@@ -185,20 +186,46 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
             disabled={!confirmed || !c.port || b.busy}
             onClick={() =>
               b.guard(async () => {
-                set("");
+                set(undefined);
                 confirm(false);
-                const r = await call<{ report: string }>("diagnostic", {
+                const r = await call<Result>("diagnostic", {
                   port: c.port,
                   baud: c.baud_rate,
                   noDut: confirmed,
+                  includeSummary: true,
                 });
-                set(r.report);
+                set(r);
               })
             }
           >
             Run diagnostics
           </button>
-          {report && <pre>{report}</pre>}
+          {result && (
+            <>
+              <div className="between">
+                <strong>Communication · {result.status}</strong>
+                <button
+                  className="outline"
+                  disabled={b.busy}
+                  onClick={() =>
+                    b.guard(async () => {
+                      await b.download(
+                        "HappyMeasure-diagnostics.json",
+                        JSON.stringify(result.summary, null, 2),
+                      );
+                    })
+                  }
+                >
+                  Save summary
+                </button>
+              </div>
+              <p className="muted">
+                The summary omits the serial number, port and raw messages. No
+                measurement or accuracy check was performed.
+              </p>
+              <pre>{result.report}</pre>
+            </>
+          )}
         </>
       )}
     </details>

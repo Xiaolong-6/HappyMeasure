@@ -66,13 +66,25 @@ try {
 
     # The packaged WebView must mount React and round-trip through the
     # actual Tauri transport. A splash screen or blocking error dialog fails.
+    $Scale = Join-Path (Resolve-Path $Screens).Path "native-scale.json"
+    $env:HAPPYMEASURE_PROBE_RESULT = $Scale
     $Window = Start-Process -FilePath $App -ArgumentList "--ui-self-test" -PassThru
-    if (-not $Window.WaitForExit(60000)) {
+    if (-not $Window.WaitForExit(150000)) {
         Stop-Process -Id $Window.Id -Force -ErrorAction SilentlyContinue
-        throw "WebView did not complete the two-window simulator and recovery check within 60 seconds."
+        throw "WebView did not complete the two-window simulator and recovery check within 150 seconds."
     }
     if ($Window.ExitCode -ne 0) {
         throw "WebView recovery test failed with exit code $($Window.ExitCode)."
+    }
+    Remove-Item Env:HAPPYMEASURE_PROBE_RESULT
+    $Measured = Get-Content -LiteralPath $Scale -Raw | ConvertFrom-Json
+    if ($Measured.rows -ne 1000000 -or $Measured.import_to_draw_ms -le 0) {
+        throw "Missing packaged million-point verification."
+    }
+    Write-Host "HM_NATIVE_SCALE $(Get-Content -LiteralPath $Scale -Raw)"
+    $Endurance = & "dist\HappyMeasure\HappyMeasure.Engine.exe" --endurance replay 2
+    if ($LASTEXITCODE -or (($Endurance -join [Environment]::NewLine | ConvertFrom-Json).verified_rows -ne 240)) {
+        throw "The packaged synthetic endurance command failed."
     }
     Write-Host "Packaged React + WebView2 panel, rejected close, recovery CSV, native CSV export and clean shutdown passed."
 } finally {

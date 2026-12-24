@@ -1,6 +1,8 @@
 // Inputs are always SI values in acquisition order. Projection and reduction never
 // mutate them. Preserve index correspondence through discontinuities (NaN).
-export type XYPoint = [number, number, number];
+import type { Samples, XYPoint } from "./samples";
+export type { XYPoint } from "./samples";
+type Points = Samples | XYPoint[];
 export type PlotView = "Linear" | "Log" | "V/I" | "dV/dI" | "Time";
 export interface PlotTrace {
   id: string;
@@ -8,7 +10,7 @@ export interface PlotTrace {
   name: string;
   color: string;
   mode: "VOLT" | "CURR";
-  points: XYPoint[];
+  points: Points;
 }
 export interface Series {
   trace: PlotTrace;
@@ -19,6 +21,8 @@ export interface Series {
   view: PlotView;
   useIndex: boolean;
   limits: { xl: number; xh: number; yl: number; yh: number };
+  beforeLast?: Series["limits"];
+  extrema?: Extrema;
 }
 
 // Changing selection may switch source dimensions, but it must not reorder a
@@ -29,30 +33,34 @@ export function plotMode(traces: PlotTrace[], preferred: PlotTrace["mode"]) {
   return traces.find((t) => t.points.length)?.mode ?? preferred;
 }
 
-// Acquisition and import append immutable triples to a fresh array per run.
+// Acquisition and import append immutable samples to a fresh store per run.
 // Validate the full timeline, including samples outside Last N, only once.
-const timelines = new WeakMap<XYPoint[], { checked: number; issue?: string }>();
+const timelines = new WeakMap<Points, { checked: number; issue?: string }>();
 
-export function timingIssue(points: XYPoint[]): string | undefined {
+export function timingIssue(points: Points): string | undefined {
   let state = timelines.get(points);
   if (!state || state.checked > points.length) {
     state = { checked: 0 };
     timelines.set(points, state);
   }
+  if (state.issue || state.checked === points.length) return state.issue;
+  const times = Array.isArray(points) ? undefined : points.elapsed;
+  let previous = state.checked ? points.at(state.checked - 1)![2] : -Infinity;
   while (!state.issue && state.checked < points.length) {
     const i = state.checked++;
-    const time = points[i][2];
+    const time = times ? times[i] : points.at(i)![2];
     if (!Number.isFinite(time) || time < 0) state.issue = "Invalid time";
-    else if (i && time < points[i - 1][2]) state.issue = "Time reversed";
-    else if (i && time === points[i - 1][2])
+    else if (time < previous) state.issue = "Time reversed";
+    else if (time === previous)
       state.issue = time === 0 ? "Timing unavailable" : "Repeated time";
+    previous = time;
   }
   return state.issue;
 }
 
-export function sampleRate(points: XYPoint[]) {
+export function sampleRate(points: Points) {
   if (points.length < 2 || timingIssue(points)) return null;
-  const elapsed = points.at(-1)![2] - points[0][2];
+  const elapsed = points.at(-1)![2] - points.at(0)![2];
   if (!(elapsed > 0) || !Number.isFinite(elapsed)) return null;
   const hz = (points.length - 1) / elapsed;
   return Number.isFinite(hz) ? hz : null;
@@ -66,7 +74,7 @@ export function needsPointIndex(traces: PlotTrace[], mode: PlotTrace["mode"]) {
       m === mode &&
       points.length > 0 &&
       (points.length === 1
-        ? points[0][2] === 0 || !!timingIssue(points)
+        ? points.at(0)![2] === 0 || !!timingIssue(points)
         : sampleRate(points) == null),
   );
 }
@@ -81,23 +89,33 @@ export function difference(hits: { no: string; value: number }[]) {
 // The source trajectory separates forward and reverse branches. For a
 // voltage sweep, measured current must also be locally invertible to obtain
 // dV/dI. A duplicate or reversal in either coordinate breaks the line.
-function resistance(points: XYPoint[], j: number, v: number, a: number) {
-  const p = points[j],
-    l = points[j - 1],
-    r = points[j + 1];
-  if (!l || !r) {
-    const q = l ?? r;
-    return !q || p[0] === q[0] || p[a] === q[a]
+function resistance(
+  source: Float64Array,
+  voltage: Float64Array,
+  current: Float64Array,
+  j: number,
+) {
+  if (!j || j === source.length - 1) {
+    const k = j ? j - 1 : 1;
+    return k >= source.length ||
+      source[j] === source[k] ||
+      current[j] === current[k]
       ? NaN
-      : (q[v] - p[v]) / (q[a] - p[a]);
+      : (voltage[k] - voltage[j]) / (current[k] - current[j]);
   }
-  const left = p[a] - l[a],
-    right = r[a] - p[a];
+  const left = current[j] - current[j - 1],
+    right = current[j + 1] - current[j];
   if (!left || !right || left < 0 !== right < 0) return NaN;
-  if (p[0] === l[0] || r[0] === p[0] || p[0] < l[0] !== r[0] < p[0]) return NaN;
+  if (
+    source[j] === source[j - 1] ||
+    source[j] === source[j + 1] ||
+    source[j] < source[j - 1] !== source[j + 1] < source[j]
+  )
+    return NaN;
   // Unequal steps require the derivative of the local three-point quadratic.
   return (
-    (right * ((p[v] - l[v]) / left) + left * ((r[v] - p[v]) / right)) /
+    (right * ((voltage[j] - voltage[j - 1]) / left) +
+      left * ((voltage[j + 1] - voltage[j]) / right)) /
     (left + right)
   );
 }
@@ -105,7 +123,7 @@ function resistance(points: XYPoint[], j: number, v: number, a: number) {
 // A held Time view has a fixed domain while the live Last N window advances.
 // Keep one neighbour on each side so clipped line segments remain continuous.
 export function timeWindow(
-  points: XYPoint[],
+  points: Points,
   lastN: number,
   useIndex: boolean,
   held?: Range,
@@ -119,7 +137,7 @@ export function timeWindow(
       hi = end;
     while (lo < hi) {
       const i = (lo + hi) >>> 1;
-      if (points[i][2] < target) lo = i + 1;
+      if (points.at(i)![2] < target) lo = i + 1;
       else hi = i;
     }
     return lo;
@@ -130,8 +148,22 @@ export function timeWindow(
   };
 }
 
-// Extend a displayed time history without reallocating and rescanning the
-// entire trace on every poll. Older views retain their original length.
+// Plain triple arrays are also accepted by the standalone plotting API.
+// Desktop traces already hold columns and lend their buffers to the renderer.
+function columns(points: Points) {
+  if (!Array.isArray(points)) return points;
+  const source = new Float64Array(points.length);
+  const measured = new Float64Array(points.length);
+  const elapsed = new Float64Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    source[i] = points[i][0];
+    measured[i] = points[i][1];
+    elapsed[i] = points[i][2];
+  }
+  return { source, measured, elapsed };
+}
+
+// Only synthetic indices and transformed ordinates need extra storage.
 function extend(previous: Float64Array | undefined, length: number) {
   if (!previous) return new Float64Array(length);
   if (previous.buffer.byteLength >= length * Float64Array.BYTES_PER_ELEMENT)
@@ -157,33 +189,49 @@ export function project(
       ? timeWindow(points, lastN, useIndex, held)
       : { start: 0, end: points.length };
   const prefix =
-    view === "Time" &&
-    previous?.view === "Time" &&
+    previous?.view === view &&
     previous.useIndex === useIndex &&
     previous.trace.points === points &&
+    previous.trace.mode === mode &&
     previous.start === start &&
     previous.x.length < end - start
       ? previous
       : undefined;
-  const x = extend(prefix?.x, end - start);
-  const y = extend(prefix?.y, x.length);
-  const limits = prefix
-    ? { ...prefix.limits }
+  const { source, measured, elapsed } = columns(points);
+  const length = end - start;
+  const indexed = view === "Time" && useIndex;
+  const x = indexed
+    ? extend(prefix?.x, length)
+    : (view === "Time" ? elapsed : source).subarray(start, end);
+  const y =
+    view === "Linear" || view === "Time"
+      ? measured.subarray(start, end)
+      : extend(prefix?.y, length);
+  const differential = view === "dV/dI";
+  // A new neighbour changes the previous endpoint's one-sided derivative.
+  // Resume from the last stable limits and recompute that one endpoint.
+  const prior = differential ? prefix?.beforeLast : prefix?.limits;
+  const limits = prior
+    ? { ...prior }
     : { xl: Infinity, xh: -Infinity, yl: Infinity, yh: -Infinity };
-  const v = mode === "VOLT" ? 0 : 1;
-  const a = 1 - v;
+  let beforeLast: Series["beforeLast"];
+  const voltage = mode === "VOLT" ? source : measured;
+  const current = mode === "VOLT" ? measured : source;
   let monotone = prefix?.monotone ?? true;
-  for (let i = prefix?.x.length ?? 0; i < x.length; ++i) {
+  const first = Math.max(0, (prefix?.x.length ?? 0) - (differential ? 1 : 0));
+  for (let i = first; i < length; ++i) {
     const j = i + start;
-    const point = points[j];
-    x[i] = view === "Time" ? (useIndex ? j + 1 : point[2]) : point[0];
+    if (indexed) x[i] = j + 1;
     if (i && (x[i] === x[i - 1] || x[i] < x[i - 1] !== x[1] < x[0]))
       monotone = false;
     if (view === "Log")
-      y[i] = point[1] === 0 ? NaN : Math.log10(Math.abs(point[1]));
-    else if (view === "V/I") y[i] = point[a] === 0 ? NaN : point[v] / point[a];
-    else if (view === "dV/dI") y[i] = resistance(points, j, v, a);
-    else y[i] = point[1];
+      y[i] = measured[j] === 0 ? NaN : Math.log10(Math.abs(measured[j]));
+    else if (view === "V/I")
+      y[i] = current[j] === 0 ? NaN : voltage[j] / current[j];
+    else if (differential) {
+      if (i === length - 1) beforeLast = { ...limits };
+      y[i] = resistance(source, voltage, current, j);
+    }
     // Retain the source range even across undefined derivative or V/I values.
     if (!Number.isFinite(x[i])) continue;
     limits.xl = Math.min(limits.xl, x[i]);
@@ -192,7 +240,18 @@ export function project(
     limits.yl = Math.min(limits.yl, y[i]);
     limits.yh = Math.max(limits.yh, y[i]);
   }
-  return { trace, x, y, start, monotone, limits, view, useIndex };
+  return {
+    trace,
+    x,
+    y,
+    start,
+    monotone,
+    limits,
+    beforeLast,
+    view,
+    useIndex,
+    extrema: prefix?.extrema,
+  };
 }
 
 export interface Range {
@@ -234,12 +293,49 @@ export function bounds(series: Series[], view: PlotView): Extent | null {
     : { x: pad(xl, xh, 0.035), y: pad(yl, yh, 0.07, view === "Log") };
 }
 
+// A long monotone trace changes pixel scale as its history grows. Reuse
+// extrema in finite blocks contained entirely in one pixel. Always inspect
+// boundaries, gaps and the mutable last derivative sample individually.
+const BLOCK = 64;
+type Extrema = { pairs: Int32Array; blocks: number };
+function blockExtrema(s: Series) {
+  if (s.y.length < 65536 || (!s.monotone && s.limits.xl !== s.limits.xh))
+    return;
+  const { y } = s;
+  const count = Math.floor((y.length - 1) / BLOCK);
+  const cache = (s.extrema ??= { pairs: new Int32Array(count * 2), blocks: 0 });
+  if (cache.pairs.length < count * 2) {
+    const next = new Int32Array(Math.ceil(count * 1.25) * 2);
+    next.set(cache.pairs);
+    cache.pairs = next;
+  }
+  for (; cache.blocks < count; ++cache.blocks) {
+    const start = cache.blocks * BLOCK;
+    let low = start,
+      high = start;
+    for (let j = start; j < start + BLOCK; j++) {
+      if (!Number.isFinite(y[j])) {
+        low = -1;
+        break;
+      }
+      if (y[j] < y[low]) low = j;
+      if (y[j] > y[high]) high = j;
+    }
+    cache.pairs[2 * cache.blocks] = low;
+    cache.pairs[2 * cache.blocks + 1] = high;
+  }
+  return cache.pairs;
+}
+
 // Min/max plus first and last of each consecutive pixel column, emitted in
 // acquisition order. A turn in a sweep or an undefined point breaks a bucket.
 export function envelope(
-  { x, y }: Series,
+  series: Series,
   scale: (v: number) => number,
 ): number[] {
+  const { x, y } = series;
+  if (series.limits.yl === Infinity) return [];
+  const pairs = blockExtrema(series);
   const result: number[] = [];
   let i = 0;
   while (i < x.length) {
@@ -254,6 +350,22 @@ export function envelope(
         Number.isFinite(y[i]) &&
         Math.floor(scale(x[i])) === column
       ) {
+        if (
+          pairs &&
+          i % BLOCK === 0 &&
+          i + BLOCK < x.length &&
+          Math.floor(scale(x[i + BLOCK - 1])) === column
+        ) {
+          const at = (i / BLOCK) * 2;
+          const min = pairs[at],
+            max = pairs[at + 1];
+          if (min >= 0) {
+            if (y[min] < y[low]) low = min;
+            if (y[max] > y[high]) high = max;
+            i += BLOCK;
+            continue;
+          }
+        }
         if (y[i] < y[low]) low = i;
         if (y[i] > y[high]) high = i;
         ++i;
@@ -370,7 +482,8 @@ export type CursorPins = { id: string; a: number; b?: number };
 const finite = (n: number) => (Number.isFinite(n) ? n : null);
 
 export function cursorValues(trace: PlotTrace, index: number) {
-  const p = trace.points[index];
+  if (index < 0 || !Number.isInteger(index)) return;
+  const p = trace.points.at(index);
   if (!p) return;
   const v = finite(p[trace.mode === "VOLT" ? 0 : 1]);
   const i = finite(p[trace.mode === "VOLT" ? 1 : 0]);

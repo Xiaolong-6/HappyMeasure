@@ -6,7 +6,7 @@ import type {
   RangeEvent,
   PauseEvent,
 } from "./model";
-import type { XYPoint } from "./TracePlot";
+import type { Samples, XYPoint } from "./samples";
 export type Chunk = {
   runId: string;
   points: XYPoint[];
@@ -68,7 +68,7 @@ export async function call<T = void>(
   if (!reply.ok) throw Error(reply.error || "Command failed.");
   return reply.data;
 }
-export function append(points: XYPoint[], runId: string, batch: Chunk) {
+export function append(points: Samples, runId: string, batch: Chunk) {
   if (
     batch.runId !== runId ||
     batch.offset !== points.length ||
@@ -76,7 +76,7 @@ export function append(points: XYPoint[], runId: string, batch: Chunk) {
     (!batch.points.length && batch.count > batch.offset)
   )
     throw Error("Trace sequence mismatch. Check the recovery file.");
-  for (const point of batch.points) points.push(point);
+  points.append(batch.points);
 }
 export async function saveFile(name: string, data: string | Blob) {
   const bytes = Array.from(

@@ -26,6 +26,8 @@ import {
   type Recovery,
 } from "./model";
 import type { PlotView } from "./TracePlot";
+import { Samples } from "./samples";
+import { loadTraces, upload } from "./transfers";
 
 type AdaptiveEditor = { textMode: boolean; segments: string };
 
@@ -274,7 +276,7 @@ export function useBench() {
       visible: true,
       config: c,
       total,
-      points: [],
+      points: new Samples(),
       state: "running",
     };
   }
@@ -462,17 +464,17 @@ export function useBench() {
   };
   const ingest = (
     op: "import" | "restore" | "resolve_import",
-    args: Record<string, string>,
+    args: { file?: File; name?: string; action?: string },
   ) =>
     guard(async () => {
       if (active) return;
       if (op !== "resolve_import")
         inputSource.current = op === "restore" ? "Backup" : "CSV";
       setLoading("Checking CSV…");
-      const { runs: list, duplicates } = await call<Imported>(op, {
-        ...args,
-        review: true,
-      });
+      const { runs: list, duplicates } =
+        op === "import" && args.file
+          ? await upload(args.file, setLoading)
+          : await call<Imported>(op, { ...args, review: true });
       if (duplicates) {
         setDuplicates(duplicates);
         open("Import review");
@@ -484,47 +486,31 @@ export function useBench() {
         return;
       }
       const received: Trace[] = [];
-      const totalRows = list.reduce((n, x) => n + x.count, 0);
-      let loaded = 0,
-        shown = -1;
-      for (const item of list) {
-        const t = trace(
-          item.runId,
-          { ...defaults, ...item.config },
-          item.total,
-        );
-        while (t.points.length < item.count) {
-          const b = await call<Chunk>("poll", {
-            runId: t.id,
-            offset: t.points.length,
-          });
-          if (b.count !== item.count)
-            throw Error("Imported trace length changed.");
-          append(t.points, t.id, b);
-          loaded += b.points.length;
-          // Changing the label on every 2,048-point slice can cost more
-          // time than decoding the slice on a densely populated workspace.
-          const step = Math.floor((loaded * 50) / totalRows);
-          if (step !== shown && totalRows > 8192) {
-            shown = step;
-            setLoading(
-              "Loading " + num(loaded) + " / " + num(totalRows) + " points",
-            );
-          }
-        }
-        t.state = item.state || "unknown";
-        t.loadedFrom = inputSource.current;
-        t.knownSettings = item.knownSettings;
-        t.configIssue = item.configIssue;
-        t.warning = item.warning;
-        t.error = item.error;
-        t.name = item.name;
-        t.started = item.started;
-        t.rangeEvents = item.rangeEvents;
-        t.pauseEvents = item.pauseEvents;
-        t.elapsedBasis = item.elapsedBasis;
-        received.unshift(t);
-      }
+      await loadTraces(
+        list,
+        (item) => {
+          const t = trace(
+            item.runId,
+            { ...defaults, ...item.config },
+            item.total,
+          );
+          t.state = item.state || "unknown";
+          t.loadedFrom = inputSource.current;
+          t.knownSettings = item.knownSettings;
+          t.configIssue = item.configIssue;
+          t.warning = item.warning;
+          t.error = item.error;
+          t.name = item.name;
+          t.started = item.started;
+          t.rangeEvents = item.rangeEvents;
+          t.pauseEvents = item.pauseEvents;
+          t.elapsedBasis = item.elapsedBasis;
+          received.push(t);
+          return t.points;
+        },
+        setLoading,
+      );
+      received.reverse();
       if (!received.length) throw Error("No traces found.");
       setRuns((old) => [...received, ...old]);
       select(received[0].id);

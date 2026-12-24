@@ -30,9 +30,10 @@ function longestInterval(t: Trace) {
     stats = { next: 1, max: 0 };
     intervals.set(p, stats);
   }
+  const times = p.elapsed;
   while (stats.next < p.length) {
     const i = stats.next++;
-    stats.max = Math.max(stats.max, p[i][2] - p[i - 1][2]);
+    stats.max = Math.max(stats.max, times[i] - times[i - 1]);
   }
   return stats.max;
 }

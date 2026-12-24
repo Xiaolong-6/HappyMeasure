@@ -7,6 +7,7 @@ import sys
 from typing import BinaryIO
 
 from .session import Session
+from .transfer import CsvFrames
 
 
 def serve(session: Session, source: BinaryIO, sink: BinaryIO) -> None:
@@ -19,7 +20,12 @@ def serve(session: Session, source: BinaryIO, sink: BinaryIO) -> None:
                 if not isinstance(request, dict):
                     raise ValueError("Expected a request object.")
                 request_id = request.get("id")
-                data = session.dispatch(request)
+                if request.get("op") == "export_stream":
+                    if not isinstance(request_id, str):
+                        raise ValueError("Missing stream request ID.")
+                    data = session.dispatch(request, frames=CsvFrames(sink, request_id))
+                else:
+                    data = session.dispatch(request)
                 # A rejected close leaves the pipe and in-memory traces available.
                 closing = request.get("op") == "shutdown"
                 response = json.dumps({"id": request_id, "ok": True, "data": data}, allow_nan=False)
@@ -34,5 +40,10 @@ def serve(session: Session, source: BinaryIO, sink: BinaryIO) -> None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--endurance"]:
+        from .endurance import main as endurance_main
+
+        endurance_main(sys.argv[2:])
+        return 0
     serve(Session(), sys.stdin.buffer, sys.stdout.buffer)
     return 0

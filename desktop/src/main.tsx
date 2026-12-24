@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { AlertCircle, X } from "lucide-react";
 import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { saveCsv } from "./bridge";
+import { fixture, inspectImport } from "./packageProbe";
 import { Dialogs } from "./Dialogs";
 import { Header, Meter, Footer } from "./Header";
 import { SetupSlot } from "./Monitor";
@@ -18,8 +19,9 @@ function App() {
   const b = useBench();
   usePanel(b);
   const ready = useRef(false);
+  const importStart = useRef(0);
   const [probe, stage] = useState<
-    "idle" | "armed" | "running" | "saving" | "done"
+    "idle" | "importing" | "checking" | "armed" | "running" | "saving" | "done"
   >("idle");
   useEffect(() => {
     if (
@@ -38,13 +40,10 @@ function App() {
         void invoke<boolean>("desktop_ready")
           .then((test) => {
             if (!test) return;
-            b.patch({
-              debug: true,
-              sweep_kind: "TIME",
-              continuous_time: true,
-              constant_value: 0,
-            });
-            stage("armed");
+            const file = fixture();
+            importStart.current = performance.now();
+            stage("importing");
+            void b.ingest("import", { file });
           })
           .catch(b.error);
       }
@@ -54,7 +53,22 @@ function App() {
   // The native package smoke test is simulator-only. The main view must
   // drain the stopped trace and display Recovery before it can retry.
   useEffect(() => {
-    if (
+    if (probe === "importing" && !b.busy && b.current?.loadedFrom === "CSV") {
+      stage("checking");
+      const loaded = b.current;
+      void inspectImport(loaded, importStart.current)
+        .then(async () => {
+          await b.remove(loaded.id);
+          b.patch({
+            debug: true,
+            sweep_kind: "TIME",
+            continuous_time: true,
+            constant_value: 0,
+          });
+          stage("armed");
+        })
+        .catch(b.error);
+    } else if (
       probe === "armed" &&
       b.preview &&
       b.device?.debug &&

@@ -7,25 +7,39 @@ import json
 from dataclasses import fields
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable, Protocol
+from typing import Any, Iterable, Iterator, Protocol
 
 from keith_ivt.acquisition import resolve_time_acquisition
-from keith_ivt.models import SweepConfig, SweepKind, SweepResult
+from keith_ivt.data.packed_points import PackedPoints
+from keith_ivt.models import SweepConfig, SweepKind, SweepPoints, SweepResult
+
+
+class _TextSink(Protocol):
+    def write(self, text: str, /) -> int: ...
 
 
 class _CsvWriter(Protocol):
     def writerow(self, row: Iterable[Any]) -> Any: ...
 
 
+def _rows(points: SweepPoints) -> Iterator[tuple[float, float, float]]:
+    if isinstance(points, PackedPoints):
+        return points.rows()
+    return ((p.source_value, p.measured_value, getattr(p, "elapsed_s", 0.0)) for p in points)
+
+
 def point_fingerprint(result: SweepResult) -> str:
+    points = result.points
+    if isinstance(points, PackedPoints) and (cached := points.cached_fingerprint()):
+        return cached
+    count = len(points)
     h = hashlib.sha256()
-    for p in result.points:
-        h.update(
-            f"{getattr(p, 'elapsed_s', 0.0):.17g},{p.source_value:.12g},{p.measured_value:.12g}\n".encode(
-                "utf-8"
-            )
-        )
-    return h.hexdigest()[:16]
+    for x, y, elapsed in _rows(points):
+        h.update(f"{elapsed:.17g},{x:.12g},{y:.12g}\n".encode("utf-8"))
+    digest = h.hexdigest()[:16]
+    if isinstance(points, PackedPoints):
+        points.remember_fingerprint(count, digest)
+    return digest
 
 
 def _profile_name(cfg) -> str:
@@ -270,17 +284,11 @@ def _write_single(writer: _CsvWriter, result: SweepResult) -> None:
     writer.writerow(["# metadata", json.dumps(metadata, ensure_ascii=False)])
     writer.writerow(["# section", "data"])
     writer.writerow(["Elapsed_s", x_header, y_header])
-    for point in result.points:
-        writer.writerow(
-            [
-                f"{getattr(point, 'elapsed_s', 0.0):.17g}",
-                f"{point.source_value:.12g}",
-                f"{point.measured_value:.12g}",
-            ]
-        )
+    for x, y, elapsed in _rows(result.points):
+        writer.writerow([f"{elapsed:.17g}", f"{x:.12g}", f"{y:.12g}"])
 
 
-def _write_trace_metadata_table(writer: _CsvWriter, results: list[SweepResult]) -> None:
+def _write_trace_metadata_table(writer: _CsvWriter, records: list[dict[str, Any]]) -> None:
     writer.writerow(["# section", "trace_metadata"])
     writer.writerow(
         [
@@ -305,8 +313,7 @@ def _write_trace_metadata_table(writer: _CsvWriter, results: list[SweepResult]) 
             "trace_uid",
         ]
     )
-    for index, result in enumerate(results, start=1):
-        m = result_metadata(result)
+    for index, m in enumerate(records, start=1):
         writer.writerow(
             [
                 index,
@@ -348,28 +355,38 @@ def save_combined_csv(results: Iterable[SweepResult], path: str | Path) -> Path:
 
 def csv_text(results: list[SweepResult]) -> str:
     """Render a desktop export without depending on space on the system volume."""
+    with io.StringIO(newline="") as stream:
+        write_csv_stream(results, stream)
+        return stream.getvalue()
+
+
+def write_csv_stream(results: list[SweepResult], stream: _TextSink) -> None:
+    """Write the same CSV bytes as csv_text without materializing the document."""
     if not any(r.points for r in results):
         raise ValueError("No measurements to export.")
-    with io.StringIO(newline="") as stream:
-        writer = csv.writer(stream, lineterminator="\r\n")
-        if len(results) == 1:
-            _write_single(writer, results[0])
-        else:
-            _write_combined(writer, results)
-        return stream.getvalue()
+    writer = csv.writer(stream, lineterminator="\r\n")
+    if len(results) == 1:
+        _write_single(writer, results[0])
+    else:
+        _write_combined(writer, results)
+
+
+def _same_axes(first: SweepResult, other: SweepResult) -> bool:
+    if first.config.mode != other.config.mode or len(first.points) != len(other.points):
+        return False
+    return all(
+        x == other_x and t == other_t
+        for (x, _, t), (other_x, _, other_t) in zip(
+            _rows(first.points), _rows(other.points), strict=True
+        )
+    )
 
 
 def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
     first = results[0]
-    same_mode = all(r.config.mode == first.config.mode for r in results)
-    first_axis = [p.source_value for p in first.points]
-    first_elapsed = [p.elapsed_s for p in first.points]
-    same_source_axis = all([p.source_value for p in r.points] == first_axis for r in results)
-    same_elapsed_axis = all([p.elapsed_s for p in r.points] == first_elapsed for r in results)
-    # Wide format reuses the first trace's elapsed column. For Constant
-    # Time that is a data corruption risk when two traces share the same
-    # source values but have different acquisition timestamps.
-    use_wide = same_mode and same_source_axis and same_elapsed_axis
+    # Wide rows may share the elapsed and source axes only when every pair
+    # matches exactly. Compare lazily to avoid temporary arrays of all samples.
+    use_wide = all(_same_axes(first, other) for other in results[1:])
     table_format = "wide-v2" if use_wide else "long-v2"
 
     writer.writerow(["# HappyMeasure combined device export"])
@@ -377,12 +394,12 @@ def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
     writer.writerow(["# created_at", datetime.now().isoformat(timespec="seconds")])
     writer.writerow(["# format", table_format])
     writer.writerow(["# trace_count", len(results)])
-    for index, result in enumerate(results, start=1):
-        metadata = result_metadata(result)
+    records = [result_metadata(result) for result in results]
+    for index, metadata in enumerate(records, start=1):
         metadata["trace_index"] = index
         writer.writerow(["# device_metadata", json.dumps(metadata, ensure_ascii=False)])
 
-    _write_trace_metadata_table(writer, results)
+    _write_trace_metadata_table(writer, records)
 
     writer.writerow(["# section", "data"])
     if use_wide:
@@ -393,11 +410,10 @@ def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
             op = f" · {r.config.operator}" if r.config.operator else ""
             labels.append(f"T{i:03d} {name}{op} [{y_header}]")
         writer.writerow(["Elapsed_s", x_header] + labels)
-        for row_idx, x in enumerate(first_axis):
-            p0 = first.points[row_idx]
-            row = [f"{getattr(p0, 'elapsed_s', 0.0):.17g}", f"{x:.12g}"]
-            for result in results:
-                row.append(f"{result.points[row_idx].measured_value:.12g}")
+        for samples in zip(*(_rows(r.points) for r in results), strict=True):
+            x, _, elapsed = samples[0]
+            row = [f"{elapsed:.17g}", f"{x:.12g}"]
+            row.extend(f"{y:.12g}" for _, y, _ in samples)
             writer.writerow(row)
     else:
         writer.writerow(
@@ -419,7 +435,7 @@ def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
                 if result.known_settings is None or "sweep_kind" in result.known_settings
                 else ""
             )
-            for point_idx, point in enumerate(result.points, start=1):
+            for point_idx, (x, y, elapsed) in enumerate(_rows(result.points), start=1):
                 writer.writerow(
                     [
                         trace_idx,
@@ -428,8 +444,8 @@ def _write_combined(writer: _CsvWriter, results: list[SweepResult]) -> None:
                         result.config.mode.value,
                         kind,
                         point_idx,
-                        f"{getattr(point, 'elapsed_s', 0.0):.17g}",
-                        f"{point.source_value:.12g}",
-                        f"{point.measured_value:.12g}",
+                        f"{elapsed:.17g}",
+                        f"{x:.12g}",
+                        f"{y:.12g}",
                     ]
                 )

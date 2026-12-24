@@ -58,7 +58,7 @@ If close is blocked, open **Recovery** from the warning banner. Confirm output o
 
 **Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response. Configure LF or CRLF response termination. A missing terminator, unexpected field count or timed-out query interrupts acquisition and requires reconnection. See [Error recovery](ERROR_RECOVERY.md).
 
-To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. Reopen **Hardware → Serial instrument**, select the port and baud and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. Diagnostic reports can contain the instrument identity. Review them before sharing.
+To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. Reopen **Hardware → Serial instrument**, select the port and baud and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. The full report shown locally can contain the instrument identity. **Save summary** writes a separate JSON report with version, time, recognized model, baud rate and check outcomes. It omits raw replies, serial number, port name and error details. A successful communication check cannot establish measurement accuracy or overnight stability.
 
 In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
 
@@ -76,11 +76,17 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `preview`, `start` | Validate a draft against the Python model and start a run |
 | `poll` | Read a bounded slice by run ID and zero-based offset |
 | `pause`, `resume`, `stop`, `range` | Request worker actions |
+| `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV in a private temporary directory. Reject an incorrect token, byte count or offset |
+| `sample_page` | Retrieve an idle imported or restored record as up to 32,768 little-endian binary64 triples encoded in Base64 |
 | `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry |
-| `export`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
+| `export`, `export_stream`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
 | `recovery_state`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
 | `migrate`, `updates`, `diagnostic` | Validate classic settings, check releases or run disconnected diagnostics |
 | `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
+
+The WebView sends files larger than 768 KiB in byte blocks. Import needs temporary space for the input file. A partially transferred trace stays out of the list until all rows pass length, order and finiteness checks. Large imports and backups keep their full stored records independently of the visible plot window.
+
+Native `export_stream` is available only through Save As. It sends zero or more frames containing the same request ID, a UTF-8 byte offset and a CSV chunk. The terminal reply contains either the total byte count or an error. Cancellation or an incomplete stream never counts as a saved file. The legacy single-reply export remains available for test clients.
 
 A poll returns up to 2,048 `[source, measured, elapsed]` triples in acquisition order, offset, count, planned total and state. Accept only contiguous slices and drain through the terminal count. Replaying a poll does not consume readings. Polling continues during pause and when the plot is hidden. The worker never writes to the UI pipe in a sample callback. The buffer and simulated serial timing build on [the reference branch](https://github.com/Xiaolong-6/HappyMeasure/tree/codex/time-fast-simulator-handoff).
 
@@ -103,6 +109,8 @@ The supported test target is the TIME Fast timing (simulated serial) model. Comp
 The short workflow pass also drops three poll replies, tests a second outage with three failed Stop attempts and verifies complete CSV contents after recovery. It covers empty current-source Logic on restore, unknown metadata, reversed timestamps, hidden traces, invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at nine window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
 
 Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, invokes the production CSV export with a fixed destination inside the isolated directory, checks both files and closes within one minute. Real hardware and native file-picker behavior require separate validation.
+
+The packaged WebView2 self-test imports a synthetic million-row File through the normal React and Tauri path, waits for the chart to mount and paint, checks every sample and verifies the row count in an atomic CSV export. The timing in `docs/screenshots/native-scale.json` excludes fixture generation, sample verification and export. It does not time the native file chooser. The [endurance tool](ENGINE_ENDURANCE.md) runs separately from the UI.
 
 The instrument workflow also checks the draft origin, pinned comparison, cursor deltas, retained zoom and locked setup while running. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
 

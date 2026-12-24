@@ -14,12 +14,14 @@ from keith_ivt.data.exporters import (
     point_fingerprint,
     settings_fingerprint,
 )
+from keith_ivt.data.packed_points import PackedPoints
 from keith_ivt.models import (
     SenseMode,
     SweepConfig,
     SweepKind,
     SweepMode,
     SweepPoint,
+    SweepPoints,
     SweepResult,
     Terminal,
 )
@@ -94,7 +96,7 @@ def _warnings_from_metadata(metadata: dict[str, Any]) -> list[str]:
     return []
 
 
-def _inferred_step(points: list[SweepPoint]) -> float:
+def _inferred_step(points: SweepPoints) -> float:
     if len(points) < 2:
         return 1.0
     return points[1].source_value - points[0].source_value
@@ -291,7 +293,7 @@ def _settings_status(meta: dict[str, Any], cfg: SweepConfig) -> tuple[tuple[str,
 def _restore_result(
     meta: dict[str, Any],
     mode: SweepMode,
-    points: list[SweepPoint],
+    points: SweepPoints,
     name: str,
 ) -> SweepResult:
     if meta.get("mode") and _sweep_mode_from_text(meta["mode"]) is not mode:
@@ -335,7 +337,10 @@ def _restore_result(
         planned = _integer(planned, "planned_total")
     start = str(meta.get("start_time") or "")
     if start and points:
-        points[0] = replace(points[0], timestamp=start)
+        if isinstance(points, PackedPoints):
+            points.set_start(start)
+        else:
+            points[0] = replace(points[0], timestamp=start)
     elapsed_basis = meta.get("elapsed_basis", "unknown")
     if elapsed_basis not in ("wall_clock", "unknown"):
         raise ValueError("Invalid elapsed_basis in CSV metadata.")
@@ -415,13 +420,22 @@ def _number(text: str) -> float:
     return value
 
 
-def _load_csv(rows: Iterator[list[str]], name: str) -> list[SweepResult]:
+def _load_csv(rows: Iterator[list[str]], name: str, compact: bool) -> list[SweepResult]:
+    def new_series() -> SweepPoints:
+        return PackedPoints() if compact else []
+
+    def store(series: SweepPoints, x: float, y: float, elapsed: float) -> None:
+        if isinstance(series, PackedPoints):
+            series.append_values(x, y, elapsed)
+        else:
+            series.append(SweepPoint(x, y, elapsed))
+
     header, meta, fmt, count = _table(rows)
     data = _measurements(rows, len(header))
     if header == _LONG_COLUMNS:
         # Metadata, not data-row order, also identifies traces stopped before
         # their first point. Such traces must survive a mixed Export all.
-        grouped: dict[int, list[SweepPoint]] = {i: [] for i in meta}
+        grouped: dict[int, SweepPoints] = {i: new_series() for i in meta}
         modes = {i: _sweep_mode_from_text(m["mode"]) for i, m in meta.items() if m.get("mode")}
         names: dict[int, str] = {}
         for row in data:
@@ -432,10 +446,12 @@ def _load_csv(rows: Iterator[list[str]], name: str) -> list[SweepResult]:
             if modes.setdefault(idx, mode) is not mode:
                 raise ValueError("Conflicting source modes in combined CSV.")
             names[idx] = row[1]
-            points = grouped.setdefault(idx, [])
+            if idx not in grouped:
+                grouped[idx] = new_series()
+            points = grouped[idx]
             if _integer(row[5], "point_index") != len(points) + 1:
                 raise ValueError("Missing or reordered point in combined CSV.")
-            points.append(SweepPoint(_number(row[7]), _number(row[8]), _number(row[6])))
+            store(points, _number(row[7]), _number(row[8]), _number(row[6]))
         if any(i not in modes for i in grouped):
             raise ValueError("Missing source mode for an empty trace.")
         results = [
@@ -453,12 +469,12 @@ def _load_csv(rows: Iterator[list[str]], name: str) -> list[SweepResult]:
         source = _axis(header[first])
         if any(_axis(label) is source for label in header[first + 1 :]):
             raise ValueError("Expected one voltage and one current quantity.")
-        traces: list[list[SweepPoint]] = [[] for _ in range(n)]
+        traces = [new_series() for _ in range(n)]
         for row in data:
             elapsed = _number(row[0]) if timed else 0.0
             x = _number(row[first])
             for i, series in enumerate(traces):
-                series.append(SweepPoint(x, _number(row[first + 1 + i]), elapsed))
+                store(series, x, _number(row[first + 1 + i]), elapsed)
         results = [
             _restore_result(
                 meta.get(i, {}),
@@ -473,7 +489,7 @@ def _load_csv(rows: Iterator[list[str]], name: str) -> list[SweepResult]:
     return results
 
 
-def load_csv(path: str | Path) -> list[SweepResult]:
+def load_csv(path: str | Path, *, compact: bool = False) -> list[SweepResult]:
     """Read single and combined exports through one strict streaming decoder."""
     path = Path(path)
     # A long run's recorded range history may exceed csv's 128 KiB field default.
@@ -481,7 +497,7 @@ def load_csv(path: str | Path) -> list[SweepResult]:
     try:
         csv.field_size_limit(max(previous, min(path.stat().st_size, 2**31 - 1)))
         with path.open(newline="", encoding="utf-8-sig") as f:
-            return _load_csv(csv.reader(f, strict=True), path.stem)
+            return _load_csv(csv.reader(f, strict=True), path.stem, compact)
     except csv.Error as exc:
         raise ValueError(f"Malformed CSV: {exc}") from exc
     finally:

@@ -1,21 +1,43 @@
 # Desktop engine endurance checks
 
-Run these optional checks from the repository root with the project installed in editable mode. Each command creates an isolated in-process [desktop session](REACT_DESKTOP.md) and a temporary backup folder. The CLI accepts only a scenario and a positive integer. No physical instrument or serial port is needed.
+Each run uses isolated temporary storage and synthetic data. The live checks select the timing simulator internally. No COM port, device discovery or external instrument is involved. These checks cover the Python [desktop engine](REACT_DESKTOP.md). Check the WebView, USB connection and [physical instrument](HARDWARE_VALIDATION_PROTOCOL.md) separately.
+
+## Run on a Windows machine
+
+Extract the entire portable package. Double-click `Run-8h-Simulator.cmd` to run a wall-clock simulator check. The console displays the location of a new report directory under `%LOCALAPPDATA%\HappyMeasure\validation`. Check the final result and the last progress entry. An interrupted or empty report cannot establish a pass.
+
+For shorter checks and custom durations, use the console directly. In PowerShell open the folder containing `HappyMeasure.Engine.exe`. The console program runs directly without a Python installation. For a first check, run the 60-second command. Run either of the longer commands separately. Keep the computer awake for the full wall-clock test and allow extra time for backup, recovery and verification.
+
+```powershell
+.\HappyMeasure.Engine.exe --endurance soak 60
+.\HappyMeasure.Engine.exe --endurance replay 28800 --progress replay-8h.jsonl > replay-8h.json
+.\HappyMeasure.Engine.exe --endurance soak 28800 --progress soak-8h.jsonl > soak-8h.json
+```
+
+Choose new report filenames for each run. Shell redirection can replace an existing report. The optional progress file is created exclusively. If the current folder is read-only, save both files under a writable folder instead. Use `86400` in place of `28800` for a 24-hour trial.
+
+## Run from source
+
+Use a development installation from the repository root. The CLI and the packaged executable share the same implementation.
 
 ```sh
 python tools/validation/engine_endurance.py cycles 200
 python tools/validation/engine_endurance.py scale 1000000
+python tools/validation/engine_endurance.py replay 28800
 python tools/validation/engine_endurance.py soak 300
 ```
 
-| Scenario | Size | What the check exercises |
+| Scenario | Positive size | Verification |
 | --- | --- | --- |
-| `cycles` | Run count | Alternate a completed three-point Step scan and a continuous Time Fast run stopped after readings arrive. Keep every trace in the session. Check the terminal state, simulated output off, automatic backup and CSV export for every run. |
-| `scale` | Row count | Import a generated voltage-source CSV. Check every received sample against its original row, replay every page and compare the export with the full poll stream. This exercises a large stored trace independently of acquisition speed. |
-| `soak` | Active seconds | Use the Time Fast timing simulator. Pause once near the start, verify that the count stays fixed after acknowledgement, resume, finish the active duration and compare the backup and export with the acquired readings. |
+| `soak` | Active seconds | Run Time Fast at the simulator's actual pace. Pause once, check for a stable count after acknowledgement, resume and finish the active duration. Verify simulated output off, completed status and the automatic backup against every poll. Restore in a new session and check the recovered rows, pause metadata and CSV export. |
+| `replay` | Equivalent seconds | Generate 120 numeric rows per second of simulated elapsed time. Append to desktop storage, write a backup, restore in a new session, read every page twice and check each sample against its expected value. Check the backup and exported CSV. |
+| `cycles` | Run count | Alternate a completed three-point Step scan and a continuous Time Fast run stopped after readings arrive. Retain all traces. Check terminal state, simulated output off, automatic backup and CSV export for every run. |
+| `scale` | Row count | Import a generated voltage-source CSV using the full-text API. Check every received sample against its original row, replay every page and compare the export with the full poll stream. |
 
-A successful run prints one JSON object. A failed check exits with an error. For a longer trial, set the soak duration to 28800 for eight hours or 86400 for a day. Redirect standard output to a JSON file outside the repository. During acquisition, progress is written to standard error every minute. Allow additional time for backup, export and verification. The tool removes its temporary files.
+**Only a completed `soak` measures wall-clock endurance.** An eight-hour `replay` covers 3,456,000 rows and a 24-hour replay covers 10,368,000 rows. This exercises the data volume without waiting for a sampling clock. Replay skips the live worker, serial timing and per-reading host timestamp strings. Peak memory and throughput can differ from a live acquisition. Both modes retain the full numeric trace, release it before recovery and stream CSV verification from disk. Allow space in the system temporary directory for the backup and a second CSV file. For a 24-hour test at roughly 120 readings per second, plan on at least 1 GiB of free temporary space and additional memory for the trace.
 
-The CSV check hashes the ordered data rows with normalized line endings after formatting elapsed times to 17 significant digits and source and measured values to 12. It checks row count and terminal state separately. The soak test also compares pause metadata. Gap statistics exclude the interval spanning the pause. A long interval alone cannot establish data loss. Stop timing includes polling and the backup attempt.
+## Read the evidence
 
-Memory use grows with trace length. Allow space for the full in-memory trace, the CSV text and temporary copies before starting a long run. The peak process memory reading includes the test harness and is reported in MiB where supported. Results cover the Python session and simulator only. Separate checks cover the pipe, graphical desktop, packaged executable and [physical hardware](HARDWARE_VALIDATION_PROTOCOL.md).
+Check the process exit code and the final JSON report. Success requires exit code zero. Progress events go to standard error or to the optional JSONL file. The tool flushes each event during acquisition about once a minute and when verification changes stage. A progress log that ends before `passed` is incomplete. Progress records do not contain recoverable measurement data. Temporary files are cleaned up on normal exit.
+
+Compare `verified_rows` with `recovered_rows` and check `backup_and_export_checked`. The ordered digest covers the CSV data rows at export precision with normalized line endings, 17 significant digits for elapsed time and 12 for source and measured values. Terminal status and pause metadata are checked separately. For `soak`, `active_s` excludes the pause. The maximum gap and threshold counts omit the interval spanning the pause. A long gap alone cannot establish dropped samples. The reported process peak includes the validation code and engine on supported platforms. The UI and other processes are outside that measurement.

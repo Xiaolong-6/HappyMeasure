@@ -5,6 +5,8 @@ from enum import Enum
 from fractions import Fraction
 import math
 
+from keith_ivt.data.packed_points import PackedPoints
+
 
 class SweepMode(str, Enum):
     VOLTAGE_SOURCE = "VOLT"  # source voltage, measure current
@@ -110,10 +112,13 @@ class SweepPoint:
     timestamp: str = ""
 
 
+SweepPoints = list[SweepPoint] | PackedPoints
+
+
 @dataclass(frozen=True)
 class SweepResult:
     config: SweepConfig
-    points: list[SweepPoint]
+    points: SweepPoints
     warnings: list[str] = field(default_factory=list)
     state: str = ""
     error: str = ""

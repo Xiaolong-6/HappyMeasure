@@ -9,7 +9,11 @@ from typing import Any
 from keith_ivt.data.presets import normalize_preset
 from keith_ivt.data.settings import sanitize_settings_dict
 from keith_ivt.diagnostics.hardware_self_test import run_hardware_self_test
-from keith_ivt.services.serial_discovery import APP_SUPPORTED_BAUD_RATES, available_serial_ports
+from keith_ivt.services.serial_discovery import (
+    APP_SUPPORTED_BAUD_RATES,
+    available_serial_ports,
+    supported_2400_identity,
+)
 from keith_ivt.services.update_check import check_github_release
 from keith_ivt.version import VERSION
 
@@ -28,7 +32,23 @@ def diagnostic(msg: dict[str, Any]) -> dict[str, Any]:
     ):
         raise ValueError("Select an available serial port and baud rate.")
     report = run_hardware_self_test(port, baud)
-    return {"status": report.overall, "report": report.to_text()}
+    reply: dict[str, Any] = {"status": report.overall, "report": report.to_text()}
+    if msg.get("includeSummary") is True:
+        # Keep raw identity strings, paths, port names and exception messages local.
+        # Only the allow-listed model, fixed check labels and statuses are shared.
+        known, model = supported_2400_identity(report.instrument_idn)
+        reply["summary"] = {
+            "version": VERSION,
+            "created_local": report.created_at,
+            "scope": "No-DUT communication, output-off checks and reconnect only",
+            "model": model if known else None,
+            "baud_rate": baud,
+            "status": report.overall,
+            "checks": [{"name": c.name, "status": c.status} for c in report.checks],
+            "source_enabled_by_test": False,
+            "measurement_performed": False,
+        }
+    return reply
 
 
 def updates() -> dict[str, Any]:

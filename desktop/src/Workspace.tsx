@@ -137,7 +137,7 @@ export function FileInput({ b }: { b: Bench }) {
           e.target.value = "";
           if (file)
             try {
-              await b.ingest("import", { csv: await file.text() });
+              await b.ingest("import", { file });
             } catch (e) {
               b.error(e);
             }
@@ -158,10 +158,10 @@ function recordedSpan({ config, points, total }: Trace) {
   if (config.sweep_kind !== "STEP") return span(config);
   if (!points.length) return "—";
   const u = source(config);
-  const path = [fmt(points[0][0], u)];
+  const path = [fmt(points.at(0)![0], u)];
   const turn = config.hysteresis && total ? (total - 1) / 2 : 0;
   if (turn > 0 && Number.isInteger(turn) && turn < points.length - 1)
-    path.push(fmt(points[turn][0], u));
+    path.push(fmt(points.at(turn)![0], u));
   if (points.length > 1) path.push(fmt(points.at(-1)![0], u));
   return path.join(" → ");
 }

@@ -1,3 +1,4 @@
+import type { Samples } from "./samples";
 import type { PlotTrace } from "./TracePlot";
 export type Kind = "STEP" | "TIME" | "ADAPTIVE";
 export const defaults = {
@@ -84,7 +85,8 @@ export type Status =
   | "completed"
   | "stopped"
   | "error";
-export type Trace = PlotTrace & {
+export type Trace = Omit<PlotTrace, "points"> & {
+  points: Samples;
   config: Config;
   knownSettings?: string[];
   configIssue?: string;

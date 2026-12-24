@@ -5,7 +5,7 @@ mod engine;
 use engine::Engine;
 use serde_json::Value;
 use std::{
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::Path,
     process::ExitCode,
     sync::{
@@ -106,6 +106,41 @@ async fn engine(window: tauri::Window, state: tauri::State<'_, Arc<Session>>, re
     .map_err(|e| e.to_string())?
 }
 
+// Only the packaged, simulator-only probe can request this report. The host
+// supplies the report path. Verify the exported row count independently.
+#[tauri::command]
+async fn scale_report(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+    import_ms: u64,
+) -> Result<(), String> {
+    let dir = state.probe.as_ref().ok_or("Outside package probe")?;
+    if window.label() != "main" || import_ms == 0 {
+        return Err("Invalid package measurement.".into());
+    }
+    let path = dir.path().join("scale.csv");
+    spawn_blocking(move || -> Result<(), String> {
+        let csv = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let mut lines = BufReader::new(csv).lines();
+        if !lines.nth(4).is_some_and(|line| line.is_ok_and(|s| s.starts_with("Elapsed_s,"))) {
+            return Err("Missing scale header.".into());
+        }
+        let mut rows = 0_u64;
+        for line in lines {
+            let line = line.map_err(|e| e.to_string())?;
+            if line.split(',').count() != 3 { return Err("Invalid scale row.".into()); }
+            rows += 1;
+        }
+        if rows != 1_000_000 { return Err("Incomplete scale export.".into()); }
+        if let Some(report) = std::env::var_os("HAPPYMEASURE_PROBE_RESULT") {
+            let mut out = std::fs::File::create_new(report).map_err(|e| e.to_string())?;
+            let result = serde_json::json!({"rows":rows,"import_to_draw_ms":import_ms});
+            out.write_all(result.to_string().as_bytes()).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn save_file(
     window: tauri::Window,
@@ -127,10 +162,11 @@ async fn save_file(
         let path = if let Some(dir) = &session.probe {
             // The simulator-only package gate exercises the normal CSV writer
             // against an isolated destination, without interacting with a user.
-            if run_ids.is_none() || name != "HappyMeasure-probe.csv" {
-                return Err("Unexpected test export.".into());
+            match name.as_str() {
+                "HappyMeasure-probe.csv" if run_ids.is_some() => dir.path().join("export.csv"),
+                "HappyMeasure-scale.csv" if run_ids.is_some() => dir.path().join("scale.csv"),
+                _ => return Err("Unexpected test export.".into()),
             }
-            dir.path().join("export.csv")
         } else {
             let Some(chosen) = rfd::FileDialog::new()
                 .set_parent(&window)
@@ -154,20 +190,11 @@ async fn save_file(
             }
             // Only choose and open the destination in native code. Fetch the
             // CSV after the dialog without holding the pipe while it is open.
-            let reply = {
-                let mut slot = session.child.lock().map_err(|_| "Engine transport failed")?;
-                if session.closing.load(Ordering::Acquire) {
-                    return Err("The main window is closing.".into());
-                }
-                slot.as_mut().ok_or("Engine is closed")?.request(&serde_json::json!({
-                    "id": "native-export", "op": "export", "runIds": ids
-                }))?
-            };
-            if reply["ok"] != true {
-                return Err(reply["error"].as_str().unwrap_or("CSV export failed.").to_owned());
+            let mut slot = session.child.lock().map_err(|_| "Engine transport failed")?;
+            if session.closing.load(Ordering::Acquire) {
+                return Err("The main window is closing.".into());
             }
-            let csv = reply["data"]["csv"].as_str().ok_or("Missing CSV data.")?;
-            temporary.write_all(csv.as_bytes()).map_err(|e| e.to_string())?;
+            slot.as_mut().ok_or("Engine is closed")?.export_csv(&ids, &mut temporary)?;
         } else {
             temporary.write_all(&bytes).map_err(|e| e.to_string())?;
         }
@@ -203,7 +230,7 @@ fn run(probe: bool) -> Result<(), String> {
     });
     tauri::Builder::default()
         .manage(session)
-        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close])
+        .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close, scale_report])
         .on_window_event(|window, event| {
             if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {

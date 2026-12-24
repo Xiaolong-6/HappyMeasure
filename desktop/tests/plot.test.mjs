@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Samples } from "../src/samples.ts";
 import {
   project,
   cursorValues,
@@ -434,4 +435,161 @@ test("Cursor ΔR labels distinguish machine roundoff, physical differences and u
   assert.equal(resistanceDeltaText(1e-12, 0, 1e-12), "1 pΩ");
   assert.equal(resistanceDeltaText(1e-8, a, a + 1e-8), "10 nΩ");
   assert.equal(resistanceDeltaText(null, null, b), "—");
+});
+
+function packedBytes(rows) {
+  // Exercise an unaligned view of a larger transport buffer.
+  const bytes = new Uint8Array(
+    new ArrayBuffer(24 * rows.length + 2),
+    1,
+    24 * rows.length,
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  rows.forEach((row, i) =>
+    row.forEach((v, j) => view.setFloat64(24 * i + 8 * j, v, true)),
+  );
+  return bytes;
+}
+
+test("binary and JSON pages preserve sample order, SI precision and atomic retries", () => {
+  const values = [
+    [0, -0, 0],
+    [-1e-27, 1.2345678901234567, 0.125],
+    [3.14, 1e-9, 0.5],
+  ];
+  const samples = new Samples(1);
+  for (const invalid of [-1, 1.5, NaN, Infinity, null])
+    assert.throws(() => samples.reserve(invalid));
+  samples.append([values[0]]);
+  const held = samples.elapsed;
+  const bytes = packedBytes(values.slice(1));
+  assert.throws(() => samples.appendPacked(bytes.subarray(1)));
+  assert.throws(() =>
+    samples.appendPacked(packedBytes([values[1], [1, Infinity, 4]])),
+  );
+  assert.throws(() => samples.append([values[1], [1, 2, NaN]]));
+  assert.throws(() => samples.append([[1, 2]]));
+  assert.equal(samples.length, 1);
+  assert.deepEqual([...samples.elapsed], [0]);
+  samples.appendPacked(bytes);
+  bytes.fill(0);
+  assert.deepEqual([...held], [0]);
+  assert.deepEqual(samples.slice(0, 100), values);
+  assert.deepEqual(samples.slice(-2), values.slice(-2));
+  assert.deepEqual(samples.slice(-160, -1), values.slice(-160, -1));
+  assert.deepEqual(samples.at(-1), values[2]);
+  assert.equal(samples.at(3), undefined);
+  assert.equal(samples.at(-4), undefined);
+  assert.equal(cursorValues(trace(samples), -1), undefined);
+  assert.equal(sampleRate(samples), 4);
+  samples.append([[10, 0, 0]]);
+  assert.equal(sampleRate(samples), null);
+  assert.equal(needsPointIndex([trace(samples)], "VOLT"), true);
+});
+
+test("one million samples share three columns across Linear, Time and held windows", () => {
+  const n = 1_000_000;
+  const samples = new Samples(n);
+  const page = new Uint8Array(24 * 10_000);
+  const view = new DataView(page.buffer);
+  for (let start = 0; start < n; start += 10_000) {
+    for (let i = 0; i < 10_000; i++) {
+      const index = start + i;
+      view.setFloat64(24 * i, index / 1e6, true);
+      view.setFloat64(
+        24 * i + 8,
+        index === 300000 ? -70e-6 : index === 700000 ? 70e-6 : 0,
+        true,
+      );
+      view.setFloat64(24 * i + 16, index / 1000, true);
+    }
+    samples.appendPacked(page);
+  }
+  const t = trace(samples);
+  const linear = project(t, "Linear", 0);
+  const time = project(t, "Time", 0);
+  const held = project(t, "Time", 5000, false, { lo: 250, hi: 750 });
+  assert.equal(linear.x.buffer, samples.source.buffer);
+  assert.equal(linear.y.buffer, samples.measured.buffer);
+  assert.equal(time.y.buffer, linear.y.buffer);
+  assert.equal(time.x.buffer, samples.elapsed.buffer);
+  assert.equal(held.x.buffer, time.x.buffer);
+  assert.equal(held.y.buffer, time.y.buffer);
+  assert.equal(held.start, 249999);
+  assert.equal(
+    linear.x.byteLength + linear.y.byteLength + time.x.byteLength,
+    24 * n,
+  );
+  assert.equal(sampleRate(samples), 1000);
+  for (const s of [linear, time]) {
+    const domain = bounds([s], s.view);
+    const step = s.view === "Time" ? 1 : 0.001;
+    const ids = envelope(s, (x) => x / step + 0.5);
+    for (const i of [300000, 700000]) {
+      assert.ok(ids.includes(i));
+      assert.equal(
+        sampleAt(s, domain, s.x[i] + step * 0.1, s.y[i], step, 1e-6).i,
+        i,
+      );
+    }
+  }
+  const delta = cursorDelta(t, 300000, 700000);
+  assert.equal(delta.t, 400);
+  assert.equal(delta.i, 140e-6);
+  assert.deepEqual(samples.slice(999999, 1000099), [[0.999999, 0, 999.999]]);
+});
+
+test("growing packed traces update each transform and discard superseded endpoint extrema", () => {
+  for (const mode of ["VOLT", "CURR"]) {
+    const values = [
+      [0, 0, 0],
+      [1, 2, 1],
+      [3, 7, 2],
+      [3, 9, 3],
+      [2, 1, 4],
+      [4, -1, 5],
+      [0, 0, 6],
+      [1, 3, 7],
+      [2, 5, 8],
+    ];
+    for (const name of ["Linear", "Log", "Time", "V/I", "dV/dI"]) {
+      const t = trace(new Samples(), mode);
+      let previous = project(t, name, 0);
+      for (const row of values) {
+        t.points.append([row]);
+        const next = project(t, name, 0, false, undefined, previous);
+        const fresh = project(t, name, 0);
+        assert.deepEqual(next.x, fresh.x);
+        assert.deepEqual(next.y, fresh.y);
+        assert.deepEqual(next.limits, fresh.limits);
+        assert.equal(next.monotone, fresh.monotone);
+        previous = next;
+      }
+      assert.deepEqual(t.points.slice(0), values);
+    }
+  }
+});
+
+test("dense envelope caching preserves ties, undefined gaps and descending order across zoom", () => {
+  const n = 70000;
+  const points = new Samples(n);
+  points.append(
+    Array.from({ length: n }, (_, i) => [
+      -i,
+      i === 7222 ? 0 : i % 49 === 0 ? 100 : 1,
+      i,
+    ]),
+  );
+  const t = trace(points);
+  let s = project(t, "Log", 0);
+  for (const step of [250, 300, 30]) {
+    const scale = (x) => x / step;
+    const all = envelope(s, scale);
+    // Compare with a direct scan of the same pixels without ordered block skipping.
+    const expected = envelope({ ...s, monotone: false }, scale);
+    assert.deepEqual(all, expected);
+    assert.ok(all.includes(7222));
+    points.append([[-points.length, 1e3, points.length]]);
+    s = project(t, "Log", 0, false, undefined, s);
+  }
 });
