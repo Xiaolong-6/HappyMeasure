@@ -31,7 +31,7 @@ export async function checkRecordedSettings(page) {
     await chosen.filter({ hasText: name }).waitFor();
   }
   async function details() {
-    await page.locator('.meter [title="Details"]').click();
+    await page.locator('.meter [aria-label="Details"]').click();
     const text = await dialog.locator(".detailList").innerText();
     await page.keyboard.press("Escape");
     return text;
@@ -68,7 +68,7 @@ export async function checkRecordedSettings(page) {
   );
   assert.equal(await chosen.locator("[data-column=Source]").innerText(), "3 V");
   assert.match(await details(), /Integration\s+0\.1 NPLC/);
-  await page.locator('[title="Compare settings"]').click();
+  await page.locator('[data-tip="Compare settings"]').click();
   await dialog.getByLabel("Reference trace").selectOption({ index: 1 });
   await dialog.getByLabel("Compare trace").selectOption({ index: 0 });
   const changes = await dialog.locator(".settingsTable").innerText();

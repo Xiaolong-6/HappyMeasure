@@ -22,7 +22,7 @@ export async function inspectTraceActions(page, capture) {
   await page.keyboard.press("Home");
   assert.equal(await current.getAttribute("aria-selected"), "true");
 
-  await current.locator('[title="Hide trace"]').click();
+  await current.locator('[data-tip="Hide trace"]').click();
   assert.equal(await current.getAttribute("aria-selected"), "true");
   assert.equal(await current.getAttribute("data-display"), "Hidden");
   const actual = await page
@@ -75,7 +75,7 @@ export async function inspectTraceActions(page, capture) {
   await page.keyboard.press("Escape");
   assert.ok(await scope.isHidden());
   assert.ok(await options.evaluate((el) => el === document.activeElement));
-  await current.locator('[title="Show trace"]').click();
+  await current.locator('[data-tip="Show trace"]').click();
   await fold.click();
   assert.ok(await traces.locator("table").isHidden());
   assert.ok(await traces.locator(".export-selected").isEnabled());

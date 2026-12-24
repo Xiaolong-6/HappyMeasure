@@ -10,7 +10,7 @@ export async function inspectTraces(page, capture) {
   const rows = page.locator(".trace-table tbody tr");
   const row = rows.last(),
     newest = rows.first();
-  const byTitle = (name) => page.locator('[title="' + name + '"]').first();
+  const byTip = (name) => page.locator('[data-tip="' + name + '"]').first();
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const clear = async () => {
@@ -21,7 +21,7 @@ export async function inspectTraces(page, capture) {
   await row.locator(".pinTrace").click();
   await clear();
   assert.match(await newest.locator(".compareCell").innerText(), /1 change/);
-  await byTitle("Compare settings").click();
+  await byTip("Compare settings").click();
   const comparison = page.locator("dialog .compareSettings");
   await comparison.waitFor();
   assert.equal(await comparison.locator("strong").innerText(), "1 change");
@@ -29,7 +29,7 @@ export async function inspectTraces(page, capture) {
   await capture("Compare");
   await page.keyboard.press("Escape");
   await row.locator(".trace-name").click();
-  await byTitle("Copy settings to next run").click();
+  await byTip("Copy settings to next run").click();
   await newest.locator(".trace-name").click();
   await page.locator("button.start:enabled").waitFor();
   const summary = page.locator(".draftChanges button.between");
@@ -38,12 +38,12 @@ export async function inspectTraces(page, capture) {
   await clear();
   await capture("Next-Run");
   await summary.click();
-  await byTitle("Copy settings to next run").click();
+  await byTip("Copy settings to next run").click();
   await page.locator("button.start:enabled").waitFor();
   await row.locator(".pinTrace").click();
-  await row.locator('[title="Hide trace"]').click();
+  await row.locator('[data-tip="Hide trace"]').click();
   const plot = page.locator(".plotArea canvas:last-of-type").first();
-  await byTitle("A/B cursors").click();
+  await byTip("A/B cursors").click();
   await page.locator(".cursorReadout").waitFor();
   await clear();
   const rect = await plot.boundingBox();
@@ -60,14 +60,14 @@ export async function inspectTraces(page, capture) {
   for (const name of ["ΔV", "ΔI", "Δt", "Δ(V/I)"])
     assert.ok((await deltas.innerText()).includes(name));
   assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
-  await row.locator('[title="Show trace"]').click();
+  await row.locator('[data-tip="Show trace"]').click();
   await clear();
   await capture("Dual-Cursor");
   await inspectProgram(page, capture);
   await inspectLegend(page);
-  await byTitle("Clear cursors").click();
+  await byTip("Clear cursors").click();
   assert.equal(await deltas.count(), 0);
-  await byTitle("A/B cursors").click();
+  await byTip("A/B cursors").click();
   await clear();
   const fresh = await plot.boundingBox();
   await page.mouse.move(
@@ -75,7 +75,7 @@ export async function inspectTraces(page, capture) {
     fresh.y + fresh.height * 0.5,
   );
   await page.mouse.wheel(0, -120);
-  const fit = byTitle("Resume auto-fit");
+  const fit = byTip("Resume auto-fit");
   await fit.waitFor({ timeout: 4000 });
   await row.locator(".trace-name").click();
   assert.ok(await fit.isVisible(), "Selecting a compatible trace lost zoom");

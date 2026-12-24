@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { editorHelp, segmentCell, segmentAction } from "./help/measurement";
 import {
   useLayoutEffect,
   useRef,
@@ -105,18 +107,21 @@ export function SegmentRows({
       label: "Move row " + (index + 1) + " up",
       disabled: index === 0,
       icon: ArrowUp,
+      action: "up" as const,
       run: () => move(-1),
     },
     {
       label: "Move row " + (index + 1) + " down",
       disabled: index === last,
       icon: ArrowDown,
+      action: "down" as const,
       run: () => move(1),
     },
     {
       label: "Duplicate row " + (index + 1),
       disabled: full,
       icon: Copy,
+      action: "duplicate" as const,
       run: () => {
         const next = rows.slice();
         next.splice(index + 1, 0, rows[index]);
@@ -127,6 +132,7 @@ export function SegmentRows({
       label: "Remove row " + (index + 1),
       disabled: last === 0,
       icon: Trash2,
+      action: "remove" as const,
       run: () =>
         apply(
           rows.filter((_, i) => i !== index),
@@ -153,6 +159,7 @@ export function SegmentRows({
           <div className="segmentLine" key={i} data-selected={i === index}>
             <button
               type="button"
+              {...tip(editorHelp.row)}
               aria-pressed={i === index}
               aria-label={"Select row " + (i + 1)}
               onClick={() => select(i)}
@@ -164,13 +171,7 @@ export function SegmentRows({
                 key={j}
                 className="quantity"
                 aria-label={columns[j] + " row " + (i + 1)}
-                title={
-                  v.trim() +
-                  " " +
-                  unit +
-                  " · Enter for next cell · Alt+↑/↓ moves row" +
-                  (j === 0 ? " · Paste three columns here" : "")
-                }
+                {...tip(segmentCell(columns[j], unit, v))}
                 onKeyDown={(e) => key(e, i, j)}
                 onPaste={(e) => paste(e, i, j)}
                 value={v}
@@ -195,6 +196,7 @@ export function SegmentRows({
       <div className="segmentTools">
         <button
           type="button"
+          {...tip(editorHelp.add(full))}
           disabled={full}
           onClick={() =>
             apply([...rows, [rows[last][1], "", ""]], rows.length, 1)
@@ -204,11 +206,11 @@ export function SegmentRows({
           Add segment
         </button>
         <span>Row {index + 1}</span>
-        {actions.map(({ label, disabled, icon: Icon, run }) => (
+        {actions.map(({ label, action, disabled, icon: Icon, run }) => (
           <button
             type="button"
             key={Icon.displayName}
-            title={label}
+            {...tip(segmentAction(label, action, disabled))}
             aria-label={label}
             disabled={disabled}
             onClick={run}

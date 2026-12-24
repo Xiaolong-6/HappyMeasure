@@ -1,3 +1,14 @@
+import { tip } from "./help/tip";
+import {
+  traceHelp,
+  csvTip,
+  reuseTip,
+  differenceTip,
+  storageTip,
+  visibilityTip,
+  traceListTip,
+  selectionTip,
+} from "./help/analysis";
 import { memo, useEffect, useRef, useState } from "react";
 import {
   GitCompareArrows,
@@ -63,7 +74,8 @@ export function FileInput({ b }: { b: Bench }) {
       />
       <button
         className="importCsv"
-        title="Import CSV"
+        aria-label="Import CSV"
+        {...tip(traceHelp.import)}
         onClick={() => ref.current?.click()}
         disabled={b.busy || !!b.active}
       >
@@ -138,12 +150,20 @@ export const columnNames = traceColumns;
 const Difference = memo(function Difference({
   base,
   t,
+  locked,
+  select,
+  open,
 }: {
   base: Trace;
   t: Trace;
+  locked: boolean;
+  select: Bench["select"];
+  open: Bench["open"];
 }) {
-  if (base.id === t.id) return <span className="isReference">Reference</span>;
-  const { differences, unknown } = compareSettings(base, t);
+  const reference = base.id === t.id;
+  const { differences, unknown } = reference
+    ? { differences: 0, unknown: 0 }
+    : compareSettings(base, t);
   const text =
     differences === 0
       ? unknown
@@ -153,10 +173,24 @@ const Difference = memo(function Difference({
         ? "1 change"
         : differences + " changes";
   return (
-    <span title={unknown ? unknown + " unknown settings" : undefined}>
-      {text}
-      {unknown && differences ? " · ?" : ""}
-    </span>
+    <button
+      className="compareCell"
+      {...tip(differenceTip(t, base, unknown))}
+      disabled={locked || reference}
+      onClick={() => {
+        select(t.id);
+        open("Compare settings");
+      }}
+    >
+      {reference ? (
+        <span className="isReference">Reference</span>
+      ) : (
+        <span>
+          {text}
+          {unknown && differences ? " · ?" : ""}
+        </span>
+      )}
+    </button>
   );
 });
 
@@ -201,7 +235,7 @@ function TraceExport({ b }: { b: Bench }) {
       }}
     >
       <button
-        title="Export selected CSV"
+        {...tip(csvTip(t))}
         className="export-selected"
         aria-label={
           "Export selected trace " +
@@ -220,7 +254,7 @@ function TraceExport({ b }: { b: Bench }) {
       <button
         className="exportToggle"
         ref={trigger}
-        title="Export options"
+        {...tip(traceHelp.options)}
         aria-label="Export options"
         aria-expanded={expanded}
         disabled={locked || !b.runs.length}
@@ -239,7 +273,7 @@ function TraceExport({ b }: { b: Bench }) {
             {!t.visible && " (hidden)"}
           </div>
           <button
-            title="Export visible traces as CSV"
+            {...tip(traceHelp.visible)}
             className="export-visible"
             disabled={
               !visible.some((r) => r.points.length) ||
@@ -254,7 +288,7 @@ function TraceExport({ b }: { b: Bench }) {
             <b>{visible.length}</b>
           </button>
           <button
-            title="Export all traces as CSV"
+            {...tip(traceHelp.all)}
             disabled={
               !!b.incomplete ||
               b.runs.length < 2 ||
@@ -287,13 +321,10 @@ function Storage({ trace: t }: { trace: Trace }) {
   const state = storageState(t);
   const attention = !!t.backupError || !!t.recovering || state === "In memory";
   const Icon = attention ? AlertTriangle : storageIcons[state];
-  const description =
-    t.backupError ||
-    (t.exported && t.backedUp ? "Exported and backed up" : state);
   return (
     <td
       className={"storage" + (attention ? " attention" : "")}
-      title={description}
+      {...tip(storageTip(state, t))}
     >
       <span>
         {Icon && <Icon aria-hidden="true" />}
@@ -345,6 +376,7 @@ export function TraceTable({
         <div className="historyControls">
           <button
             className="trace-title"
+            {...tip(traceListTip(fold))}
             aria-expanded={!fold && !!b.runs.length}
             disabled={!b.runs.length}
             onClick={() => collapse(!fold)}
@@ -359,7 +391,8 @@ export function TraceTable({
             <>
               <button
                 className="workflowAction"
-                title="Copy settings to next run"
+                aria-label="Reuse setup"
+                {...tip(reuseTip(t))}
                 disabled={
                   !t ||
                   locked ||
@@ -374,7 +407,8 @@ export function TraceTable({
               </button>
               <button
                 className="workflowAction"
-                title="Compare settings"
+                aria-label="Compare settings"
+                {...tip(traceHelp.compare)}
                 disabled={locked || b.runs.length < 2}
                 onClick={() => b.open("Compare settings")}
               >
@@ -383,7 +417,8 @@ export function TraceTable({
               </button>
               <button
                 disabled={!t?.points.length}
-                title="View data"
+                aria-label="View data"
+                {...tip(traceHelp.data)}
                 onClick={() => b.open("View data")}
               >
                 <Table2 />
@@ -393,7 +428,8 @@ export function TraceTable({
           )}
           <button
             className="columnPicker"
-            title="Columns"
+            aria-label="Columns"
+            {...tip(traceHelp.columns)}
             onClick={() => b.open("Columns")}
           >
             <Columns3 />
@@ -455,7 +491,7 @@ export function TraceTable({
                       <div className="row">
                         <button
                           className="eye"
-                          title={r.visible ? "Hide trace" : "Show trace"}
+                          {...tip(visibilityTip(r.visible, display))}
                           aria-pressed={r.visible}
                           aria-label={
                             (r.visible ? "Hide trace " : "Show trace ") +
@@ -478,11 +514,9 @@ export function TraceTable({
                               ? "Unpin reference "
                               : "Pin reference ") + r.no
                           }
-                          title={
-                            b.reference === r
-                              ? "Unpin reference"
-                              : "Pin reference"
-                          }
+                          {...tip(
+                            b.reference === r ? traceHelp.unpin : traceHelp.pin,
+                          )}
                           aria-pressed={b.reference === r}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -497,7 +531,7 @@ export function TraceTable({
                       <button
                         disabled={!!b.active}
                         className="trace-name"
-                        title={r.name}
+                        {...tip(selectionTip(r))}
                         aria-current={r.id === t.id ? "true" : undefined}
                         aria-label={
                           "Trace " +
@@ -532,22 +566,13 @@ export function TraceTable({
                     </td>
                     {b.reference && (
                       <td>
-                        <button
-                          className="compareCell"
-                          title={
-                            "Compare trace " +
-                            r.no +
-                            " with reference " +
-                            b.reference.no
-                          }
-                          disabled={locked || b.reference === r}
-                          onClick={() => {
-                            b.select(r.id);
-                            b.open("Compare settings");
-                          }}
-                        >
-                          <Difference base={b.reference} t={r} />
-                        </button>
+                        <Difference
+                          base={b.reference}
+                          t={r}
+                          locked={locked}
+                          select={b.select}
+                          open={b.open}
+                        />
                       </td>
                     )}
                     <td className="traceField">
@@ -580,7 +605,7 @@ export function TraceTable({
                     <Storage trace={r} />
                     <td>
                       <button
-                        title="Trace actions"
+                        {...tip(traceHelp.actions)}
                         aria-label={"Trace actions " + r.no}
                         disabled={!!b.active}
                         onClick={() => {

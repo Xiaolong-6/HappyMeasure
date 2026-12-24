@@ -13,8 +13,8 @@ export async function checkSourcePreview(page, capture, fill) {
   assert.match(await key.innerText(), /Point 86 .*650 mV/);
   await canvas.press("Home");
   assert.match(await key.innerText(), /Point 1 .*-200 mV/);
-  await page.locator('[title="Show plot controls"]').click();
-  await page.locator('[title="Show source preview"]').click();
+  await page.locator('[data-tip="Show plot controls"]').click();
+  await page.locator('[data-tip="Show source preview"]').click();
   await click("Time");
   await fill(/Duration/, "0.2 s");
   await ready();

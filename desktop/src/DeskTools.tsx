@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { settingsHelp, dataHelp } from "./help/actions";
 import { useState } from "react";
 import { call } from "./bridge";
 import { Check, Field, currentProgram } from "./Setup";
@@ -66,6 +68,7 @@ export function Classic({ b }: Props) {
       <input
         type="file"
         accept=".json"
+        {...tip(settingsHelp.classic)}
         aria-label="Classic JSON"
         disabled={b.busy}
         onChange={(e) => {
@@ -110,6 +113,7 @@ export function Classic({ b }: Props) {
           {!!Object.keys(candidate.prefs).length && (
             <>
               <Check
+                help={settingsHelp.applyPrefs}
                 label="Also apply classic preferences"
                 on={applyPrefs}
                 set={setPrefs}
@@ -128,6 +132,7 @@ export function Classic({ b }: Props) {
           <button
             className="primary"
             disabled={b.busy}
+            {...tip(settingsHelp.add)}
             onClick={() => apply(candidate)}
           >
             Add to presets
@@ -144,7 +149,7 @@ export function Appearance({ b }: Props) {
   return (
     <>
       <div className="pair">
-        <Field label="Interface font">
+        <Field help={settingsHelp.font} label="Interface font">
           <select
             value={p.font}
             onChange={(e) => patch({ font: e.target.value })}
@@ -162,7 +167,7 @@ export function Appearance({ b }: Props) {
             ))}
           </select>
         </Field>
-        <Field label="Text size">
+        <Field help={settingsHelp.size} label="Text size">
           <select
             value={p.scale}
             onChange={(e) => patch({ scale: Number(e.target.value) })}
@@ -178,11 +183,16 @@ export function Appearance({ b }: Props) {
         </Field>
       </div>
       <Check
+        help={settingsHelp.openPanel}
         label="Open separate front panel on Start"
         on={p.openPanel}
         set={(openPanel) => patch({ openPanel })}
       />
-      <button className="outline" onClick={() => b.open("Classic import")}>
+      <button
+        className="outline"
+        {...tip(settingsHelp.classic)}
+        onClick={() => b.open("Classic import")}
+      >
         Import classic settings or presets…
       </button>
     </>
@@ -194,7 +204,7 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
   const [result, set] = useState<Result>();
   return (
     <details>
-      <summary>Hardware diagnostics</summary>
+      <summary {...tip(settingsHelp.diagnostics)}>Hardware diagnostics</summary>
       {b.device ? (
         <p>
           Disconnect the current session first, then select the serial port.
@@ -205,9 +215,15 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
             Checks the selected instrument, requests output OFF and tests the
             beeper. Disconnect the DUT first.
           </p>
-          <Check label="DUT disconnected" on={confirmed} set={confirm} />
+          <Check
+            help={settingsHelp.diagnostics}
+            label="DUT disconnected"
+            on={confirmed}
+            set={confirm}
+          />
           <button
             className="outline"
+            {...tip(settingsHelp.diagnostics)}
             disabled={!confirmed || !c.port || b.busy}
             onClick={() =>
               b.guard(async () => {
@@ -231,6 +247,7 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
                 <strong>Communication · {result.status}</strong>
                 <button
                   className="outline"
+                  {...tip(settingsHelp.summary)}
                   disabled={b.busy}
                   onClick={() =>
                     b.guard(async () => {
@@ -262,6 +279,7 @@ export function Updates({ b }: Props) {
     <>
       <button
         className="outline"
+        {...tip(settingsHelp.updates)}
         disabled={b.busy || !!b.active}
         onClick={() =>
           b.guard(async () => {
@@ -299,6 +317,7 @@ export function Recovery({ b }: Props) {
           <button
             className="outline"
             disabled={!checked || b.busy || !!b.active}
+            {...tip(dataHelp.manual)}
             onClick={b.acknowledgeOff}
           >
             Record manual check
@@ -330,12 +349,17 @@ export function Recovery({ b }: Props) {
                   these readings without another reminder.
                 </p>
                 <div className="row">
-                  <button className="outline" onClick={() => askDiscard("")}>
+                  <button
+                    className="outline"
+                    {...tip(dataHelp.keep)}
+                    onClick={() => askDiscard("")}
+                  >
                     Keep readings
                   </button>
                   <button
                     className="danger"
                     disabled={locked || !!t?.recovering}
+                    {...tip(dataHelp.confirm)}
                     onClick={() => {
                       askDiscard("");
                       void b.discardUnsaved(item.runId);
@@ -350,6 +374,7 @@ export function Recovery({ b }: Props) {
                 <button
                   className="primary"
                   disabled={locked || !t || !!t.recovering}
+                  {...tip(dataHelp.saveAs)}
                   onClick={() => t && b.csv([t])}
                 >
                   Save CSV as…
@@ -357,6 +382,7 @@ export function Recovery({ b }: Props) {
                 <button
                   className="outline"
                   disabled={locked}
+                  {...tip(item.error ? dataHelp.retry : dataHelp.backup)}
                   onClick={() => b.retryBackup(item.runId)}
                 >
                   {item.error ? "Retry backup" : "Back up now"}
@@ -364,6 +390,7 @@ export function Recovery({ b }: Props) {
                 {!item.error && (
                   <button
                     disabled={locked || !!t?.recovering}
+                    {...tip(dataHelp.discard)}
                     onClick={() => askDiscard(item.runId)}
                   >
                     Discard…
@@ -393,6 +420,13 @@ export function Duplicates({ b }: Props) {
       <div className="row">
         {(["cancel", "skip", "keep"] as const).map((action, i) => (
           <button
+            {...tip(
+              action === "keep"
+                ? dataHelp.copies
+                : action === "skip"
+                  ? dataHelp.skip
+                  : undefined,
+            )}
             key={action}
             disabled={b.busy}
             className={action === "skip" ? "primary" : "outline"}

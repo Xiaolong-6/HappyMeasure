@@ -12,6 +12,7 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | Component | Responsibility |
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
+| `desktop/src/help/` | Provide contextual explanations from existing view state and render a single accessible tooltip per window. See [contextual help](#contextual-help). |
 | `InstrumentSetup.tsx`, `instrumentProfile.ts`, `useBench.ts` | Collect the target and wiring, persist the last successful choice and coordinate verification with the engine. A saved profile never establishes an active session by itself. |
 | `Setup.tsx`, `SetupInputs.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
 | `SourcePreview.tsx`, `programSteps.ts` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. Only full adjacent samples support step labels. |
@@ -35,6 +36,22 @@ The desktop engine stores triples in an append-only packed buffer. Live acquisit
 CSV exports use the same stream writers as the on-disk recovery files. The native Save As path selects the destination and receives ordered UTF-8 chunks directly from the engine. Rust checks the byte count, syncs and atomically persists the selected destination. A failed disk write drains the remaining pipe frames before another command. Only the main WebView invokes the engine. The panel receives snapshots over a per-session `BroadcastChannel`. It does not start another measurement process or open a device. A stale snapshot invalidates its output display. The main window ignores control requests for a previous run.
 
 The worker appends accepted samples to a fresh `SweepResult`. The UI requests contiguous slices and catches up independently of rendering. Display windows, pixel reduction, cursor movement and plot visibility cannot change the saved readings. The acquisition loop has no UI callback that waits for rendering or pipe output. The [desktop guide](REACT_DESKTOP.md) owns the protocol and operator workflow.
+
+### Contextual help
+
+Each WebView mounts one `TooltipLayer` beside its root. Delegated pointer and keyboard events drive the layer independently of bench state, canvas rendering and the acquisition worker. A tip never polls, opens a port, validates a program or writes a preference. It cannot replace a visible error, interlock or confirmation.
+
+To add a hint, choose the module that owns the wording under `desktop/src/help/`.
+
+- `measurement.ts` explains instrument setup and the draft program. Pass the applicable source direction and profile, including any fixed settings.
+- `analysis.ts` explains the displayed axes, recorded data, selection and export scope. Preserve the difference between the selected trace and the visible series.
+- `actions.ts` explains commands, availability, output evidence and recovery. Supply the actual disabled reason and restrict shortcuts to the window where they work.
+
+Return a typed `Tip` with a short title, explanation and optional detail or shortcut. Spread `{...tip(value)}` on the existing control or its enclosing label. Keep the accessible name, including `aria-label` for icon buttons. Avoid a second native `title` or a wrapper that would change layout, tab order or disabled behavior. Add a content test when the explanation depends on mode or state.
+
+The layer reads the nearest trigger through `tip.ts` and portals the active tip into the open dialog or application root. It associates the control with `role="tooltip"` through `aria-describedby` and restores any previous description when dismissed. Only an active trigger needs observation for content changes or removal. `placement.ts` prefers the space beside the editor or monitor so nearby controls stay clickable. It checks all four sides within the viewport and excludes the run controls. If none fits, the layer suppresses the tip. Pointer and keyboard dismissal leave events available to the menu, dialog and main Stop handlers.
+
+Check geometry and state-dependent text in `tooltip.test.mjs` and `measurement-help.test.mjs`. The [workflow tests](REACT_DESKTOP.md#test-and-reproduce) also exercise real focus, disabled controls, dialog stacking, responsive menus, the separate panel and Stop while a hint is visible.
 
 ## Shared core and classic desktop
 

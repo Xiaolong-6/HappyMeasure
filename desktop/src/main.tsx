@@ -8,6 +8,9 @@ import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { saveCsv } from "./bridge";
 import { fixture, inspectImport } from "./packageProbe";
 import { Dialogs } from "./Dialogs";
+import { TooltipLayer } from "./help/TooltipLayer";
+import { tip } from "./help/tip";
+import { headerHelp } from "./help/actions";
 import { Header, Meter } from "./Header";
 import { Footer } from "./RunBar";
 import { SetupSlot } from "./Monitor";
@@ -166,7 +169,11 @@ function App() {
             {b.problem && <AlertCircle />}
             {b.problem || b.notice}
             {b.problem && (
-              <button title="Dismiss" onClick={() => b.setProblem("")}>
+              <button
+                aria-label="Dismiss"
+                {...tip(headerHelp.dismiss)}
+                onClick={() => b.setProblem("")}
+              >
                 <X />
               </button>
             )}
@@ -212,5 +219,8 @@ class DisplayBoundary extends Component<{ children: ReactNode }> {
   }
 }
 createRoot(document.getElementById("root")!).render(
-  <DisplayBoundary>{detached ? <DetachedPanel /> : <App />}</DisplayBoundary>,
+  <DisplayBoundary>
+    {detached ? <DetachedPanel /> : <App />}
+    <TooltipLayer />
+  </DisplayBoundary>,
 );

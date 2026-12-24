@@ -49,7 +49,7 @@ export async function checkPlotWorkflows(page) {
   await ready();
 
   const rows = page.locator(".trace-table tbody tr");
-  const hide = page.locator('button[title="Hide trace"]');
+  const hide = page.locator('button[data-tip="Hide trace"]');
   const status = page.locator(".plotStatus span").last();
   const load = async (data) => {
     const n = await rows.count();

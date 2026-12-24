@@ -13,6 +13,16 @@ The app remembers the last successful choice, including terminals and sensing. I
 
 **Verify automatically on startup** is off by default. When enabled, the app tries only the saved port and baud rate and requires the same instrument identity and a fresh output-off response. If the instrument lacks a reliable unique identifier, verify manually each time. **Disconnect** turns automatic verification off. On failure, setup shows the issue and Start stays unavailable. The app never falls back to simulation.
 
+## Read a control hint
+
+Rest the pointer on a field, its label or a command for half a second. Use **Tab** or **Shift+Tab** to see a hint on keyboard focus. For disabled buttons, use the pointer to check availability. Move away, scroll or continue typing to dismiss a hint. **Esc still requests Stop during acquisition in the main view.** Menus and dialogs retain their own Escape handling.
+
+- Open **Ranges & timing** and point to **NPLC**. The hint estimates integration time at both 50 Hz and 60 Hz. At 1 NPLC these are about 20 ms and 16.7 ms. The interval between saved readings also depends on the instrument, transfer and timing settings. See the [Keithley Series 2400 manual](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf#page=152).
+- Switch the source direction and inspect **Compliance**. A voltage source has a current limit. A current source has a voltage limit. Check the displayed units before starting.
+- Point to **Pause** or **Stop** to review what happens to output. Keep using the visible output status and the instrument for verification. A hint never sends an instrument command.
+
+The Windows preview includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/screenshots`. The same hints work in a Vite browser preview. A plain `npm run dev` starts the interface only. The native application supplies the measurement engine.
+
 ## Set up the next run
 
 The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Front panel, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.

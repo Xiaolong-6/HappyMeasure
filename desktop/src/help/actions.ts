@@ -1,0 +1,451 @@
+import { hint } from "./tip.ts";
+
+// Copy for the command bar, monitor, dialogs and both front panels.
+// Describe the state shown by the caller. Never issue a command from a hint.
+const commands = {
+  Plot: "Hide the side panel to give the chart more room. Choose Setup to bring the panel back.",
+  Setup: "Show or hide the program editor next to the chart.",
+  Presets:
+    "Save a program or load one into the next run. The current connection stays in place.",
+  "Front panel":
+    "Open a separate window for readings and live controls. Closing that window leaves the run active.",
+  Restore:
+    "Open a local recovery copy or import a CSV as a new trace. Your next program stays unchanged.",
+  Log: "Review recent connections, run events and warnings. Use CSV export for sample data.",
+  Settings:
+    "Choose display, log and backup preferences or import classic presets.",
+  About: "Check the HappyMeasure version and look for updates.",
+};
+
+export function commandHelp(
+  key: keyof typeof commands,
+  running = false,
+  locked = false,
+) {
+  return hint(
+    key,
+    key === "Setup" && running
+      ? "Show or hide the monitor. View setup lets you inspect the locked program during acquisition."
+      : commands[key],
+    locked ? "Available after the run ends." : undefined,
+  );
+}
+
+export const headerHelp = {
+  dismiss: hint("Dismiss", "Hide this message and return to the workspace."),
+  more: hint("More", "Show the commands that do not fit in the command bar."),
+  hardware: (name: string | undefined, locked: boolean) =>
+    hint(
+      "Instrument setup",
+      "Verify a serial instrument, switch to a simulator or disconnect.",
+      locked
+        ? "Finish the current operation and resolve any output or recovery warning first."
+        : name,
+    ),
+  output: (
+    simulated: boolean,
+    on: boolean | null,
+    verified: boolean,
+    fault: boolean,
+  ) => {
+    if (fault)
+      return hint(
+        "Output unconfirmed",
+        "Check output at the instrument before recording a manual check.",
+        "Open recovery",
+      );
+    if (simulated)
+      return hint(
+        "Simulator output",
+        "This indicator follows the simulated source. Open the panel for readings and controls.",
+      );
+    if (on === null)
+      return hint(
+        "Output unknown",
+        "There is no current confirmation. If using hardware, verify output directly at the instrument.",
+      );
+    return hint(
+      "Output status",
+      verified && !on
+        ? "The meter reported OFF at the last verification. Check the instrument before handling the device."
+        : "This reflects the output command. Check the actual state on the instrument.",
+      "Open panel controls",
+    );
+  },
+  ratio: hint(
+    "Calculated V / I",
+    "Voltage divided by current at the last point. The source value may be a setting.",
+    "A dash appears when the ratio is undefined, including at zero current.",
+  ),
+  limit: hint(
+    "Reading at or above limit",
+    "The last reading’s magnitude reached the programmed limit. The instrument trip state is unknown.",
+  ),
+  trip: hint(
+    "Trip status unknown",
+    "No hardware trip flag is available. The limit comparison uses the recorded reading.",
+  ),
+  enlarge: hint(
+    "Enlarge",
+    "Make the meter digits easier to read from a distance.",
+  ),
+  reduce: hint("Reduce", "Return the readouts to their normal size."),
+  details: (record: boolean) =>
+    hint(
+      "Details",
+      record
+        ? "Inspect recorded settings, range changes, pauses and warnings for this trace."
+        : "Review the next program and its timing before you start.",
+    ),
+};
+
+export function startHelp({
+  live,
+  busy,
+  configured,
+  invalid,
+  simulation,
+}: {
+  live: boolean;
+  busy: boolean;
+  configured: boolean;
+  invalid: string;
+  simulation?: boolean;
+}) {
+  if (live)
+    return hint("Start", "Wait for the current run to finish or use Stop.");
+  if (busy) return hint("Start", "Wait for the current operation to finish.");
+  if (simulation === undefined)
+    return hint(
+      "Start",
+      "Choose a simulator or verify a connected instrument first.",
+    );
+  if (invalid)
+    return hint("Start", "Correct the next program before starting.", invalid);
+  if (!configured)
+    return hint(
+      "Start",
+      "Wait for the measurement engine to validate this program.",
+    );
+  return hint(
+    "Start",
+    simulation
+      ? "Run the next program on the simulator. No physical output is enabled."
+      : "Review the target, wiring and limits. A separate confirmation is required to enable physical output.",
+  );
+}
+
+export function pauseHelp(paused: boolean, unavailable?: string) {
+  return hint(
+    paused ? "Resume" : "Pause",
+    paused
+      ? "Continue this run. Output may turn on if you paused before the first reading."
+      : "Request a pause at the next safe point. Bias can remain on while paused.",
+    unavailable ??
+      (paused
+        ? "Scheduled readings resume without replaying missed intervals."
+        : "Use Stop to request output off."),
+  );
+}
+
+export function stopHelp({
+  mainView,
+  active,
+  pending,
+}: {
+  mainView?: boolean;
+  active: boolean;
+  pending?: boolean;
+}) {
+  return hint(
+    "Stop",
+    !active
+      ? "Stop becomes available when a run starts."
+      : pending
+        ? "Cancel the pending start. If the run has already begun, the engine will request output off."
+        : "End this run and request output off. Readings already received are retained.",
+    active
+      ? "Serial I/O can delay shutdown. Verify output on the instrument."
+      : undefined,
+    active && mainView ? "Esc in main view" : undefined,
+  );
+}
+
+export const runHelp = {
+  confirm: hint(
+    "Enable output and start",
+    "This starts a physical measurement. Check the target, terminals, sensing, source and compliance first.",
+  ),
+  wiring: hint(
+    "Next run wiring",
+    "Jump to terminals and sensing for the next run. Check the actual leads before starting.",
+  ),
+  progress: hint(
+    "Measurement progress",
+    "Progress uses the planned point count when available. Timed Fast runs use active acquisition time, excluding pauses.",
+  ),
+  review: hint(
+    "Review shutdown",
+    "Check that output is off at the instrument, then review the unresolved warning.",
+  ),
+  recover: hint(
+    "Recover trace",
+    "Retry Stop for the interrupted run and retrieve remaining readings from the last accepted point.",
+  ),
+};
+
+export const rangeHelp = {
+  auto: hint(
+    "Automatic current range",
+    "Let the instrument choose the current measurement range during this run. Range changes can add settling time.",
+  ),
+  lock: (available: boolean) =>
+    hint(
+      "Lock current range",
+      "Fix the measurement range at the last reported scale. The source and compliance settings stay unchanged.",
+      available
+        ? undefined
+        : "Requires a live range reading from the instrument.",
+    ),
+  fixed: hint(
+    "Fixed current range",
+    "Choose the scale for measuring current. Press Apply to request the change.",
+  ),
+  apply: (value: string) =>
+    hint(
+      "Apply range",
+      "Request the selected current measurement range for this run. A low range can cause an overrange reading.",
+      value,
+    ),
+  stale: "The panel lost contact. Check the instrument and the main window.",
+};
+
+export const monitorHelp = {
+  inspect: hint(
+    "View setup",
+    "Inspect the locked program without interrupting acquisition.",
+  ),
+  back: hint(
+    "Back to monitor",
+    "Return to live timing and readings. Acquisition continues in either view.",
+  ),
+  readings: hint(
+    "Readings",
+    "Number of samples received for this run, including those outside the visible chart.",
+  ),
+  rate: hint(
+    "Mean rate",
+    "Number of intervals divided by the time from the first to the latest sample. Pauses count toward that time.",
+    "Requires at least two readings.",
+  ),
+  latest: hint(
+    "Latest interval",
+    "Time between the two most recent samples, including any pause.",
+  ),
+  longest: hint(
+    "Longest interval",
+    "Largest time gap between consecutive samples in this run. A long pause or range change can widen this gap.",
+  ),
+  chart: hint(
+    "Recent sample intervals",
+    "Bars show the time between successive readings. Peak is the longest gap in this window.",
+    "Up to 120 intervals, including pauses",
+  ),
+  mean: hint(
+    "Mean",
+    "Average of the most recent signed readings, independent of plot zoom.",
+  ),
+  sigma: hint(
+    "Standard deviation",
+    "Population standard deviation of the recent readings. This measures spread in the displayed window.",
+  ),
+  span: hint(
+    "Peak to peak",
+    "Maximum minus minimum in the recent readings. A single extreme value can widen this span.",
+  ),
+};
+
+export const settingsHelp = {
+  theme: {
+    Light: hint("Light", "Use a light background for the workspace and plots."),
+    Dark: hint("Dark", "Use a dark background for the workspace and plots."),
+  },
+  font: hint(
+    "Interface font",
+    "Choose the typeface for the workspace. Meter digits use their own numeric font.",
+  ),
+  size: hint(
+    "Text size",
+    "Adjust interface text size. Narrower windows may move more commands into More.",
+  ),
+  openPanel: hint(
+    "Automatic front panel",
+    "Open a separate window for readings and live controls each time a run starts.",
+  ),
+  record: hint(
+    "Keep session log",
+    "Retain recent events on this PC across launches. Turning this off clears the saved log.",
+  ),
+  backup: hint(
+    "Automatic backup",
+    "Write a recovery copy after a completed measurement. Interrupted runs with readings still attempt a backup when this is off.",
+    "Find saved copies in Restore.",
+  ),
+  markers: hint(
+    "Point markers",
+    "Show markers on plotted samples. Exports keep full resolution even if the display reduces dense data.",
+  ),
+  refresh: hint(
+    "Display refresh",
+    "Choose how often the display requests updates during a run. A longer interval reduces redraws while acquisition continues independently.",
+  ),
+  classic: hint(
+    "Import classic settings",
+    "Review classic JSON presets and preferences before adding them to this desktop.",
+  ),
+  applyPrefs: hint(
+    "Also apply classic preferences",
+    "Replace the listed display, backup and log choices when adding these presets. Leave unchecked to keep your current preferences.",
+  ),
+  add: hint(
+    "Add to presets",
+    "Add the reviewed programs. Duplicate names receive a number and your current setup stays unchanged.",
+  ),
+  updates: hint(
+    "Check for updates",
+    "Check GitHub Releases online. This check does not install an update.",
+  ),
+  diagnostics: hint(
+    "Hardware diagnostics",
+    "Disconnect the device under test first. This checks communication and output off without measuring a sample.",
+  ),
+  summary: hint(
+    "Save summary",
+    "Write a JSON diagnostic summary without the serial number, port or raw instrument replies.",
+  ),
+  saveLog: hint(
+    "Save log",
+    "Write recent session events to a text file. Use Export to save trace data.",
+  ),
+  clear: hint(
+    "Clear log",
+    "Remove current session events. Recorded measurements and CSV files stay intact.",
+  ),
+};
+
+export const columnHelp = {
+  Operator: hint(
+    "Operator",
+    "Show the operator recorded for each measurement.",
+  ),
+  Mode: hint(
+    "Mode",
+    "Show which quantity was sourced and which was measured, in that order.",
+  ),
+  Source: hint(
+    "Source",
+    "Show the source settings or recorded endpoints for the trace.",
+  ),
+  Limit: hint(
+    "Limit",
+    "Show the configured compliance limit when recorded. This column cannot establish whether the meter reached compliance.",
+  ),
+  Points: hint(
+    "Points",
+    "Show how many readings the trace contains. A second number indicates a different planned point count.",
+  ),
+  Time: hint(
+    "Time",
+    "Show elapsed time at the last reading when the trace has a usable timeline.",
+  ),
+  NPLC: hint(
+    "NPLC",
+    "Show the recorded integration setting in power line cycles. Historical files may lack actual timing information.",
+  ),
+};
+
+export const dataHelp = {
+  color: (color: string) =>
+    hint(
+      "Trace color",
+      "Change the line and legend color for this trace.",
+      color,
+    ),
+  previous: hint("Previous readings", "Go back one page of up to 100 samples."),
+  next: hint("Next readings", "Advance one page of up to 100 samples."),
+  preset: hint(
+    "Preset name",
+    "Use a unique name so that the saved program is easy to find.",
+  ),
+  save: hint(
+    "Save current setup",
+    "Save the validated next program as a local preset. Provide a new name to enable saving.",
+  ),
+  load: hint(
+    "Load preset",
+    "Replace the next program, including wiring settings, while keeping the current instrument. Review the draft before starting.",
+  ),
+  delete: hint(
+    "Delete preset",
+    "Remove this preset immediately. Existing traces stay in the session.",
+  ),
+  refresh: hint(
+    "Refresh backups",
+    "Read the list of recovery files from the local backup folder again.",
+  ),
+  restore: hint(
+    "Restore trace",
+    "Open this backup as a trace without changing your next program.",
+  ),
+  legend: hint(
+    "Legend name",
+    "Rename this trace in the session. CSV export keeps the recorded device name.",
+  ),
+  backup: hint(
+    "Back up now",
+    "Save a recovery copy of this trace to the local backup folder. Find it later in Restore.",
+  ),
+  retry: hint(
+    "Retry backup",
+    "Retry writing this trace to the backup folder. If that still fails, save a CSV elsewhere.",
+  ),
+  remove: (confirm: boolean) =>
+    hint(
+      confirm ? "Confirm removal" : "Remove trace",
+      "Remove this trace from the session. Unsaved readings will be lost. Files already on disk stay in place.",
+    ),
+  saveAs: hint(
+    "Save CSV as",
+    "Choose a destination for the full trace. Canceling keeps the unsaved warning.",
+  ),
+  discard: hint(
+    "Discard",
+    "Review the choice to close without saving this trace. You can still keep the readings.",
+  ),
+  confirm: hint(
+    "Confirm discard",
+    "Allow closing without another reminder for this trace. Any unsaved readings will be lost on close.",
+  ),
+  keep: hint(
+    "Keep readings",
+    "Keep this trace pending so you can save a CSV or create a recovery copy.",
+  ),
+  manual: hint(
+    "Record manual check",
+    "Acknowledge the warning only after checking output at the instrument. This action sends no output command.",
+  ),
+  close: hint(
+    "Close",
+    "Dismiss this dialog and return to the workspace.",
+    undefined,
+    "Esc",
+  ),
+  skip: hint(
+    "Skip duplicates",
+    "Load only traces that do not already match records in the session.",
+  ),
+  copies: hint(
+    "Keep copies",
+    "Load every trace in the file, including those already in the session.",
+  ),
+};

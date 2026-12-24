@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { plotHelp } from "./help/analysis";
 import { RotateCcw } from "lucide-react";
 import type { PlotCursors } from "./plotCursors";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -282,7 +284,7 @@ export function TracePlot(props: PlotProps) {
       {manual && (
         <button
           className="resumeFit"
-          title="Resume auto-fit"
+          {...tip(plotHelp.resume)}
           onClick={() => chart.current?.fit()}
         >
           <RotateCcw />

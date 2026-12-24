@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { plotHelp } from "./help/analysis";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ChartNoAxesCombined,
@@ -298,7 +300,7 @@ export function SourcePreview({
             className="closePlan"
             onClick={showPlots}
             aria-label="Close next program"
-            title="Back to plots"
+            {...tip(plotHelp.back)}
           >
             <span className="backText">Plots</span>
             <X />
@@ -307,14 +309,14 @@ export function SourcePreview({
           <div className="row controls">
             <button
               onClick={showPlots}
-              title="Show plot controls"
+              {...tip(plotHelp.controls)}
               aria-label="Show plot controls"
             >
               <ChartNoAxesCombined />
               Plots
             </button>
             <button
-              title="Plot options"
+              {...tip(plotHelp.options)}
               aria-label="Plot options"
               onClick={() => b.open("Plot options")}
             >
@@ -322,7 +324,8 @@ export function SourcePreview({
               <span>Options</span>
             </button>
             <button
-              title="Hide plot"
+              aria-label="Hide plot"
+              {...tip(plotHelp.hide)}
               className="plot-toggle"
               onClick={() => b.setPlot(false)}
             >

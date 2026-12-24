@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { plotHelp, markerTip } from "./help/analysis";
 import "./cursor.css";
 import { useLayoutEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
@@ -103,16 +105,10 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
     const hint = sample
       ? [voltage, current, fmt(sample.t, "s"), fmt(sample.r, "Ω")].join(" · ")
       : "";
-    const action = index === undefined ? "Place " : "Move ";
-    const title =
-      action +
-      label +
-      (hint ? " · " + hint : "") +
-      " · Arrow keys step by sample";
     return (
       <button
         type="button"
-        title={title}
+        {...tip(markerTip(label, hint))}
         aria-pressed={(pair?.next ?? "a") === slot}
         aria-keyshortcuts="ArrowLeft ArrowRight"
         onClick={() => edit(slot)}
@@ -145,16 +141,16 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
       </div>
       {delta ? (
         <div className="cursorDeltas" aria-label="B minus A" aria-live="polite">
-          <span title="Voltage B − A">
+          <span {...tip(plotHelp.voltage)}>
             ΔV <strong>{fmt(delta.v, "V")}</strong>
           </span>
-          <span title="Current B − A">
+          <span {...tip(plotHelp.current)}>
             ΔI <strong>{fmt(delta.i, "A")}</strong>
           </span>
-          <span title="Elapsed time B − A">
+          <span {...tip(plotHelp.elapsed)}>
             Δt <strong>{fmt(delta.t, "s")}</strong>
           </span>
-          <span title="Resistance (V/I)B − (V/I)A">
+          <span {...tip(plotHelp.resistance)}>
             Δ(V/I){" "}
             <strong>
               {resistanceDeltaText(
@@ -172,7 +168,12 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
             : "Click two samples on the same curve"}
         </span>
       )}
-      <button title="Clear cursors" disabled={!pair} onClick={clear}>
+      <button
+        aria-label="Clear cursors"
+        {...tip(plotHelp.clear)}
+        disabled={!pair}
+        onClick={clear}
+      >
         <RotateCcw />
       </button>
     </div>

@@ -45,7 +45,7 @@ export async function inspectLegend(page) {
   const before = await shown.innerText();
   await window.selectOption("0");
   assert.equal(await shown.innerText(), before);
-  await page.locator('[title="Plot options"]').click();
+  await page.locator('[data-tip="Plot options"]').click();
   const setting = page.locator("dialog").getByLabel("Time view");
   assert.equal(await setting.inputValue(), "0");
   await setting.selectOption(original);
@@ -74,7 +74,7 @@ export async function inspectLegend(page) {
   try {
     await rows
       .last()
-      .locator('[title="Hide trace"]')
+      .locator('[data-tip="Hide trace"]')
       .evaluate((b) => b.click());
     await click(0.35);
   } finally {
@@ -85,7 +85,7 @@ export async function inspectLegend(page) {
   assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
   await click(0.74);
   await pair.waitFor({ timeout: 4000 });
-  await rows.last().locator('[title="Show trace"]').click();
+  await rows.last().locator('[data-tip="Show trace"]').click();
   assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
   console.log(
     "HM_CURVE_OK legend, selection, pin, cursor reset and Time window",

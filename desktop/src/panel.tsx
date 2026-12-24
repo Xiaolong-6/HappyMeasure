@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { rangeHelp, pauseHelp, stopHelp } from "./help/actions";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
@@ -215,6 +217,7 @@ export function DetachedPanel() {
               <span>Current range</span>
               <button
                 className="outline"
+                {...tip(rangeHelp.auto)}
                 onClick={() => request("range", "auto")}
               >
                 Auto
@@ -222,11 +225,13 @@ export function DetachedPanel() {
               <button
                 className="outline"
                 disabled={!v.lock}
+                {...tip(rangeHelp.lock(v.lock))}
                 onClick={() => request("range", "lock")}
               >
                 Lock
               </button>
               <select
+                {...tip(rangeHelp.fixed)}
                 aria-label="Fixed current range"
                 value={range}
                 onChange={(e) => setRange(+e.target.value)}
@@ -241,6 +246,7 @@ export function DetachedPanel() {
               </select>
               <button
                 className="outline"
+                {...tip(rangeHelp.apply(fmt(range, "A")))}
                 onClick={() => request("range", "fixed")}
               >
                 Apply
@@ -253,6 +259,16 @@ export function DetachedPanel() {
             <div className="row">
               <button
                 className="outline"
+                {...tip(
+                  pauseHelp(
+                    v.paused,
+                    stale
+                      ? rangeHelp.stale
+                      : !v.canPause
+                        ? "Pause is unavailable while idle or awaiting confirmation."
+                        : undefined,
+                  ),
+                )}
                 disabled={stale || !v.canPause}
                 onClick={() => request(v.paused ? "resume" : "pause")}
               >
@@ -260,6 +276,9 @@ export function DetachedPanel() {
               </button>
               <button
                 className="danger"
+                {...tip(
+                  stopHelp({ active: !!v.run, pending: v.state === "Pending" }),
+                )}
                 disabled={!v.run}
                 onClick={() => request("stop")}
               >

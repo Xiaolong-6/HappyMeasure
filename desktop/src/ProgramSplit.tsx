@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { plotHelp } from "./help/analysis";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GripVertical } from "lucide-react";
 import { SourcePreview } from "./SourcePreview";
@@ -53,7 +55,7 @@ export function ProgramSplit({
             aria-valuenow={percent}
             aria-valuemin={46}
             aria-valuemax={68}
-            title="Drag or press ← → to resize · Double-click to reset"
+            {...tip(plotHelp.resize)}
             onPointerDown={(e) => {
               if (e.button === 0)
                 e.currentTarget.setPointerCapture(e.pointerId);

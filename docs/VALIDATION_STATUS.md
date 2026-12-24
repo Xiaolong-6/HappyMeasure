@@ -1,5 +1,7 @@
 # Current Validation Status
 
+The 1.2b22 [contextual help](REACT_DESKTOP.md#read-a-control-hint) checks cover integration estimates, direction-dependent compliance, disabled actions and placement around the run controls. Chromium tests verify keyboard descriptions, dialog and panel hints, a narrow More menu and exactly one Stop request when Escape is pressed over a hint in the running main view. The isolated fixture checks that reading a hint does not connect or scan ports. Physical output and sampling behavior still need separate hardware validation.
+
 The 1.2b21 desktop checks exercise lost Start and Stop messages, stalled polling, unsaved close review, damaged preferences and historical settings. The simulator and serial fakes cover identity changes, cancelled reads, protection rechecks, rejected setpoints and scheduled endpoints. Revalidate physical timing and output on the intended meter before connecting a device under test.
 
 The 1.2b20 [Windows build](WINDOWS_PORTABLE_BUILD.md#desktop-icon) checks the desktop icon against the React artwork and verifies all sizes in both executables. The checks do not inspect a user's pinned shortcuts or shell icon cache.
@@ -24,7 +26,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b21** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b22** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 

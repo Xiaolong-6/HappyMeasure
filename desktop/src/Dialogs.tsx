@@ -1,3 +1,15 @@
+import { reuseTip } from "./help/analysis";
+import { tip } from "./help/tip";
+import {
+  commandHelp,
+  columnHelp,
+  dataHelp,
+  headerHelp,
+  runHelp,
+  rangeHelp,
+  settingsHelp,
+  stopHelp,
+} from "./help/actions";
 import {
   Appearance,
   Classic,
@@ -194,11 +206,12 @@ function Presets({ b }: Props) {
   }
   return (
     <>
-      <Field label="Preset name">
+      <Field help={dataHelp.preset} label="Preset name">
         <input value={name} onChange={(e) => edit(e.target.value)} />
       </Field>
       <button
         className="primary"
+        {...tip(dataHelp.save)}
         disabled={
           !name.trim() ||
           !b.preview ||
@@ -227,6 +240,7 @@ function Presets({ b }: Props) {
           <div className="row">
             <button
               className="outline"
+              {...tip(dataHelp.load)}
               onClick={() => {
                 b.replaceDraft(
                   {
@@ -242,7 +256,8 @@ function Presets({ b }: Props) {
               Load
             </button>
             <button
-              title="Delete preset"
+              aria-label="Delete preset"
+              {...tip(dataHelp.delete)}
               onClick={() => update(items.filter((x) => x !== item))}
             >
               <Trash2 />
@@ -269,7 +284,7 @@ function Restore({ b }: Props) {
     <>
       <div className="between">
         <FileInput b={b} />
-        <button onClick={refresh}>
+        <button {...tip(dataHelp.refresh)} onClick={refresh}>
           <RefreshCw />
           Refresh
         </button>
@@ -283,6 +298,7 @@ function Restore({ b }: Props) {
           key={name}
           disabled={b.busy}
           className="listItem"
+          {...tip(dataHelp.restore)}
           onClick={() => b.ingest("restore", { name })}
         >
           <FileText />
@@ -303,6 +319,7 @@ function Data({ t }: { t: Trace }) {
         <div className="row">
           <button
             className="outline"
+            {...tip(dataHelp.previous)}
             disabled={!offset}
             onClick={() => set(offset - 100)}
           >
@@ -310,6 +327,7 @@ function Data({ t }: { t: Trace }) {
           </button>
           <button
             className="outline"
+            {...tip(dataHelp.next)}
             disabled={offset + 100 >= t.points.length}
             onClick={() => set(offset + 100)}
           >
@@ -347,7 +365,7 @@ function TraceActions({ b }: Props) {
     [confirm, set] = useState(false);
   return (
     <>
-      <Field label="Legend name">
+      <Field help={dataHelp.legend} label="Legend name">
         <input
           value={t.name}
           onChange={(e) => b.change(t.id, { name: e.target.value })}
@@ -358,18 +376,24 @@ function TraceActions({ b }: Props) {
           <button
             key={color}
             style={{ background: color, color: "white", width: 32 }}
-            title={color}
+            aria-label={"Trace color " + color}
+            {...tip(dataHelp.color(color))}
             onClick={() => b.change(t.id, { color })}
           >
             {color === t.color && <Tick />}
           </button>
         ))}
       </div>
-      <button className="outline" onClick={() => b.open("Details")}>
+      <button
+        className="outline"
+        {...tip(headerHelp.details(true))}
+        onClick={() => b.open("Details")}
+      >
         Recorded settings
       </button>
       <button
         className="outline"
+        {...tip(dataHelp.backup)}
         disabled={!t.points.length || !!t.recovering}
         onClick={async () => {
           await b.retryBackup(t.id);
@@ -381,6 +405,7 @@ function TraceActions({ b }: Props) {
       <button
         className="outline"
         disabled={b.outputFault || !!t.configIssue || !!t.recovering}
+        {...tip(reuseTip(t))}
         onClick={() => b.reuse(t)}
       >
         Copy settings to next run
@@ -392,6 +417,7 @@ function TraceActions({ b }: Props) {
       )}
       <button
         className="danger"
+        {...tip(dataHelp.remove(confirm))}
         disabled={!!t.backupError || !!t.recovering}
         onClick={() => (confirm ? void b.remove(t.id) : set(true))}
       >
@@ -416,6 +442,7 @@ function FrontPanel({ b }: Props) {
       <p>Verify physical output on the instrument.</p>
       <button
         className="outline"
+        {...tip(commandHelp("Front panel"))}
         onClick={() =>
           void openPanel()
             .then(() => b.open(""))
@@ -436,6 +463,7 @@ function FrontPanel({ b }: Props) {
           <div className="row">
             <button
               className="outline"
+              {...tip(rangeHelp.auto)}
               onClick={() => b.control("range", { action: "auto" })}
             >
               Auto
@@ -443,11 +471,17 @@ function FrontPanel({ b }: Props) {
             <button
               className="outline"
               disabled={!t.range?.telemetry || !t.range.actual_range_A}
+              {...tip(
+                rangeHelp.lock(
+                  !!t.range?.telemetry && !!t.range.actual_range_A,
+                ),
+              )}
               onClick={() => b.control("range", { action: "lock" })}
             >
               Lock current
             </button>
             <select
+              {...tip(rangeHelp.fixed)}
               aria-label="Fixed current range"
               value={range}
               onChange={(e) => set(+e.target.value)}
@@ -462,6 +496,7 @@ function FrontPanel({ b }: Props) {
             </select>
             <button
               className="outline"
+              {...tip(rangeHelp.apply(fmt(range, "A")))}
               onClick={() =>
                 b.control("range", { action: "fixed", value: range })
               }
@@ -473,7 +508,11 @@ function FrontPanel({ b }: Props) {
         </>
       )}
       {!b.active && (
-        <button className="primary" onClick={() => b.open("Hardware")}>
+        <button
+          className="primary"
+          {...tip(headerHelp.hardware(b.device?.label, false))}
+          onClick={() => b.open("Hardware")}
+        >
           Hardware <ArrowRight />
         </button>
       )}
@@ -555,6 +594,7 @@ function Body({ b }: Props) {
             <button
               className="danger"
               disabled={b.busy || !b.preview || b.outputFault || !!b.incomplete}
+              {...tip(runHelp.confirm)}
               onClick={() => b.start(true)}
             >
               Enable output and start
@@ -578,6 +618,7 @@ function Body({ b }: Props) {
           {columnNames.map((k) => (
             <Check
               key={k}
+              help={columnHelp[k]}
               label={k}
               on={p.columns.includes(k)}
               set={(on) =>
@@ -600,16 +641,19 @@ function Body({ b }: Props) {
               <b>Appearance</b>
               <Appearance b={b} />
               <Seg
+                help={settingsHelp.theme}
                 labels={["Light", "Dark"]}
                 value={p.dark ? "Dark" : "Light"}
                 set={(s) => patch({ dark: s === "Dark" })}
               />
               <Check
+                help={settingsHelp.record}
                 label="Keep session log on this PC"
                 on={p.record}
                 set={(record) => patch({ record })}
               />
               <Check
+                help={settingsHelp.backup}
                 label="Back up completed measurements"
                 on={p.autoBackup}
                 set={(autoBackup) => patch({ autoBackup })}
@@ -622,6 +666,7 @@ function Body({ b }: Props) {
             </>
           )}
           <Check
+            help={settingsHelp.markers}
             label="Show point markers"
             on={p.markers}
             set={(markers) => patch({ markers })}
@@ -629,7 +674,7 @@ function Body({ b }: Props) {
           <Field label="Time view">
             <TimeWindow value={p.lastN} change={(lastN) => patch({ lastN })} />
           </Field>
-          <Field label="Display refresh">
+          <Field help={settingsHelp.refresh} label="Display refresh">
             <select
               value={p.refresh}
               onChange={(e) => patch({ refresh: +e.target.value })}
@@ -655,6 +700,7 @@ function Body({ b }: Props) {
           <div className="between">
             <button
               className="outline"
+              {...tip(settingsHelp.saveLog)}
               disabled={!!b.active}
               onClick={() =>
                 b.download("HappyMeasure-log.txt", b.log.join("\n"))
@@ -663,7 +709,9 @@ function Body({ b }: Props) {
               <Download />
               Save log
             </button>
-            <button onClick={() => b.setLog([])}>Clear</button>
+            <button {...tip(settingsHelp.clear)} onClick={() => b.setLog([])}>
+              Clear
+            </button>
           </div>
           <pre>{b.log.join("\n") || "No events recorded."}</pre>
         </>
@@ -728,7 +776,12 @@ export function Dialogs({ b }: Props) {
         <div className="dialogBody" key={b.modal}>
           <div className="between dialogHead">
             {hardware ? <InstrumentHeading b={b} /> : <h2>{b.modal}</h2>}
-            <button title="Close" disabled={hardware && b.busy} onClick={close}>
+            <button
+              aria-label="Close"
+              {...tip(dataHelp.close)}
+              disabled={hardware && b.busy}
+              onClick={close}
+            >
               <X />
             </button>
           </div>
@@ -741,7 +794,11 @@ export function Dialogs({ b }: Props) {
           </div>
           {b.active && (
             <div className="dialogStop">
-              <button className="danger" onClick={() => b.control("stop")}>
+              <button
+                className="danger"
+                {...tip(stopHelp({ active: true }))}
+                onClick={() => b.control("stop")}
+              >
                 <Square />
                 Stop measurement
               </button>

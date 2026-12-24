@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { legendTip, plotHelp, rateTip } from "./help/analysis";
 import { useLayoutEffect, useRef } from "react";
 import { Pin } from "lucide-react";
 import { num, type Trace } from "./model";
@@ -68,7 +70,7 @@ function Legend({ b, series, highlight }: LegendProps) {
         return (
           <button
             key={t.id}
-            title={label}
+            {...tip(legendTip(label))}
             aria-label={label}
             aria-pressed={t.id === selected}
             disabled={!!b.active}
@@ -132,10 +134,7 @@ export function PlotStatus({
         )
       )}
       {time && !b.loading && (
-        <label
-          className="timeWindow"
-          title="Time plot only · Saved readings are unchanged"
-        >
+        <label className="timeWindow" {...tip(plotHelp.window)}>
           <b>Time view</b>
           <TimeWindow
             value={b.settings.lastN}
@@ -144,7 +143,7 @@ export function PlotStatus({
         </label>
       )}
       {shown ? (
-        <span className="plotCount" title={stats}>
+        <span className="plotCount" {...tip(rateTip(stats ?? "", hz !== null))}>
           {heldTime && <b>Time view held · </b>}
           <em>Trace {shown.no} · </em>
           {num(count)} pts{rate}

@@ -1,3 +1,10 @@
+import { tip, type Tip } from "./help/tip";
+import {
+  setupHelp,
+  quantityHelp,
+  editorHelp,
+  complianceHelp,
+} from "./help/measurement";
 import { useState, type KeyboardEvent } from "react";
 import { ArrowRight, ArrowRightLeft, ChevronDown } from "lucide-react";
 import { exactQuantity } from "./comparison";
@@ -31,6 +38,7 @@ function nextField(event: KeyboardEvent<HTMLInputElement>) {
 // value's SI prefix. Show that unit as soon as the explicit suffix is gone.
 export function Quantity({
   label,
+  help,
   value,
   unit = "",
   set,
@@ -38,6 +46,7 @@ export function Quantity({
   integer = false,
 }: {
   label: string;
+  help: Tip;
   value: number;
   unit?: string;
   set: (n: number) => void;
@@ -57,14 +66,17 @@ export function Quantity({
         ? exactQuantity(value, unit)
         : "";
   const implicit = unit && !raw.trim().endsWith(unit) ? unit : "";
-  const help = unit
+  const description = unit
     ? (valid ? exactQuantity(value, unit) + " · " : "") +
       "Base unit " +
       unit +
       " · SI prefixes accepted with unit"
     : "";
   return (
-    <label className="field unitField">
+    <label
+      className="field unitField"
+      {...tip(quantityHelp(help, unit, exactQuantity(value, unit)))}
+    >
       <span>{label}</span>
       <span className="unitInput" data-unit={implicit}>
         <input
@@ -74,11 +86,7 @@ export function Quantity({
           spellCheck={false}
           aria-label={label}
           aria-invalid={!valid}
-          aria-description={help || undefined}
-          title={
-            (help ? help + " · " : "") +
-            "Enter for next field · Shift+Enter for previous"
-          }
+          aria-description={description || undefined}
           disabled={disabled}
           value={raw}
           onKeyDown={nextField}
@@ -109,7 +117,7 @@ export function Electrical({
   const voltage = c.mode === "VOLT";
   return (
     <div className="electrical">
-      <label className="directionPicker">
+      <label className="directionPicker" {...tip(setupHelp.direction)}>
         <span className="signalLabels" aria-hidden>
           <span>Source</span>
           <span>Measure</span>
@@ -131,6 +139,7 @@ export function Electrical({
       </label>
       <Quantity
         label="Compliance"
+        help={complianceHelp(c.mode)}
         unit={measure(c)}
         value={c.compliance}
         set={(v) => patch({ compliance: v })}
@@ -145,6 +154,7 @@ export function SweepFields({ c, patch }: Edit) {
     <div className="parameterBank triple sweepFields">
       <Quantity
         label="Start"
+        help={setupHelp.start}
         unit={unit}
         value={c.start}
         set={(v) => patch({ start: v })}
@@ -152,7 +162,7 @@ export function SweepFields({ c, patch }: Edit) {
       <button
         type="button"
         className="swapEndpoints"
-        title="Swap start and stop"
+        {...tip(setupHelp.swap)}
         aria-label="Swap start and stop"
         disabled={
           !Number.isFinite(c.start) ||
@@ -165,12 +175,14 @@ export function SweepFields({ c, patch }: Edit) {
       </button>
       <Quantity
         label="Stop"
+        help={setupHelp.stop}
         unit={unit}
         value={c.stop}
         set={(v) => patch({ stop: v })}
       />
       <Quantity
         label="Step"
+        help={setupHelp.step}
         unit={unit}
         value={c.step}
         set={(v) => patch({ step: v })}
@@ -190,7 +202,7 @@ export function RunLabels({ c, patch }: Edit) {
   return (
     <div className="pair runLabels">
       <div className="deviceLabel">
-        <label className="field">
+        <label className="field" {...tip(setupHelp.device)}>
           <span>Device</span>
           <input
             value={c.device_name}
@@ -202,14 +214,14 @@ export function RunLabels({ c, patch }: Edit) {
           <button
             type="button"
             aria-label="Increment device number"
-            title={"Next device · " + next}
+            {...tip(editorHelp.nextDevice(next))}
             onClick={() => patch({ device_name: next })}
           >
             +1
           </button>
         )}
       </div>
-      <label className="field">
+      <label className="field" {...tip(setupHelp.operator)}>
         <span>Operator</span>
         <input
           value={c.operator}

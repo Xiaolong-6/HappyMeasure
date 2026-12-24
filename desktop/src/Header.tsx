@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { commandHelp, headerHelp } from "./help/actions";
 import mark from "./happymeasure.svg";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -110,26 +112,32 @@ function Commands({ b }: { b: Bench }) {
     }
     b.open(k);
   }
-  const list = actions.map(([key, Icon]) => (
-    <button
-      key={key}
-      className={
-        (key === "Setup" && b.setup) || (key === "Plot" && !b.setup)
-          ? "selected"
-          : ""
-      }
-      disabled={
-        (!!b.active || !!b.starting) &&
-        ["Presets", "Settings", "Restore"].includes(key)
-      }
-      onClick={() => act(key)}
-    >
-      <Icon />
-      {key}
-    </button>
-  ));
+  const running = !!b.active || !!b.starting;
+  const list = actions.map(([key, Icon]) => {
+    const locked = running && ["Presets", "Settings", "Restore"].includes(key);
+    return (
+      <button
+        key={key}
+        className={
+          (key === "Setup" && b.setup) || (key === "Plot" && !b.setup)
+            ? "selected"
+            : ""
+        }
+        disabled={locked}
+        {...tip(commandHelp(key, running, locked))}
+        onClick={() => act(key)}
+      >
+        <Icon />
+        {key}
+      </button>
+    );
+  });
   const trigger = (
-    <button aria-expanded={more} onClick={() => show(!more)}>
+    <button
+      {...tip(headerHelp.more)}
+      aria-expanded={more}
+      onClick={() => show(!more)}
+    >
       More{more ? <ChevronUp /> : <ChevronDown />}
     </button>
   );
@@ -152,6 +160,8 @@ function Commands({ b }: { b: Bench }) {
   );
 }
 export function Header({ b }: { b: Bench }) {
+  const hardwareLocked =
+    !!b.active || b.busy || !!b.incomplete || b.outputFault;
   return (
     <header>
       <div
@@ -165,10 +175,10 @@ export function Header({ b }: { b: Bench }) {
       </div>
       <button
         className="hardware"
-        title={b.device?.label ?? "Instrument setup"}
+        {...tip(headerHelp.hardware(b.device?.label, hardwareLocked))}
         aria-label={"Instrument setup · " + (b.device?.label ?? "Disconnected")}
         onClick={() => b.open(b.outputFault ? "Recovery" : "Hardware")}
-        disabled={!!b.active || b.busy || !!b.incomplete || b.outputFault}
+        disabled={hardwareLocked}
       >
         {b.device ? <PlugZap /> : <Unplug />}
         {b.outputFault ? (
@@ -189,7 +199,14 @@ export function Header({ b }: { b: Bench }) {
           "output " +
           (b.output === true ? "on" : b.output === null ? "unknown" : "")
         }
-        title="Output command status. Verify at the instrument."
+        {...tip(
+          headerHelp.output(
+            !!b.device?.debug,
+            b.output,
+            b.verified,
+            b.outputFault,
+          ),
+        )}
         onClick={() => b.open(b.outputFault ? "Recovery" : "Front panel")}
       >
         <Power />
@@ -206,10 +223,7 @@ function Ratio({ b }: { b: Bench }) {
   const quotient = last?.r == null ? "— Ω" : valueText(last.r, "Ω");
   const [digits, unit] = quotient.split(" ");
   return (
-    <div
-      className="readout quotient"
-      title="Calculated from the displayed trace. The source column may be a setting. Undefined when current is zero."
-    >
+    <div className="readout quotient" {...tip(headerHelp.ratio)}>
       <label>{b.active ? "" : "Last "}V / I · calculated</label>
       <div className="digits">
         <span>{digits}</span>
@@ -346,10 +360,7 @@ export function Meter({
         <Digits n={pt?.[1]} u={measure(c)} />
         <div className="subMeter">
           {lastAtLimit ? (
-            <b
-              className="threshold"
-              title="The reading is at or above the setting. No trip flag is reported."
-            >
+            <b className="threshold" {...tip(headerHelp.limit)}>
               Reading ≥ limit
             </b>
           ) : (
@@ -358,7 +369,9 @@ export function Meter({
             </>
           )}
           {t && !c.debug && !t.configIssue && (
-            <span className="tripStatus">· Trip unknown</span>
+            <span {...tip(headerHelp.trip)} className="tripStatus">
+              · Trip unknown
+            </span>
           )}
         </div>
       </div>
@@ -370,13 +383,18 @@ export function Meter({
       )}
       <div className="meterActions">
         <button
-          title={enlarge ? "Reduce" : "Enlarge"}
+          aria-label={enlarge ? "Reduce" : "Enlarge"}
+          {...tip(enlarge ? headerHelp.reduce : headerHelp.enlarge)}
           aria-pressed={enlarge}
           onClick={toggle}
         >
           {enlarge ? <Minimize2 /> : <Maximize2 />}
         </button>
-        <button title="Details" onClick={() => b.open("Details")}>
+        <button
+          aria-label="Details"
+          {...tip(headerHelp.details(!!t))}
+          onClick={() => b.open("Details")}
+        >
           <BookOpen />
         </button>
       </div>

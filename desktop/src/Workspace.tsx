@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { plotHelp, viewTip } from "./help/analysis";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
@@ -221,7 +223,7 @@ export function Workspace({ b }: { b: Bench }) {
             >
               {canPreview && (
                 <button
-                  title="Show source preview"
+                  {...tip(plotHelp.preview)}
                   onClick={() => {
                     setShowPlan(true);
                     b.setPlot(true);
@@ -233,7 +235,7 @@ export function Workspace({ b }: { b: Bench }) {
               {nextAvailable && (
                 <button
                   className="nextPreview"
-                  title="Preview next program"
+                  {...tip(split ? plotHelp.back : plotHelp.next)}
                   aria-label="Preview next program"
                   aria-pressed={split}
                   onClick={() => openNext(!split)}
@@ -247,7 +249,7 @@ export function Workspace({ b }: { b: Bench }) {
               {views.map((v) => (
                 <button
                   key={v}
-                  title={"Toggle " + v + " view · Select one or more"}
+                  {...tip(viewTip(v, mode))}
                   aria-pressed={b.views.includes(v)}
                   className={"view-" + v.toLowerCase()}
                   onClick={() => toggle(v)}
@@ -258,7 +260,7 @@ export function Workspace({ b }: { b: Bench }) {
             </div>
             <div className="row controls" role="group" aria-label="Plot tools">
               <button
-                title="A/B cursors"
+                {...tip(plotHelp.cursors)}
                 aria-label="A/B cursors"
                 aria-pressed={cursors.active}
                 disabled={!b.plot || (!series.length && !cursors.active)}
@@ -269,7 +271,7 @@ export function Workspace({ b }: { b: Bench }) {
               </button>
               <button
                 disabled={!b.plot}
-                title="Fit axes"
+                {...tip(plotHelp.fit)}
                 aria-label="Fit axes"
                 onClick={() => b.fitSet((n) => n + 1)}
               >
@@ -278,7 +280,7 @@ export function Workspace({ b }: { b: Bench }) {
               </button>
               <button
                 disabled={!b.plot || !series.length}
-                title="Save plot"
+                {...tip(plotHelp.export)}
                 aria-label="Save plot"
                 onClick={() => requestAnimationFrame(exportPng)}
               >
@@ -286,7 +288,7 @@ export function Workspace({ b }: { b: Bench }) {
                 <span>Save plot</span>
               </button>
               <button
-                title="Plot options"
+                {...tip(plotHelp.options)}
                 aria-label="Plot options"
                 onClick={() => b.open("Plot options")}
               >
@@ -295,7 +297,8 @@ export function Workspace({ b }: { b: Bench }) {
               </button>
               <button
                 className="plot-toggle"
-                title={b.plot ? "Hide plot" : "Show plot"}
+                aria-label={b.plot ? "Hide plot" : "Show plot"}
+                {...tip(b.plot ? plotHelp.hide : plotHelp.show)}
                 onClick={() => b.setPlot(!b.plot)}
               >
                 {b.plot ? <Eye /> : <EyeOff />}
@@ -335,7 +338,11 @@ export function Workspace({ b }: { b: Bench }) {
               <ChartNoAxesCombined />
               <h2>Plot hidden</h2>
               <p>All readings are still recorded.</p>
-              <button className="outline" onClick={() => b.setPlot(true)}>
+              <button
+                className="outline"
+                {...tip(plotHelp.show)}
+                onClick={() => b.setPlot(true)}
+              >
                 Show plot
               </button>
             </div>

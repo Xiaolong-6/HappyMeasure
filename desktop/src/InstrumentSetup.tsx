@@ -1,3 +1,10 @@
+import { tip } from "./help/tip";
+import {
+  instrumentHelp,
+  terminalHelp,
+  senseHelp,
+  verifyHelp,
+} from "./help/measurement";
 import { useState } from "react";
 import {
   CheckCircle2,
@@ -115,12 +122,13 @@ export function InstrumentSetup({ b }: { b: Bench }) {
         <section className="targetSetup">
           <Seg
             labels={["Serial instrument", "Simulator"]}
+            help={instrumentHelp.target}
             value={cfg.debug ? "Simulator" : "Serial instrument"}
             set={(s) => patch({ debug: s === "Simulator" })}
           />
           {cfg.debug ? (
             <>
-              <Field label="Simulator model">
+              <Field label="Simulator model" help={instrumentHelp.model}>
                 <select
                   aria-label="Simulator model"
                   value={model ?? ""}
@@ -140,7 +148,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
           ) : (
             <>
               <div className="pair">
-                <Field label="Serial port">
+                <Field label="Serial port" help={instrumentHelp.port}>
                   <select
                     value={cfg.port}
                     onChange={(e) => patch({ port: e.target.value })}
@@ -156,7 +164,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Baud rate">
+                <Field label="Baud rate" help={instrumentHelp.baud}>
                   <select
                     value={cfg.baud_rate}
                     onChange={(e) => patch({ baud_rate: +e.target.value })}
@@ -176,10 +184,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
                         : " ports found")
                     : "No ports found"}
                 </span>
-                <button
-                  onClick={detect}
-                  title="List ports without opening them"
-                >
+                <button onClick={detect} {...tip(instrumentHelp.detect)}>
                   <RefreshCw />
                   Detect COM
                 </button>
@@ -187,6 +192,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
               <div className="autoPermission">
                 <Check
                   label="Verify automatically on startup"
+                  help={instrumentHelp.automatic}
                   on={allow}
                   set={setAllow}
                 />
@@ -208,6 +214,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
               <span>Terminals</span>
               <Seg
                 labels={["Front", "Rear"]}
+                help={terminalHelp}
                 value={cfg.terminal === "REAR" ? "Rear" : "Front"}
                 set={(s) => patch({ terminal: s === "Rear" ? "REAR" : "FRON" })}
               />
@@ -216,6 +223,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
               <span>Sensing</span>
               <Seg
                 labels={["2-wire", "4-wire"]}
+                help={senseHelp}
                 value={cfg.sense_mode === "2W" ? "2-wire" : "4-wire"}
                 set={(s) => patch({ sense_mode: s[0] + "W" })}
               />
@@ -231,6 +239,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
         {b.device ? (
           <button
             className="outline"
+            {...tip(instrumentHelp.disconnect)}
             disabled={b.busy}
             onClick={() => {
               setAllow(false);
@@ -244,6 +253,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
           !cfg.debug && (
             <button
               className="outline"
+              {...tip(instrumentHelp.simulator)}
               disabled={b.busy || !model}
               onClick={chooseSimulator}
             >
@@ -255,6 +265,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
         {cfg.debug ? (
           <button
             className="primary connect"
+            {...tip(instrumentHelp.simulator)}
             disabled={b.busy || !model}
             onClick={chooseSimulator}
           >
@@ -264,6 +275,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
         ) : (
           <button
             className="primary connect"
+            {...tip(verifyHelp(present))}
             disabled={b.busy || !present}
             onClick={() => b.connect(cfg, allow)}
           >

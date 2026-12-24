@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { traceHelp } from "./help/analysis";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { num, source, measure, type Trace } from "./model";
@@ -115,7 +117,7 @@ export function TraceFinder({
         ref={trigger}
         className="openFinder"
         disabled={locked}
-        title="Find trace (Ctrl+F)"
+        {...tip(traceHelp.find)}
         aria-label="Find trace"
         aria-keyshortcuts="Control+F"
         aria-expanded={expanded}
@@ -167,7 +169,11 @@ export function TraceFinder({
             <small aria-live="polite">
               {num(results.length)} / {num(b.runs.length)}
             </small>
-            <button aria-label="Close trace search" onClick={dismiss}>
+            <button
+              {...tip(traceHelp.dismiss)}
+              aria-label="Close trace search"
+              onClick={dismiss}
+            >
               <X />
             </button>
           </div>

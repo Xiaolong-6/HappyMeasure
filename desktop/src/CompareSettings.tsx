@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { traceHelp, draftTip, pickerTip } from "./help/analysis";
 import { useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp, Pin, PinOff } from "lucide-react";
 import { compareSettings, type SettingRow } from "./comparison";
@@ -53,7 +55,7 @@ function Picker({
 }) {
   return (
     <div className="comparePicker">
-      <label className="field">
+      <label className="field" {...tip(pickerTip(label))}>
         <span>
           <i style={{ background: trace.color }} />
           {label}
@@ -127,6 +129,7 @@ export function CompareSettings({ b }: { b: Bench }) {
           type="button"
           className="outline"
           aria-pressed={pinned}
+          {...tip(pinned ? traceHelp.unpin : traceHelp.pin)}
           onClick={() => b.setReference(pinned ? "" : left.id)}
         >
           {pinned ? <PinOff /> : <Pin />}
@@ -154,7 +157,7 @@ export function CompareSettings({ b }: { b: Bench }) {
         />
       </div>
       {!!altered.length && (
-        <label className="check">
+        <label className="check" {...tip(traceHelp.matches)}>
           <input
             type="checkbox"
             checked={showAll}
@@ -215,9 +218,7 @@ export function DraftChanges({ b }: { b: Bench }) {
     <section className="draftChanges">
       <button
         type="button"
-        title={[origin, "Compare next run with " + source]
-          .filter(Boolean)
-          .join(" · ")}
+        {...tip(draftTip(source, origin))}
         aria-expanded={open}
         className="between"
         onClick={() => expand(!open)}

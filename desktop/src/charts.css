@@ -238,7 +238,7 @@
     font-size: 12px;
     gap: 4px;
   }
-  .plotBar .controls button[title="Plot options"] span {
+  .plotBar .controls button[aria-label="Plot options"] span {
     display: none;
   }
   .workspace .plotStatus {
@@ -261,7 +261,7 @@
   }
 }
 @container (max-width: 565px) {
-  .plotBar .controls button[title="Save plot"] span {
+  .plotBar .controls button[aria-label="Save plot"] span {
     display: none;
   }
   .plotBar .viewButtons button {
@@ -283,7 +283,7 @@
   }
 }
 @container (max-width: 460px) {
-  .plotBar .controls button[title="Fit axes"] span {
+  .plotBar .controls button[aria-label="Fit axes"] span {
     display: none;
   }
   .plotBar .viewButtons button {

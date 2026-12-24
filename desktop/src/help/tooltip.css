@@ -1,0 +1,108 @@
+.hmTooltip {
+  --tip-surface: var(--paper);
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--tip-surface);
+  color: var(--ink);
+  box-shadow:
+    0 3px 8px #08203314,
+    0 10px 28px #0820331c;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 1em;
+  font-weight: 450;
+  line-height: 1.48;
+  cursor: default;
+}
+.dark .hmTooltip {
+  --tip-surface: #183541;
+  border-color: var(--line);
+  box-shadow: 0 8px 26px #0005;
+}
+.hmTipTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.hmTipTitle svg {
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.hmTipBody {
+  color: var(--mid);
+  margin-top: 5px;
+}
+.hmTipDetail {
+  margin-top: 9px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--tint);
+  color: var(--green);
+  font-size: 0.94em;
+  font-weight: 570;
+}
+.hmTipKeys {
+  font-size: 0.9em;
+  font-weight: 520;
+  color: var(--muted);
+  border-top: 1px solid var(--edge);
+  margin-top: 9px;
+  padding-top: 7px;
+}
+.hmTooltip::before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--tip-surface);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.hmTooltip[data-side="top"]::before {
+  left: calc(var(--pointer) - 6px);
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+.hmTooltip[data-side="bottom"]::before {
+  left: calc(var(--pointer) - 6px);
+  top: -6px;
+  transform: rotate(45deg);
+}
+.hmTooltip[data-side="right"]::before {
+  top: calc(var(--pointer) - 6px);
+  left: -6px;
+  transform: rotate(-45deg);
+}
+.hmTooltip[data-side="left"]::before {
+  top: calc(var(--pointer) - 6px);
+  right: -6px;
+  transform: rotate(135deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hmTooltip {
+    animation: hmTipIn 90ms ease-out;
+  }
+  @keyframes hmTipIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+@media (forced-colors: active) {
+  .hmTooltip {
+    border-color: CanvasText;
+  }
+}

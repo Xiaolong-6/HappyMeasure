@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+
+// Isolated simulator fixture. No access to serial ports or the main session.
+export async function inspectTooltips(browser, url) {
+  const page = await browser.newPage({
+    viewport: { width: 1380, height: 900 },
+  });
+  page.setDefaultTimeout(7500);
+  const errors = [],
+    calls = [];
+  const model = "Linear resistor 10 kΩ";
+  let stopped = false;
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.exposeFunction("__hmTestExchange", (q) => {
+    calls.push(q.op);
+    const ok = (data) => ({ id: q.id, ok: true, data });
+    switch (q.op) {
+      case "hello":
+        return ok({ version: "fixture", models: [model], ports: [] });
+      case "preview":
+        return ok({ min: 0, max: 1, last: 1, values: [0, 1], total: 2 });
+      case "connect":
+        return ok({ label: model, debug: true, fast: true });
+      case "start":
+        return ok({ runId: "1", total: 2 });
+      case "stop":
+        stopped = true;
+        return ok({});
+      case "poll":
+        return ok({
+          runId: "1",
+          total: 2,
+          offset: q.offset,
+          count: 1,
+          points: q.offset ? [] : [[0.1, 0.00001, 0.1]],
+          output: !stopped,
+          state: stopped ? "stopped" : "running",
+          backupSaved: stopped,
+        });
+      default:
+        errors.push(q.op);
+        return ok({});
+    }
+  });
+  const popup = page.getByRole("tooltip");
+  const gone = () => popup.waitFor({ state: "detached" });
+  async function check(trigger, pattern) {
+    await trigger.hover();
+    await popup.waitFor();
+    assert.match(await popup.innerText(), pattern);
+    assert.ok(
+      await popup.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.left >= 0 &&
+          r.top >= 0 &&
+          r.right <= innerWidth &&
+          r.bottom <= innerHeight &&
+          el.contains(
+            document.elementFromPoint(
+              r.left + r.width / 2,
+              r.top + r.height / 2,
+            ),
+          )
+        );
+      }),
+      "Popup clipped, occluded or off screen",
+    );
+  }
+  try {
+    await page.goto(url);
+    const detect = page.getByRole("button", {
+      name: "Detect COM",
+      exact: true,
+    });
+    await check(detect, /without opening/);
+    assert.equal(await page.locator("dialog [role=tooltip]").count(), 1);
+    assert.ok(!calls.includes("connect") && !calls.includes("ports"));
+    await page
+      .getByRole("button", { name: "Use simulator", exact: true })
+      .click();
+    await gone();
+    await page.locator("footer .start:enabled").waitFor();
+    const settings = page
+      .locator("header .commands > button")
+      .filter({ hasText: "Settings" });
+    const quantity = page.getByLabel("Compliance", { exact: true });
+    await settings.hover();
+    await page.waitForTimeout(140);
+    assert.equal(
+      await popup.count(),
+      0,
+      "Tooltip opened during a pass over the toolbar",
+    );
+    await page.mouse.move(2, 2);
+    await check(settings, /backup/i);
+    await page.keyboard.press("Escape");
+    await gone();
+    await check(quantity, /Current compliance/);
+    await page.mouse.move(2, 2);
+    await gone();
+    const direction = page.getByLabel("Source → Measure");
+    await direction.selectOption("CURR");
+    await check(quantity, /Voltage compliance/);
+    await direction.selectOption("VOLT");
+    await page
+      .locator(".editor details summary")
+      .filter({ hasText: "Ranges" })
+      .click();
+    const nplc = page.getByLabel("NPLC", { exact: true });
+    await check(nplc, /20 ms at 50 Hz/);
+    assert.equal(
+      await nplc.getAttribute("aria-describedby"),
+      await popup.getAttribute("id"),
+    );
+
+    const editor = await page.locator(".editor").boundingBox();
+    assert.ok((await popup.boundingBox()).x >= editor.x + editor.width);
+    await popup.hover();
+    await page.waitForTimeout(180);
+    assert.equal(await popup.count(), 1, "Tooltip vanished while being read");
+    await page.keyboard.press("Escape");
+    await gone();
+    assert.equal(await nplc.getAttribute("aria-describedby"), null);
+    await page.mouse.move(2, 2);
+    await check(nplc, /20 ms at 50 Hz/);
+    const auto = page.getByRole("checkbox", { name: "Auto source" });
+    const checked = await auto.isChecked();
+    const box = await auto.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(await auto.isChecked(), !checked, "Hint blocked the next row");
+    await auto.click();
+    await nplc.fill("0.5");
+    await page.keyboard.press("Tab");
+    await popup.waitFor();
+    assert.match(await popup.innerText(), /delay/i);
+    await page.keyboard.press("Shift+Tab");
+    await popup.waitFor();
+    assert.match(await popup.innerText(), /10 ms at 50 Hz/);
+    await page.keyboard.press("Escape");
+    await gone();
+    assert.ok(await nplc.evaluate((e) => document.activeElement === e));
+    assert.deepEqual(
+      calls.filter((op) => !["connect", "hello", "preview"].includes(op)),
+      [],
+    );
+    await page.setViewportSize({ width: 800, height: 600 });
+    const more = page
+      .locator("header .commands > button")
+      .filter({ hasText: "More" });
+    await check(more, /commands/i);
+    await more.click();
+    await check(page.locator("header .menu button").last(), /version/i);
+    await page.keyboard.press("Escape");
+    await gone();
+    assert.equal(await page.locator("header .menu").count(), 0);
+    await check(page.locator("footer .pause"), /Available during a run/);
+    await page.locator("footer .start").click();
+    await check(page.locator("footer .pause"), /Bias can remain on/);
+    assert.ok(
+      await page.locator("footer .stop").evaluate((button) => {
+        const r = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+        );
+      }),
+    );
+    await page.keyboard.press("Escape");
+    await gone();
+    await page.locator(".meter em").filter({ hasText: "Stopped" }).waitFor();
+    assert.equal(calls.filter((op) => op === "stop").length, 1);
+    assert.deepEqual(errors, []);
+    console.log(
+      "HM_HELP_OK modal, delayed hover, focus, live values, overflow, disabled actions and Escape Stop",
+    );
+  } finally {
+    await page.close();
+  }
+}

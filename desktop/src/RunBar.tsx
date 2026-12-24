@@ -1,3 +1,5 @@
+import { tip } from "./help/tip";
+import { runHelp, startHelp, pauseHelp, stopHelp } from "./help/actions";
 import { Pause, Play, RefreshCcw, ShieldAlert, Square } from "lucide-react";
 import {
   estimate,
@@ -98,7 +100,7 @@ function ActiveSummary({ b }: { b: Bench }) {
           {t.total ? " / " + num(t.total) : ""} pts
         </b>
       </div>
-      <div className="summary liveProgress">
+      <div {...tip(runHelp.progress)} className="summary liveProgress">
         <div className="between">
           <b>
             {remaining}
@@ -134,7 +136,11 @@ export function Footer({ b }: { b: Bench }) {
           <span>Output unknown. Check the instrument. Stop is available.</span>
         </div>
         <div className="runActions">
-          <button className="stop" onClick={() => b.control("stop")}>
+          <button
+            {...tip(stopHelp({ mainView: true, active: true, pending: true }))}
+            className="stop"
+            onClick={() => b.control("stop")}
+          >
             <Square fill="currentColor" />
             Stop
           </button>
@@ -160,6 +166,7 @@ export function Footer({ b }: { b: Bench }) {
         </div>
         <div className="runActions">
           <button
+            {...tip(fault ? runHelp.review : runHelp.recover)}
             className="danger reviewAction"
             disabled={b.busy}
             onClick={() => (fault ? b.open("Recovery") : void b.retrySync())}
@@ -185,7 +192,7 @@ export function Footer({ b }: { b: Bench }) {
                 className="reviewWiring"
                 type="button"
                 disabled={b.busy}
-                title="Review next terminals and sensing"
+                {...tip(runHelp.wiring)}
                 onClick={() => {
                   b.setSetup(true);
                   requestAnimationFrame(() => {
@@ -210,15 +217,31 @@ export function Footer({ b }: { b: Bench }) {
           className="start"
           onClick={() => void b.start()}
           disabled={live || b.busy || !b.device || !b.preview || !!b.invalid}
-          title={
-            !b.device
-              ? "Set up an instrument or choose a simulator first"
-              : undefined
-          }
+          {...tip(
+            startHelp({
+              live,
+              busy: b.busy,
+              configured: !!b.preview,
+              invalid: b.invalid,
+              simulation: b.device?.debug,
+            }),
+          )}
         >
           <Play fill="currentColor" /> Start
         </button>
         <button
+          {...tip(
+            pauseHelp(
+              paused,
+              !live
+                ? "Available during a run."
+                : t?.pausePending
+                  ? "Waiting for the engine to acknowledge Pause."
+                  : t?.state === "stopping"
+                    ? "Stop is already pending."
+                    : undefined,
+            ),
+          )}
           className="pause"
           disabled={!live || t?.pausePending || t?.state === "stopping"}
           onClick={() => b.control(paused ? "resume" : "pause")}
@@ -228,7 +251,7 @@ export function Footer({ b }: { b: Bench }) {
         </button>
         <button
           className="stop"
-          title="Stop (Esc in main view)"
+          {...tip(stopHelp({ mainView: true, active: live }))}
           disabled={!live}
           onClick={() => b.control("stop")}
         >

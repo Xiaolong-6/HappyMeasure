@@ -1,3 +1,11 @@
+import { nplcHelp } from "./help/measurement";
+import { tip } from "./help/tip";
+import {
+  commandHelp,
+  monitorHelp,
+  settingsHelp,
+  headerHelp,
+} from "./help/actions";
 import { useState } from "react";
 import {
   AlertTriangle,
@@ -27,7 +35,7 @@ function TimingChart({
     )
     .join("");
   return (
-    <figure className="timingChart">
+    <figure {...tip(monitorHelp.chart)} className="timingChart">
       <figcaption className="between">
         <span>
           Last {num(n)} {n === 1 ? "interval" : "intervals"}
@@ -62,15 +70,15 @@ function Signal({ b }: { b: Bench }) {
         {s.count === 1 ? "reading" : "readings"}
       </strong>
       <dl>
-        <div>
+        <div {...tip(monitorHelp.mean)}>
           <dt>Mean</dt>
           <dd>{label(s.mean)}</dd>
         </div>
-        <div title="Population standard deviation of this window">
+        <div {...tip(monitorHelp.sigma)}>
           <dt>Std. deviation (σ)</dt>
           <dd>{s.count > 1 ? label(s.sigma) : "—"}</dd>
         </div>
-        <div title="Maximum minus minimum">
+        <div {...tip(monitorHelp.span)}>
           <dt>Peak to peak</dt>
           <dd>{s.count > 1 ? label(s.span) : "—"}</dd>
         </div>
@@ -98,17 +106,21 @@ function Monitor({
     <aside className={"monitor" + (wide ? " wide" : "")}>
       <div className="between">
         <strong>Monitor</strong>
-        <button onClick={inspect} className="inspect">
+        <button
+          onClick={inspect}
+          {...tip(monitorHelp.inspect)}
+          className="inspect"
+        >
           View setup <ChevronRight />
         </button>
       </div>
       <section className="sampleStats">
         <div className="between">
-          <div>
+          <div {...tip(monitorHelp.readings)}>
             <label>Readings</label>
             <b>{num(t.points.length)}</b>
           </div>
-          <div>
+          <div {...tip(monitorHelp.rate)}>
             <label>Mean rate</label>
             <b>
               {hz === null ? "—" : rateText(hz)} <small>Sa/s</small>
@@ -120,11 +132,11 @@ function Monitor({
             <dt>Elapsed</dt>
             <dd>{last ? last[2].toFixed(2) + " s" : "—"}</dd>
           </div>
-          <div>
+          <div {...tip(monitorHelp.latest)}>
             <dt>Latest interval</dt>
             <dd>{gapText(gaps?.recent.at(-1))}</dd>
           </div>
-          <div>
+          <div {...tip(monitorHelp.longest)}>
             <dt>Longest interval</dt>
             <dd>{gapText(gaps?.longest)}</dd>
           </div>
@@ -167,17 +179,17 @@ function Monitor({
             </dd>
           </div>
         )}
-        <div>
+        <div {...tip(nplcHelp(c.nplc, timed && c.fast_acquisition))}>
           <dt>Integration set</dt>
           <dd>{c.nplc} NPLC</dd>
         </div>
-        <div>
+        <div {...tip(settingsHelp.backup)}>
           <dt>Automatic backup</dt>
           <dd>{b.settings.autoBackup ? "On finish" : "Off"}</dd>
         </div>
       </dl>
       {atLimit(t) && (
-        <div className="atLimit">
+        <div {...tip(headerHelp.limit)} className="atLimit">
           <AlertTriangle />
           Last reading at or above the set limit.
         </div>
@@ -217,7 +229,11 @@ function OutputReview({ b }: { b: Bench }) {
         Record the manual check only if the instrument shows output off.
         Reconnect separately to run again.
       </p>
-      <button className="outline" onClick={() => b.open("Log")}>
+      <button
+        className="outline"
+        {...tip(commandHelp("Log"))}
+        onClick={() => b.open("Log")}
+      >
         View log
       </button>
     </aside>
@@ -248,7 +264,11 @@ export function SetupSlot({
         hidden={review || monitor}
       >
         {b.active && (
-          <button className="returnMonitor" onClick={() => setInspect("")}>
+          <button
+            {...tip(monitorHelp.back)}
+            className="returnMonitor"
+            onClick={() => setInspect("")}
+          >
             <ArrowLeft />
             Back to monitor
           </button>

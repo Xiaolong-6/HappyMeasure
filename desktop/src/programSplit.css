@@ -76,7 +76,7 @@
 }
 @container (max-width:850px) {
   .nextPreview span span,
-  .readingPane .controls button[title="Plot options"] span {
+  .readingPane .controls button[aria-label="Plot options"] span {
     display: none;
   }
   .readingPane .plotBar {
@@ -90,7 +90,7 @@
   }
 }
 @container (max-width:685px) {
-  .readingPane .controls button[title="Save plot"] span {
+  .readingPane .controls button[aria-label="Save plot"] span {
     display: none;
   }
   .plotBar .viewButtons .nextPreview {
@@ -99,7 +99,7 @@
   }
 }
 @container (max-width:580px) {
-  .readingPane .controls button[title="Fit axes"] span {
+  .readingPane .controls button[aria-label="Fit axes"] span {
     display: none;
   }
   .readingPane .viewButtons button {
@@ -115,7 +115,7 @@
 }
 @container (max-width:515px) {
   .readingPane .nextPreview > svg,
-  .readingPane .controls button[title="A/B cursors"] span {
+  .readingPane .controls button[aria-label="A/B cursors"] span {
     display: none;
   }
   .readingPane .plotBar {

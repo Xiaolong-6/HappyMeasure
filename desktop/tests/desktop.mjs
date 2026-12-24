@@ -1,3 +1,4 @@
+import { inspectTooltips } from "./tooltip-workflows.mjs";
 import { inspectUnsaved } from "./recovery-workflows.mjs";
 import { inspectControl } from "./control-workflows.mjs";
 import { checkRecordedSettings } from "./recorded-workflows.mjs";
@@ -522,10 +523,20 @@ async function workflows() {
       .filter({ hasText: s })
       .first()
       .click();
-  const close = () => ui("dialog[open] [title=Close]").click();
+  const close = () => ui("dialog[open] [aria-label=Close]").click();
   const rows = () => page.locator(".trace-table tbody tr").count();
   const checkRows = (n) =>
     until(async () => (await rows()) === n, "row count " + n);
+  stage = "Integration time help";
+  const ranges = page
+    .locator(".editor details summary")
+    .filter({ hasText: "Ranges" });
+  await ranges.click();
+  await field(/^NPLC$/).hover();
+  await page.getByRole("tooltip").filter({ hasText: "50 Hz" }).waitFor();
+  await capture("Help-NPLC");
+  await page.mouse.move(1, 1);
+  await ranges.click();
   stage = "Source preview";
   await checkSourcePreview(page, capture, fill);
   stage = "Adaptive sequence controls";
@@ -607,6 +618,11 @@ async function workflows() {
   await ui("header .hardware").click();
   await button("dialog", /4-wire/).click();
   await capture("Dark-Hardware");
+  await page.mouse.move(1, 1);
+  await button("dialog", /4-wire/).hover();
+  await page.getByRole("tooltip").filter({ hasText: "sense leads" }).waitFor();
+  await capture("Help-Sensing");
+  await page.mouse.move(1, 1);
   await close();
   stage = "Inactive current program stays empty after restore";
   const beforeCopy = await rows();
@@ -614,7 +630,7 @@ async function workflows() {
   await ui("dialog[open] button.listItem").click();
   await button("dialog", /Keep copies/).click();
   await checkRows(beforeCopy + 1);
-  await ui('[title="Trace actions"]').click();
+  await ui('[data-tip="Trace actions"]').click();
   await button("dialog", /Copy settings to next run/).click();
   await ready();
   check((await count()) === 9, "Restored wrong current trace");
@@ -729,7 +745,7 @@ async function workflows() {
     plots.length === 5 && plots.every(Boolean),
     "Blank or undersized plots",
   );
-  await ui("[title='Save plot']").click();
+  await ui("[data-tip='Save plot']").click();
   await until(() => imageHeight >= 1000, "full stacked PNG");
   await page.setViewportSize(viewport);
   stage = "Stop with zero points";
@@ -772,6 +788,11 @@ async function workflows() {
     "live after Escape",
   );
   check(!(await ui("header .menu").isVisible()), "Menu still open");
+  await panel.getByRole("button", { name: "Pause", exact: true }).hover();
+  await panel
+    .getByRole("tooltip")
+    .filter({ hasText: "Bias can remain on" })
+    .waitFor();
   await panel.getByRole("button", { name: "Pause", exact: true }).click();
   await until(() => status("paused"), "remote pause");
   await panel.getByRole("button", { name: "Resume", exact: true }).click();
@@ -799,7 +820,7 @@ async function workflows() {
     ),
   });
   await checkRows(n + 2);
-  await ui("[title='View data']").click();
+  await ui("[data-tip='View data']").click();
   check(
     (await ui("dialog").innerText()).includes("Source (A)") &&
       (await ui("dialog").innerText()).includes("Read (V)"),
@@ -807,7 +828,7 @@ async function workflows() {
   );
   await close();
   stage = "Missing instrument settings";
-  await ui('.meter [title="Details"]').click();
+  await ui('.meter [aria-label="Details"]').click();
   const details = await ui("dialog .detailList").innerText();
   check(
     ["Compliance", "Terminals", "Integration", "Instrument"].every((key) =>
@@ -816,7 +837,7 @@ async function workflows() {
     "Imported columns invented instrument settings",
   );
   await close();
-  await ui('[title="Trace actions"]').click();
+  await ui('[data-tip="Trace actions"]').click();
   check(
     await button("dialog", /Copy settings to next run/).isDisabled(),
     "Data-only record allowed setup copy",
@@ -918,6 +939,8 @@ async function exercise() {
   await page.exposeFunction("__hmTestSave", save);
   const url = "http://127.0.0.1:" + server.httpServer.address().port + "/";
   if (process.argv.includes("--workflows")) {
+    stage = "Contextual help";
+    await inspectTooltips(browser, url);
     stage = "Control acknowledgements";
     await inspectControl(browser, url);
     stage = "Unsaved close review";
@@ -1008,7 +1031,7 @@ async function exercise() {
     (canvas) => canvas.width,
   );
   imageWidth = 0;
-  await ui("[title='Save plot']").click();
+  await ui("[data-tip='Save plot']").click();
   await until(() => imageWidth > 0, "measured plot export");
   check(imageWidth === measured, "Plan included in measured export");
   await start();
