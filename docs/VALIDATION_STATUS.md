@@ -4,7 +4,7 @@ Use the GitHub Actions results for the exact commit under review. Older builds e
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b29** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b29) passed the [signed upgrade from 1.2b25 and public download checks](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51607838328). Development continues at **1.2b30** with no active release freeze.
 
 The [last Classic source](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28) at `3b6d50e` passed the Windows package gate before archival. That source snapshot does not change the update feed. The supported Windows desktop uses React, Tauri and the Python engine.
 

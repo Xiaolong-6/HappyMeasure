@@ -141,7 +141,10 @@ function Details({
     );
   }
   if (c.sweep_kind === "TIME") rows.push(...timingRows(c, trace, plan));
-  else if (knownProgram)
+  else if (
+    knownProgram &&
+    (c.sweep_kind === "STEP" || c.sweep_kind === "ADAPTIVE")
+  )
     rows.push([
       "Direction",
       shown(c.hysteresis ? "Forward + reverse" : "Forward", "hysteresis"),

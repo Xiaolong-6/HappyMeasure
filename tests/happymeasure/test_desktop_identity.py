@@ -56,6 +56,31 @@ def test_remembered_meter_requires_fresh_identity_and_off_reply(bench):
     assert not session.runs
 
 
+def test_legacy_pulse_is_rejected_before_serial_verification_or_configuration(bench):
+    session, events, _ = bench
+    connect(session)
+    events.clear()
+    request = dict(
+        config=dict(
+            SERIAL,
+            mode="CURR",
+            start=0,
+            stop=0,
+            step=1,
+            compliance=0.1,
+            sweep_kind="MANUAL_OUTPUT",
+            constant_value=0.001,
+        ),
+        confirmHardware=True,
+        confirmManual=True,
+        token="ENABLE OUTPUT",
+    )
+    for op in ("preview", "start"):
+        with pytest.raises(ValueError, match="MANUAL_OUTPUT"):
+            session.dispatch({"op": op, **request})
+    assert not events and not session.runs and session.latest is None
+
+
 @pytest.mark.parametrize(
     "identity",
     [

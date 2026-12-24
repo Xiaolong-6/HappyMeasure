@@ -28,7 +28,7 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 1. With a valid Step preview, type a device name ending in digits, use **+1** and type a Comment. Check that the canvas and **Ready** remain visible and Start stays enabled. Start, export and verify that the CSV includes the final device name and comment.
 2. Enter an invalid unit for compliance. Check that a label edit cannot enable Start. Correct the program and check that the preview updates. Change source direction and verify the compliance unit changes.
 3. In Adaptive, paste rows, check the forward and return counts and inspect the source preview. Save and reload a preset. Verify the timing and trigger settings and the current connection's wiring.
-4. Import copies of earlier JSON and CSV files using the [migration guide](SETTINGS_COMPATIBILITY.md). Confirm existing presets survive a name collision, the current draft and instrument remain unchanged and the input files are untouched. Check that a stopped trace remains partial and that a missing outcome stays unknown.
+4. Import copies of earlier JSON and CSV files using the [migration guide](SETTINGS_COMPATIBILITY.md). Include valid and unsupported programs in one file. Check the skipped names and reasons, then replace the selection with an invalid file and verify that **Add to presets** is disabled. Confirm existing presets survive a name collision, the current draft and instrument remain unchanged and the input files are untouched. Check that a stopped trace remains partial and that a missing outcome stays unknown.
 
 ## Project hub
 

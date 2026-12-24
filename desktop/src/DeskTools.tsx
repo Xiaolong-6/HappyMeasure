@@ -1,6 +1,6 @@
 import { tip } from "./help/tip";
 import { settingsHelp, dataHelp } from "./help/actions";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { call } from "./bridge";
 import { Check, Field, currentProgram } from "./Setup";
 import {
@@ -20,11 +20,90 @@ import {
 } from "./model";
 import type { Bench } from "./useBench";
 type Props = { b: Bench };
-type Preset = { name: string; config: Config };
-type Migration = { presets: Preset[]; prefs: Partial<Prefs> };
+type Migration = {
+  presets: { name: string; config: Config; total: number | null }[];
+  skipped: { name: string; reason: string }[];
+  prefs: Partial<Prefs>;
+};
+
+function ClassicProgram({
+  name,
+  config: c,
+  total,
+}: Migration["presets"][number]) {
+  const adaptive = c.sweep_kind === "ADAPTIVE";
+  const rows = timingRows(c);
+  if (c.sweep_kind !== "TIME")
+    rows.push(["Direction", c.hysteresis ? "Forward + reverse" : "Forward"]);
+  if (adaptive)
+    rows.push([
+      "Remove duplicates",
+      !c.adaptive_remove_duplicates
+        ? "Off"
+        : c.adaptive_segments
+          ? "Across segments"
+          : "Adjacent only",
+    ]);
+  rows.push(
+    [
+      "Source range",
+      c.auto_source_range ? "Auto" : fmt(c.source_range, source(c)),
+    ],
+    [
+      "Read range",
+      c.auto_measure_range ? "Auto" : fmt(c.measure_range, measure(c)),
+    ],
+  );
+  return (
+    <section className="classicProgram">
+      <div className="between">
+        <b>{name}</b>
+        {total != null && (
+          <small>
+            <span>{total.toLocaleString("en-US")}</span>{" "}
+            {total === 1 ? "point" : "points"}
+          </small>
+        )}
+      </div>
+      <p>
+        {titleFor(c)} · {span(c)} · Limit {fmt(c.compliance, measure(c))} ·{" "}
+        {wire(c)}
+      </p>
+      <details>
+        <summary>
+          {adaptive
+            ? (c.adaptive_segments ? "Segment table" : "Logic") +
+              " · " +
+              source(c)
+            : "Program details"}
+        </summary>
+        {adaptive && (
+          <>
+            <pre>{c.adaptive_segments || c.adaptive_logic}</pre>
+            {c.adaptive_segments && (
+              <small className="muted">
+                The table defines this sequence. Any separate Logic text stays
+                in the original file.
+              </small>
+            )}
+          </>
+        )}
+        <div className="detailList">
+          {rows.map(([label, value]) => (
+            <div key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          ))}
+        </div>
+      </details>
+    </section>
+  );
+}
 
 export function Classic({ b }: Props) {
-  const [candidate, review] = useState<Migration>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [candidate, review] = useState<Migration & { fileName: string }>();
   const [applyPrefs, setPrefs] = useState(false);
   async function read(file: File) {
     review(undefined);
@@ -32,11 +111,13 @@ export function Classic({ b }: Props) {
     await b.guard(async () => {
       const data = await call<Migration>("migrate", {
         json: await file.text(),
+        review: true,
       });
-      review(data);
+      review({ ...data, fileName: file.name });
     });
   }
   function apply(data: Migration) {
+    if (!data.presets.length) return;
     const previous = readPresets().items;
     const names = new Set(previous.map((p) => p.name));
     const items = data.presets.map(({ name, config }) => {
@@ -60,15 +141,15 @@ export function Classic({ b }: Props) {
   }
   return (
     <>
-      <b>Import classic settings or presets</b>
       <p>
-        Review the JSON file first. Your instrument and current setup stay
-        unchanged. Existing presets keep their names.
+        Review settings or presets before adding them. Your instrument, current
+        setup and original file stay unchanged.
       </p>
       <input
         type="file"
         accept=".json"
-        {...tip(settingsHelp.classic)}
+        hidden
+        ref={fileInput}
         aria-label="Classic JSON"
         disabled={b.busy}
         onChange={(e) => {
@@ -77,38 +158,37 @@ export function Classic({ b }: Props) {
           e.target.value = "";
         }}
       />
+      <div className="row classicFile">
+        <button
+          className="outline"
+          type="button"
+          disabled={b.busy}
+          {...tip(settingsHelp.classic)}
+          onClick={() => fileInput.current?.click()}
+        >
+          Choose JSON…
+        </button>
+        <span className="muted">
+          {candidate?.fileName ?? "Classic settings or presets"}
+        </span>
+      </div>
       {candidate && (
         <>
-          {candidate.presets.map(({ name, config: c }) => (
-            <div key={name}>
-              <b>{name}</b>
-              <p>
-                {titleFor(c)} · {span(c)} · Limit{" "}
-                {fmt(c.compliance, measure(c))} · {wire(c)}
-              </p>
-              <div className="detailList">
-                {[
-                  ...timingRows(c),
-                  [
-                    "Source range",
-                    c.auto_source_range
-                      ? "Auto"
-                      : fmt(c.source_range, source(c)),
-                  ],
-                  [
-                    "Read range",
-                    c.auto_measure_range
-                      ? "Auto"
-                      : fmt(c.measure_range, measure(c)),
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <span>{label}</span>
-                    <b>{value}</b>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {!!candidate.skipped.length && (
+            <section className="warning classicIssues" role="status">
+              <strong>
+                {candidate.presets.length} ready to add ·{" "}
+                {candidate.skipped.length} skipped
+              </strong>
+              {candidate.skipped.map(({ name, reason }) => (
+                <p key={name}>
+                  <b>{name.trim() || "Unnamed preset"}</b> — {reason}
+                </p>
+              ))}
+            </section>
+          )}
+          {candidate.presets.map((entry) => (
+            <ClassicProgram key={entry.name} {...entry} />
           ))}
           {!!Object.keys(candidate.prefs).length && (
             <>
@@ -131,7 +211,7 @@ export function Classic({ b }: Props) {
           )}
           <button
             className="primary"
-            disabled={b.busy}
+            disabled={b.busy || !candidate.presets.length}
             {...tip(settingsHelp.add)}
             onClick={() => apply(candidate)}
           >

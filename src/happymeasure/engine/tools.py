@@ -112,11 +112,14 @@ def _check_classic_fields(data: dict[str, Any], nested: bool) -> None:
             "record_log",
             "show_front_panel_on_start",
         )
-    for key in (
+    table_key, logic_key = (
         ("segments", "logic") if nested else ("default_adaptive_segments", "default_adaptive_logic")
-    ):
-        if key in params and not isinstance(params[key], str):
-            raise ValueError(f"Check {key} in classic file.")
+    )
+    table = params.get(table_key, "")
+    if not isinstance(table, str):
+        raise ValueError(f"Check {table_key} in classic file.")
+    if not table.strip() and not isinstance(params.get(logic_key, ""), str):
+        raise ValueError(f"Check {logic_key} in classic file.")
     if str(acquisition.get("profile", "Standard")).strip() not in ACQUISITION_PROFILES:
         raise ValueError("Check acquisition profile in classic file.")
     flags = (key for key, default in default_acquisition_state().items() if type(default) is bool)
@@ -135,6 +138,7 @@ def _check_classic_fields(data: dict[str, Any], nested: bool) -> None:
 
 
 def _classic(data: dict[str, Any]) -> dict[str, Any]:
+    """Build a review entry from the same configuration used by the desktop planner."""
     nested = data.get("schema_version") in (2, 3)
     if nested:
         if not isinstance(data.get("sweep"), dict):
@@ -153,6 +157,8 @@ def _classic(data: dict[str, Any]) -> dict[str, Any]:
     if original.get(prefix + "mode") != sweep["mode"]:
         raise ValueError("Check the source mode in the classic file.")
     prior_kind = original.get("kind" if nested else "default_sweep_kind", "STEP")
+    if prior_kind == "MANUAL_OUTPUT":
+        raise ValueError("Manual output is unsupported. No program was substituted.")
     if prior_kind != kind or kind not in {"STEP", "TIME", "ADAPTIVE"}:
         raise ValueError("Unsupported measurement program.")
     params = sweep["parameters"]
@@ -189,12 +195,16 @@ def _classic(data: dict[str, Any]) -> dict[str, Any]:
         config["continuous_time"] = params["until_stop"]
     else:
         raw = data["sweep"].get("parameters", {}) if nested else data
+        # Classic also saved a potentially huge expansion of the table.
+        # Only the active expression belongs in the validated desktop draft.
+        segments = params["segments"] if params["segments"].strip() else ""
+        logic = "" if segments else raw.get("logic" if nested else "default_adaptive_logic", "")
         config.update(
-            adaptive_segments=params["segments"],
+            adaptive_segments=segments,
             adaptive_remove_duplicates=params["remove_duplicates"],
-            adaptive_logic=raw.get("logic", raw.get("default_adaptive_logic", "")),
+            adaptive_logic=logic,
         )
-        if not config["adaptive_logic"] and not config["adaptive_segments"].strip():
+        if not logic and not segments:
             raise ValueError("Missing adaptive sequence.")
     if not nested:
         settings = sanitize_settings_dict(data)
@@ -235,16 +245,22 @@ def _classic(data: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"Check {field} in classic file.") from exc
         if not math.isfinite(number) or number != config[field]:
             raise ValueError(f"Check {field} in classic file.")
-    preview(decode_config(config))
-    return config
+    plan = preview(decode_config(config))
+    return {"config": config, "total": plan["total"]}
 
 
-def migrate(text: str) -> dict[str, Any]:
+def migrate(text: str, *, review: bool = False) -> dict[str, Any]:
+    """Validate each program without applying it. Review can show an entirely invalid file."""
     data = json.loads(text)
     if not isinstance(data, dict) or not data:
         raise ValueError("Select a nonempty classic settings or presets file.")
     prefs: dict[str, Any] = {}
-    if "default_mode" in data:
+    # A preset can itself be named default_mode. A flat settings snapshot
+    # stores its mode as a string, whereas named programs are objects.
+    if isinstance(data.get("default_mode"), str) and not any(
+        isinstance(value, dict) and ("sweep" in value or "default_mode" in value)
+        for value in data.values()
+    ):
         d = sanitize_settings_dict(data)
         prefs = {
             "dark": d["ui_theme"] == "Dark",
@@ -261,8 +277,18 @@ def migrate(text: str) -> dict[str, Any]:
         }
         data = {"Classic defaults": data}
     presets = []
+    skipped = []
     for name, value in data.items():
-        if not isinstance(value, dict) or not name.strip():
-            raise ValueError("Invalid classic preset.")
-        presets.append({"name": name, "config": _classic(value)})
-    return {"presets": presets, "prefs": prefs}
+        try:
+            if not name.strip():
+                raise ValueError("Missing preset name.")
+            if not isinstance(value, dict):
+                raise ValueError("Expected a preset object.")
+            entry = _classic(value)
+        except (ValueError, OverflowError, RecursionError) as exc:
+            skipped.append({"name": name, "reason": str(exc)})
+        else:
+            presets.append({"name": name, **entry})
+    if not presets and not review:
+        raise ValueError("\n".join(f"{e['name']} — {e['reason']}" for e in skipped))
+    return {"presets": presets, "skipped": skipped, "prefs": prefs if presets else {}}

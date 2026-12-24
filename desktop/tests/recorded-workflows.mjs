@@ -77,6 +77,17 @@ export async function checkRecordedSettings(page) {
   assert.match(changes, /NPLC\s+5\s+0\.1/);
   assert.match(changes, /Delay\s+200 ms\s+0 s/);
   await page.keyboard.press("Escape");
+  await load(
+    "Archived pulse",
+    { sweep_kind: "MANUAL_OUTPUT", fast_acquisition: false },
+    0.000303,
+  );
+  const archived = await details();
+  assert.match(archived, /Manual output \(read-only\)/);
+  assert.doesNotMatch(archived, /Direction|Custom sequence|undefined/);
+  assert.ok(
+    await page.locator('.traceBar [aria-label="Reuse setup"]').isDisabled(),
+  );
   console.log(
     "HM_RECORDED_OK partial metadata, Fast timing and slow sample rate",
   );

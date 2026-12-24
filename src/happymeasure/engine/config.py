@@ -23,6 +23,13 @@ from keith_ivt.models import (
 
 _ENUMS = {"mode": SweepMode, "sense_mode": SenseMode, "terminal": Terminal, "sweep_kind": SweepKind}
 _FIELDS = {field.name: field.type for field in fields(SweepConfig)}
+MANUAL_OUTPUT_ISSUE = "Legacy manual output (MANUAL_OUTPUT) is read-only."
+
+
+def require_measurement(config: SweepConfig) -> None:
+    # Historical records retain the original enum, never permission to apply a pulse.
+    if config.sweep_kind == SweepKind.MANUAL_OUTPUT:
+        raise ValueError(MANUAL_OUTPUT_ISSUE)
 
 
 def decode_config(payload: object, *, connection_only: bool = False) -> SweepConfig:
@@ -57,6 +64,7 @@ def decode_config(payload: object, *, connection_only: bool = False) -> SweepCon
     if not data["debug"] and not ("port" in payload and "baud_rate" in payload):
         raise ValueError("Select a serial port and baud rate explicitly.")
     config = SweepConfig(**data)
+    require_measurement(config)
     if not config.output_off_after_run:
         raise ValueError("Desktop measurements must switch output off after acquisition.")
     if config.fast_acquisition:
@@ -66,6 +74,7 @@ def decode_config(payload: object, *, connection_only: bool = False) -> SweepCon
 
 
 def preview(config: SweepConfig) -> dict[str, Any]:
+    require_measurement(config)
     # Validate scale before the existing sweep planner builds a list. A typo in
     # a metric prefix can multiply a small draft by many orders of magnitude.
     estimate = 1
@@ -97,8 +106,6 @@ def preview(config: SweepConfig) -> dict[str, Any]:
             "last": config.constant_value,
             "lastScheduledS": float((estimate - 1) * Fraction(str(float(config.interval_s)))),
         }
-    if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
-        return {"total": 0, "values": [config.constant_value]}
     values = source_values_for_config(config)
     n = len(values)
     # Keep both extrema of each bin in acquisition order. A one-point

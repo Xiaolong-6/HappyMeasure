@@ -75,7 +75,7 @@ def plan_from_config(config: SweepConfig) -> SweepPlan:
     if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
         values: tuple[float, ...] = ()
         kind = SweepExecutionKind.MANUAL_OUTPUT
-        warnings.append("Manual output requires UI safety interlock and is not a normal sweep.")
+        warnings.append("Legacy MANUAL_OUTPUT records are read-only.")
     else:
         if config.sweep_kind is SweepKind.CONSTANT_TIME and (
             config.continuous_time or config.fast_acquisition or config.custom_acquisition

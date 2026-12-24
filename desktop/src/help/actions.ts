@@ -332,7 +332,7 @@ export const settingsHelp = {
   ),
   add: hint(
     "Add to presets",
-    "Add the reviewed programs. Duplicate names receive a number and your current setup stays unchanged.",
+    "Add only the validated programs. Skipped entries stay in the original file. Duplicate names receive a number and your current setup stays unchanged.",
   ),
   autoUpdates: hint(
     "Automatic update checks",

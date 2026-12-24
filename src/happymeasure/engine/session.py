@@ -24,7 +24,7 @@ from keith_ivt.version import VERSION
 from . import storage
 from .transfer import CsvFrames, Upload, sample_page
 from .tools import diagnostic, migrate, updates
-from .config import decode_config, preview
+from .config import MANUAL_OUTPUT_ISSUE, decode_config, preview
 from .run import ACTIVE, Run, verify_off
 
 
@@ -228,9 +228,6 @@ class Session:
                 raise ValueError("Review and confirm the physical measurement.")
             if self._reconnect_required or (self.latest and self.latest.state == "error"):
                 raise ValueError("Verify physical output OFF and reconnect after an error.")
-        if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
-            if msg.get("token") != "ENABLE OUTPUT" or msg.get("confirmManual") is not True:
-                raise ValueError("Manual output requires the interlock and pulse confirmation.")
         if (config.fast_acquisition or config.custom_acquisition) and not self.fast:
             raise ValueError("Fast and Custom require a validated MODEL 2401 or simulator.")
         total = preview(config)["total"]
@@ -258,24 +255,27 @@ class Session:
             trace = self.store.add_result(result)
             run = Run(trace, result.planned_total)
             self.runs[run.id] = run
+            config = asdict(result.config)
+            known = result.known_settings
+            issue = result.config_issue
+            if result.config.sweep_kind is SweepKind.MANUAL_OUTPUT:
+                # Disable reuse in the desktop without changing the saved record.
+                if known is None and not issue:
+                    known = tuple(config)
+                issue = f"{issue} {MANUAL_OUTPUT_ISSUE}".strip()
+            if issue:
+                config["record_only"] = True
             runs.append(
                 {
                     "runId": run.id,
                     "name": trace.name,
-                    "config": {
-                        **asdict(result.config),
-                        **({"record_only": True} if result.config_issue else {}),
-                    },
-                    "configIssue": result.config_issue,
-                    **(
-                        {"knownSettings": list(result.known_settings)}
-                        if result.known_settings is not None
-                        else {}
-                    ),
+                    "config": config,
+                    "configIssue": issue,
+                    **({"knownSettings": list(known)} if known is not None else {}),
                     "count": len(result.points),
                     "total": result.planned_total,
                     "state": run.state,
-                    "warning": " ".join([*result.warnings, result.config_issue]).strip(),
+                    "warning": " ".join([*result.warnings, issue]).strip(),
                     "error": result.error,
                     "started": result.start_time,
                     "elapsedBasis": result.elapsed_basis,
@@ -349,7 +349,7 @@ class Session:
         if op == "ports":
             return {"ports": available_serial_ports()}
         if op == "migrate":
-            return migrate(msg["json"])
+            return migrate(msg["json"], review=msg.get("review") is True)
         if op == "updates":
             return updates()
         if op == "diagnostic":
@@ -366,11 +366,12 @@ class Session:
             return preview(decode_config(msg["config"]))
         if op == "start":
             launch_token = self._launch_id(msg) if "launchId" in msg else None
+            if launch_token is not None and launch_token in self._launches:
+                raise ValueError("Start already handled or cancelled.")
+            config = decode_config(msg["config"])
             if launch_token is not None:
-                if launch_token in self._launches:
-                    raise ValueError("Start already handled or cancelled.")
                 self._launches[launch_token] = None
-            started = self._start(decode_config(msg["config"]), msg)
+            started = self._start(config, msg)
             if launch_token is not None:
                 self._launches[launch_token] = started["runId"]
             return started

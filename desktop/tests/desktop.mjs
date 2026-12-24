@@ -2,6 +2,7 @@ import { inspectUpdates } from "./update-workflows.mjs";
 import { inspectTooltips } from "./tooltip-workflows.mjs";
 import { inspectUnsaved } from "./recovery-workflows.mjs";
 import { inspectControl } from "./control-workflows.mjs";
+import { checkClassicReview } from "./migration-workflows.mjs";
 import { checkRecordedSettings } from "./recorded-workflows.mjs";
 /**
  * Run via npm test from desktop after installing Playwright Chromium.
@@ -737,6 +738,15 @@ async function workflows() {
   check(
     (await ui(".editor select").inputValue()) === "CURR",
     "Migration changed setup",
+  );
+  stage = "Mixed preset review";
+  await nav("Settings");
+  await button("dialog", /Import classic/).click();
+  await checkClassicReview(page);
+  await close();
+  check(
+    (await ui(".editor select").inputValue()) === "CURR",
+    "Mixed import changed the source",
   );
   stage = "Source drafts";
   const src = (m) => ui(".editor select").selectOption(m);

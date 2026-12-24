@@ -558,6 +558,36 @@ dialog::backdrop {
   padding: 22px;
   gap: 17px;
 }
+.classicFile,
+.classicProgram {
+  overflow-wrap: anywhere;
+}
+.classicIssues p {
+  margin: 5px 0 0;
+  color: var(--mid);
+}
+.classicProgram {
+  border-bottom: 1px solid var(--edge);
+}
+.classicProgram .between small {
+  color: var(--teal);
+  white-space: nowrap;
+}
+.classicProgram p {
+  margin: 5px 0 0;
+}
+.classicProgram summary {
+  font-size: 12px;
+  padding: 9px 0;
+}
+.classicProgram pre {
+  max-height: 12em;
+  overflow: auto;
+  user-select: text;
+  background: var(--soft);
+  margin: 0 0 8px;
+  padding: 8px;
+}
 .pendingTrace {
   border-top: 1px solid var(--edge);
   padding-top: 12px;

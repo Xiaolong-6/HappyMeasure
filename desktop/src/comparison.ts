@@ -1,4 +1,4 @@
-import type { Config, Trace } from "./model";
+import { recordedKinds, type Config, type Trace } from "./model.ts";
 
 type Setup = Trace | Config;
 type Cell = string | null;
@@ -62,11 +62,7 @@ function fields(input: Setup) {
     has("custom_acquisition") &&
     c.custom_acquisition;
   add("Source → measure", "mode", src + " → " + read);
-  add(
-    "Program",
-    "sweep_kind",
-    { STEP: "Step", ADAPTIVE: "Adaptive", TIME: "Time" }[c.sweep_kind],
-  );
+  add("Program", "sweep_kind", recordedKinds[c.sweep_kind]);
   add("Compliance", "compliance", exactQuantity(c.compliance, read));
   if (kind === "STEP") {
     add("Start", "start", exactQuantity(c.start, src));

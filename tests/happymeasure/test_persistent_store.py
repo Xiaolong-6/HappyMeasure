@@ -156,7 +156,102 @@ class TestPersistentDatasetStore:
         assert loaded.color == "#ff0000"
 
 
+class TestWriteFailures:
+    @pytest.mark.parametrize("blocked", ["write", "commit"])
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda s, t: s.add_result(create_test_result(), "New"), id="add"),
+            pytest.param(lambda s, t: s.remove(t.trace_id), id="remove"),
+            pytest.param(lambda s, t: s.clear(), id="clear"),
+            pytest.param(lambda s, t: s.rename(t.trace_id, " Second "), id="rename"),
+            pytest.param(lambda s, t: s.toggle_visibility(t.trace_id), id="visibility"),
+            pytest.param(lambda s, t: s.set_color(t.trace_id, "#abcdef"), id="color"),
+        ],
+    )
+    def test_locked_database_keeps_traces_and_allows_retry(
+        self, tmp_path, monkeypatch, blocked, change
+    ):
+        db = tmp_path / "locked.db"
+        store = PersistentDatasetStore(db)
+        first = store.add_result(create_test_result(), "First")
+        second = store.add_result(create_test_result(), "Second")
+        original = store.read_archive(db)
+        connect = store._get_connection
+
+        def no_wait():
+            conn = connect()
+            conn.execute("PRAGMA busy_timeout=0")
+            return conn
+
+        monkeypatch.setattr(store, "_get_connection", no_wait)
+        with closing(sqlite3.connect(db)) as blocker:
+            # A reserved lock blocks the write. A shared lock in rollback-journal
+            # mode lets the write finish and blocks only the commit.
+            blocker.execute("PRAGMA journal_mode=DELETE")
+            blocker.execute("BEGIN IMMEDIATE" if blocked == "write" else "BEGIN")
+            blocker.execute("SELECT COUNT(*) FROM traces").fetchone()
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                change(store, first)
+
+        assert store.read_archive(db) == original
+        assert store.all() == original[::-1]
+        assert store.get(first.trace_id) is first
+        assert store.get(second.trace_id) is second
+        change(store, first)
+        assert store.all() != original[::-1]
+        assert store.all() == store.read_archive(db)[::-1]
+
+    def test_clear_rolls_back_deleted_traces_if_orphan_cleanup_fails(self, tmp_path):
+        db = tmp_path / "legacy.db"
+        store = PersistentDatasetStore(db)
+        trace = store.add_result(create_test_result())
+        with closing(sqlite3.connect(db)) as conn:
+            conn.executescript("""
+                PRAGMA foreign_keys=OFF;
+                INSERT INTO sweep_points(trace_id, point_index, source_value, measured_value)
+                    VALUES (-1, 0, 0, 0);
+                CREATE TRIGGER reject_cleanup BEFORE DELETE ON sweep_points
+                    WHEN OLD.trace_id = -1
+                    BEGIN SELECT RAISE(ABORT, 'cleanup failed'); END;
+            """)
+            with pytest.raises(sqlite3.IntegrityError, match="cleanup failed"):
+                store.clear()
+            assert store.get(trace.trace_id) is trace
+            assert store.read_archive(db) == [trace]
+            conn.execute("DROP TRIGGER reject_cleanup")
+            store.clear()
+            assert not store.all()
+            assert conn.execute("SELECT COUNT(*) FROM sweep_points").fetchone() == (0,)
+
+    def test_failed_session_does_not_redirect_subsequent_traces(self, tmp_path):
+        db = tmp_path / "sessions.db"
+        store = PersistentDatasetStore(db)
+        store.start_session("active")
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("""
+                CREATE TRIGGER reject_session BEFORE INSERT ON sessions
+                BEGIN SELECT RAISE(ABORT, 'rejected session'); END
+            """)
+            with pytest.raises(sqlite3.IntegrityError, match="rejected session"):
+                store.start_session("failed")
+            store.add_result(create_test_result())
+            assert conn.execute("SELECT session_id FROM traces").fetchone() == ("active",)
+
+
 class TestTraceMetadata:
+    def test_normalized_name_and_empty_edits_match_after_reload(self, tmp_path):
+        store = PersistentDatasetStore(tmp_path / "edits.db")
+        store.add_result(create_test_result(), "Sample")
+        trace = store.add_result(create_test_result(), "Other")
+        color = trace.color
+        store.rename(trace.trace_id, "  Sample  ")
+        store.rename(trace.trace_id, "  ")
+        store.set_color(trace.trace_id, "")
+        assert trace.name == "Sample_2"
+        assert trace.color == color
+        assert store.read_archive(store.db_path)[-1] == trace
+
     def test_interrupted_hysteresis_retains_plan_and_events(self, tmp_path):
         db = tmp_path / "stopped.db"
         config = SweepConfig(

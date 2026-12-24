@@ -13,6 +13,7 @@ import pytest
 from happymeasure.engine import serve
 from happymeasure.engine import run as worker, storage
 from happymeasure.engine import session as engine
+from happymeasure.engine.config import preview
 from happymeasure.engine.session import Session
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
@@ -157,7 +158,10 @@ def test_controls_and_no_concurrent_meter_use(session):
     send(session, "resume", runId=rid)
     wait_points(session, rid, initial["count"] + 3)
     send(session, "stop", runId=rid)
-    assert wait_run(session, rid)["state"] == "stopped"
+    final = wait_run(session, rid)
+    assert final["state"] == "stopped" and final["output"] is False
+    assert final["count"] >= initial["count"] + 3 and final["backupSaved"]
+    assert session.meter.events.index("output_on") < session.meter.events.index("output_off")
     new = send(session, "start", config=FAST)["runId"]
     assert wait_run(session, new)["state"] == "completed"
 
@@ -264,6 +268,49 @@ def test_preview_validation_and_adaptive_execution(session):
     send(session, "remove", runId=rid)
     with pytest.raises(ValueError):
         send(session, "poll", runId=rid)
+
+
+@pytest.mark.parametrize("op", ["preview", "start"])
+def test_legacy_confirmation_cannot_authorize_manual_output(session, monkeypatch, op):
+    send(session, "connect", config=BASE)
+    meter = session.meter
+    events = list(meter.events)
+    monkeypatch.setattr(worker.Run, "start", lambda *a, **k: pytest.fail("worker started"))
+    with pytest.raises(ValueError, match="MANUAL_OUTPUT"):
+        send(
+            session,
+            op,
+            config=dict(BASE, sweep_kind="MANUAL_OUTPUT", constant_value=0.1),
+            confirmHardware=True,
+            confirmManual=True,
+            token="ENABLE OUTPUT",
+            launchId="old-manual-output",
+        )
+    assert session.meter is meter and meter.events == events
+    assert not session.runs and session.latest is None and not session.store.all()
+    assert not send(session, "backups")["names"]
+
+
+def test_historical_manual_output_csv_is_read_only_without_losing_metadata(session):
+    config = SweepConfig(
+        SweepMode.VOLTAGE_SOURCE, 0, 0, 1, 0.001, sweep_kind=SweepKind.MANUAL_OUTPUT, debug=True
+    )
+    with pytest.raises(ValueError, match="MANUAL_OUTPUT"):
+        preview(config)
+    result = SweepResult(config, [SweepPoint(0.0, 1e-6)])
+    original = storage.export_csv([result])
+    (recorded,) = storage.import_csv(original)
+    (row,) = send(session, "import", csv=original)["runs"]
+    assert row["config"]["sweep_kind"] == "MANUAL_OUTPUT" and row["config"]["record_only"]
+    assert "sweep_kind" in row["knownSettings"]
+    assert "MANUAL_OUTPUT" in row["configIssue"] and row["configIssue"] in row["warning"]
+    send(session, "connect", config=BASE)
+    with pytest.raises(ValueError, match="Unverified"):
+        send(session, "start", config=row["config"])
+    exported = send(session, "export", runIds=[row["runId"]])["csv"]
+    (restored,) = storage.import_csv(exported)
+    assert restored.config == recorded.config and not restored.config_issue
+    assert list(restored.points) == result.points
 
 
 def test_physical_connection_is_explicit_and_profile_gated(session, monkeypatch):

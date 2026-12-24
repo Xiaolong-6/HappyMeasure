@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
@@ -192,37 +194,19 @@ class PersistentDatasetStore(DatasetStore):
         finally:
             conn.close()
 
+    @contextmanager
+    def _write(self) -> Iterator[sqlite3.Cursor]:
+        """Publish changes in memory only after leaving this transaction."""
+        # Closing the connection discards pending writes on statement or commit failure.
+        with closing(self._get_connection()) as conn:
+            yield conn.cursor()
+            conn.commit()
+
     def add_result(self, result: SweepResult, name: str | None = None) -> DeviceTrace:
-        """Add a sweep result and persist to database.
-
-        Args:
-            result: Sweep result to add
-            name: Optional custom name
-
-        Returns:
-            Created DeviceTrace
-        """
-        # Add to in-memory store
-        trace = super().add_result(result, name)
-
-        try:
-            self._save_trace_to_db(trace)
-        except Exception:
-            # The tentative ID may already belong to a row from a previous process.
-            # Undo only the just-appended item on transaction or encoding failure.
-            self._traces.pop()
-            raise
-
-        return trace
-
-    def _save_trace_to_db(self, trace: DeviceTrace) -> None:
-        """Save a single trace to database."""
-        conn = self._get_connection()
-        try:
-            cursor = conn.cursor()
-
+        """Persist a result and register the trace with its committed ID."""
+        trace = self._new_trace(result, name)
+        with self._write() as cursor:
             # Keep samples normalized. asdict(result) would copy every point.
-            result = trace.result
             payload = self._config_to_dict(result.config)
             payload["_result"] = {
                 "version": 1,
@@ -273,96 +257,53 @@ class PersistentDatasetStore(DatasetStore):
                     ),
                 )
 
-            conn.commit()
-            logger.debug(f"Saved trace {trace.trace_id} ({trace.name}) to database")
-
-        finally:
-            conn.close()
+        self._traces.append(trace)
+        logger.debug(f"Saved trace {trace.trace_id} ({trace.name}) to database")
+        return trace
 
     def remove(self, trace_id: int) -> None:
         """Remove trace from memory and database."""
-        # Remove from memory
-        super().remove(trace_id)
-
-        # Remove from database
-        conn = self._get_connection()
-        try:
-            cursor = conn.cursor()
+        with self._write() as cursor:
             cursor.execute("DELETE FROM traces WHERE trace_id = ?", (trace_id,))
-            # Points are deleted via CASCADE
-            conn.commit()
-            logger.debug(f"Removed trace {trace_id} from database")
-        finally:
-            conn.close()
+        super().remove(trace_id)
+        logger.debug(f"Removed trace {trace_id} from database")
 
     def clear(self) -> None:
         """Clear all traces from memory and database."""
-        # Clear memory
-        super().clear()
-
-        # Clear database
-        conn = self._get_connection()
-        try:
-            cursor = conn.cursor()
+        with self._write() as cursor:
             cursor.execute("DELETE FROM traces")
             cursor.execute("DELETE FROM sweep_points")
-            conn.commit()
-            logger.info("Cleared all traces from database")
-        finally:
-            conn.close()
+        super().clear()
+        logger.info("Cleared all traces from database")
 
     def rename(self, trace_id: int, new_name: str) -> None:
         """Rename trace and update database."""
-        # Update memory
-        super().rename(trace_id, new_name)
-
-        # Update database
         trace = self.get(trace_id)
-        if trace:
-            conn = self._get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "UPDATE traces SET name = ? WHERE trace_id = ?", (trace.name, trace_id)
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        if trace is not None:
+            name = self._replacement_name(trace, new_name)
+            with self._write() as cursor:
+                cursor.execute("UPDATE traces SET name = ? WHERE trace_id = ?", (name, trace_id))
+            trace.name = name
 
     def toggle_visibility(self, trace_id: int) -> None:
         """Toggle visibility and update database."""
-        # Update memory
-        super().toggle_visibility(trace_id)
-
-        # Update database
         trace = self.get(trace_id)
-        if trace:
-            conn = self._get_connection()
-            try:
-                cursor = conn.cursor()
+        if trace is not None:
+            visible = not trace.visible
+            with self._write() as cursor:
                 cursor.execute(
                     "UPDATE traces SET visible = ? WHERE trace_id = ?",
-                    (int(trace.visible), trace_id),
+                    (int(visible), trace_id),
                 )
-                conn.commit()
-            finally:
-                conn.close()
+            trace.visible = visible
 
     def set_color(self, trace_id: int, color: str) -> None:
         """Set trace color and update database."""
-        # Update memory
-        super().set_color(trace_id, color)
-
-        # Update database
         trace = self.get(trace_id)
-        if trace:
-            conn = self._get_connection()
-            try:
-                cursor = conn.cursor()
+        if trace is not None and color:
+            with self._write() as cursor:
                 cursor.execute("UPDATE traces SET color = ? WHERE trace_id = ?", (color, trace_id))
-                conn.commit()
-            finally:
-                conn.close()
+            trace.color = color
 
     # ========================================================================
     # Session Management
@@ -385,12 +326,7 @@ class PersistentDatasetStore(DatasetStore):
         if session_id is None:
             session_id = str(uuid.uuid4())
 
-        self._session_id = session_id
-
-        # Save session record
-        conn = self._get_connection()
-        try:
-            cursor = conn.cursor()
+        with self._write() as cursor:
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO sessions (session_id, created_at, metadata_json)
@@ -402,11 +338,8 @@ class PersistentDatasetStore(DatasetStore):
                     json.dumps(metadata or {}),
                 ),
             )
-            conn.commit()
-            logger.info(f"Started session: {session_id}")
-        finally:
-            conn.close()
-
+        self._session_id = session_id
+        logger.info(f"Started session: {session_id}")
         return session_id
 
     def get_session_metadata(self, session_id: str) -> dict[str, Any]:

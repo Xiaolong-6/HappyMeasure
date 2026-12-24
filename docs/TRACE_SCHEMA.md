@@ -58,6 +58,8 @@ The desktop recalculates identity from the parsed record. In addition to setting
 
 `keith_ivt.data.persistent_store.PersistentDatasetStore` is a compatibility API. The desktop uses the trace registry and CSV for normal work. To inspect an existing database, call `PersistentDatasetStore.read_archive(path)`. It opens the archive read-only and returns `DeviceTrace` records in ascending time order without creating tables or migrating the file.
 
+For writable archives, `PersistentDatasetStore` updates in-memory traces and the active session only after SQLite commits. If a write is rejected, the original trace objects and active session remain available for retry.
+
 Older rows cannot establish completion, elapsed-time basis, planned count or event history. The reader reports `state` and `elapsed_basis` as `unknown`, `planned_total` as `None` and limits `known_settings` to fields actually recorded. Treat `config_issue` as a warning against reusing an incomplete program. An empty event list in a legacy record does not establish that no events occurred.
 
 New rows keep the original SQL v1 configuration keys in `config_json` and add a `_result` member for the outcome, counts and events. This leaves the HappyMeasure CSV v2 format unchanged.

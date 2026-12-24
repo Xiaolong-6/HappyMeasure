@@ -31,6 +31,9 @@ FAST = replace(
     constant_value=0.1,
     measure_range=0.01,
 )
+CONTINUOUS = replace(
+    STEP, sweep_kind=SweepKind.CONSTANT_TIME, continuous_time=True, constant_value=0.1
+)
 ON = ":OUTP ON"
 OFF = ":OUTP OFF"
 READ = ":READ?"
@@ -103,14 +106,24 @@ def finish(run):
     return run.poll(0)
 
 
-@pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.MANUAL_OUTPUT])
+def test_legacy_record_cannot_start_a_worker_or_send_serial_commands(serial_meter, tmp_path):
+    meter, port = serial_meter
+    before = list(port.commands)
+    config = replace(STEP, sweep_kind=SweepKind.MANUAL_OUTPUT)
+    run = Run(DeviceTrace(SweepResult(config, []), "archived"), total=0)
+    with pytest.raises(ValueError, match="MANUAL_OUTPUT"):
+        run.start(meter, tmp_path)
+    assert run.worker is None and port.commands == before
+
+
+@pytest.mark.parametrize("config", [STEP, CONTINUOUS])
 @pytest.mark.parametrize("command", [OFF, ":SENS:CURR:PROT?", ":SYST:ERR?"])
 def test_pause_before_enable_waits_for_worker_and_stop_never_enables(
-    serial_meter, tmp_path, kind, command
+    serial_meter, tmp_path, config, command
 ):
     meter, port = serial_meter
     port.block = command
-    run = start(replace(STEP, sweep_kind=kind), meter, tmp_path)
+    run = start(config, meter, tmp_path)
     assert port.entered.wait(2)
     run.request("pause", {})
     pending = run.poll(0)
@@ -129,12 +142,12 @@ def test_pause_before_enable_waits_for_worker_and_stop_never_enables(
     assert ON not in port.commands and port.commands[-2:] == [OFF, ":OUTP?"]
 
 
-@pytest.mark.parametrize("kind", [SweepKind.STEP, SweepKind.MANUAL_OUTPUT])
+@pytest.mark.parametrize("config", [STEP, CONTINUOUS])
 @pytest.mark.parametrize("command", [":SENS:CURR:PROT?", ":SYST:ERR?"])
-def test_stop_during_compliance_check_never_enables_output(serial_meter, tmp_path, kind, command):
+def test_stop_during_compliance_check_never_enables_output(serial_meter, tmp_path, config, command):
     meter, port = serial_meter
     port.block = command
-    run = start(replace(STEP, sweep_kind=kind), meter, tmp_path)
+    run = start(config, meter, tmp_path)
     assert port.entered.wait(2)
     run.request("stop", {})
     port.release.set()
@@ -204,7 +217,7 @@ def test_stop_during_autorange_timeout_prevents_retry_and_followup(serial_meter,
     assert "Output OFF unconfirmed" in final["error"]
 
 
-@pytest.mark.parametrize("config", [STEP, FAST, replace(STEP, sweep_kind=SweepKind.MANUAL_OUTPUT)])
+@pytest.mark.parametrize("config", [STEP, FAST, CONTINUOUS])
 def test_stop_during_configuration_cancels_pending_serial_commands(serial_meter, tmp_path, config):
     meter, port = serial_meter
     port.block = RANGE if config is FAST else ":SOUR:FUNC VOLT"

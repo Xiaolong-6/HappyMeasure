@@ -13,13 +13,12 @@ from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeCo
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
-from keith_ivt.models import SweepKind
 from keith_ivt.services.hardware_preflight import _output_is_off
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
-from keith_ivt.services.serial_safety import SerialCancelled
 
 from . import storage
+from .config import require_measurement
 
 HEARTBEAT_S = 10.0
 CHUNK = 2048
@@ -55,6 +54,7 @@ class Run:
         self.worker: threading.Thread | None = None
 
     def start(self, meter: SourceMeter, folder: Path) -> None:
+        require_measurement(self.result.config)
         if self.result.config.measure_scpi == "CURR":
             self.control = CurrentRangeControl()
         self.state = "running"
@@ -121,42 +121,20 @@ class Run:
             self.output = False
             self.output_verified = isinstance(meter, Keithley2400Serial)
 
-    def _manual_pulse(self, meter: SourceMeter) -> None:
-        config = self.result.config
-        try:
-            if isinstance(meter, Keithley2400Serial):
-                meter.set_cancel_check(self._should_stop)
-            meter.reset()
-            meter.configure_for_sweep(config)
-            meter.set_source(config.source_scpi, config.constant_value)
-            if self._activate_output(meter):
-                self._stop.wait(0.2)
-        except SerialCancelled:
-            pass
-        finally:
-            try:
-                if isinstance(meter, Keithley2400Serial):
-                    meter.set_cancel_check(None)
-            finally:
-                meter.output_off()
-
     def _measure(self, meter: SourceMeter, folder: Path) -> None:
         config = self.result.config
         error = ""
         try:
             with prevent_system_sleep():
-                if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
-                    self._manual_pulse(meter)
-                else:
-                    MeasurementService.run_source_meter(
-                        meter,
-                        config,
-                        should_stop=self._should_stop,
-                        should_pause=self._should_pause,
-                        activate_output=lambda: self._activate_output(meter),
-                        current_range_control=self.control,
-                        result_buffer=self.result,
-                    )
+                MeasurementService.run_source_meter(
+                    meter,
+                    config,
+                    should_stop=self._should_stop,
+                    should_pause=self._should_pause,
+                    activate_output=lambda: self._activate_output(meter),
+                    current_range_control=self.control,
+                    result_buffer=self.result,
+                )
                 self._verify_shutdown(meter)
         except Exception as exc:
             error = str(exc) or type(exc).__name__

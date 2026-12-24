@@ -218,15 +218,28 @@ export function parts(n: number, unit: string, digits = false) {
   ];
 }
 export const fmt = (n: number, u: string) => parts(n, u).join(" ").trim();
+// An imported trace can identify an archived program that Setup cannot run.
+export const recordedKinds = {
+  ...kinds,
+  MANUAL_OUTPUT: "Manual output (read-only)",
+};
 export const titleFor = (c: Config) =>
-  kinds[c.sweep_kind] +
-  (c.fast_acquisition ? " · Fast" : c.custom_acquisition ? " · Custom" : "");
+  (recordedKinds[c.sweep_kind] ?? "Unknown") +
+  (c.sweep_kind !== "TIME"
+    ? ""
+    : c.fast_acquisition
+      ? " · Fast"
+      : c.custom_acquisition
+        ? " · Custom"
+        : "");
 export const span = (c: Config) =>
   c.sweep_kind === "TIME"
     ? fmt(c.constant_value, source(c))
     : c.sweep_kind === "STEP"
       ? fmt(c.start, source(c)) + " → " + fmt(c.stop, source(c))
-      : "Custom sequence";
+      : c.sweep_kind === "ADAPTIVE"
+        ? "Custom sequence"
+        : "Recorded";
 export function normalize(c: Config) {
   const time = c.sweep_kind === "TIME",
     fast = time && c.fast_acquisition;

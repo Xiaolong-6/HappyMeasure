@@ -247,3 +247,136 @@ def test_legacy_cache_options_cannot_enable_backups_or_override_time_window():
     assert reply["prefs"]["lastN"] == 37 and not reply["prefs"]["autoBackup"]
     assert reply["presets"][0]["config"]["operator"] == "Imported note"
     assert "cache_enabled" not in json.dumps(reply)
+
+
+def test_migration_uses_segments_even_when_classic_expansion_exceeds_text_limit(tmp_path):
+    from keith_ivt.data.settings import AppSettings, save_settings
+    from keith_ivt.models import source_values_for_config
+
+    table = "0, 1, 0.00005 # ascending"
+    points = [i / 20_000 for i in range(20_001)]
+    expanded = "values = " + repr(points)
+    assert len(expanded) == 168_902
+    settings = AppSettings(
+        default_sweep_kind="ADAPTIVE",
+        default_adaptive_segments=table,
+        default_adaptive_logic=expanded,
+    )
+    path = save_settings(settings, tmp_path / "settings.json")
+    original = path.read_bytes()
+    (entry,) = tools.migrate(path.read_text(encoding="utf-8"))["presets"]
+    assert entry["config"]["adaptive_segments"] == table
+    assert entry["config"]["adaptive_logic"] == ""
+    assert entry["total"] == len(points)
+    assert source_values_for_config(tools.decode_config(entry["config"])) == points
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("dedupe", [True, False])
+def test_migration_keeps_segment_order_duplicates_and_reverse(dedupe):
+    from keith_ivt.models import source_values_for_config
+
+    preset = default_sweep_preset()
+    preset["sweep"].update(
+        kind="ADAPTIVE",
+        hysteresis=True,
+        parameters=dict(
+            segments="0,1,0.5\n1,0,1",
+            remove_duplicates=dedupe,
+            logic="values = [99]" + " " * 100_000,
+        ),
+    )
+    (entry,) = tools.migrate(json.dumps({"Table": preset}))["presets"]
+    forward = [0, 0.5, 1] if dedupe else [0, 0.5, 1, 1, 0]
+    expected = forward + forward[-2::-1]
+    assert entry["config"]["adaptive_logic"] == ""
+    assert entry["total"] == len(expected)
+    assert source_values_for_config(tools.decode_config(entry["config"])) == expected
+
+
+def test_migration_validates_only_active_sequence_without_substituting_a_fallback():
+    preset = default_sweep_preset()
+    params = dict(segments="  ", logic="values = [0, 0.5, 1]")
+    preset["sweep"].update(kind="ADAPTIVE", parameters=params)
+    (entry,) = tools.migrate(json.dumps({"Logic": preset}))["presets"]
+    assert entry["config"]["adaptive_logic"] == params["logic"]
+    assert entry["total"] == 3
+    params.update(segments="0,1,0.5", logic=None)
+    (entry,) = tools.migrate(json.dumps({"Table": preset}))["presets"]
+    assert entry["total"] == 3 and not entry["config"]["adaptive_logic"]
+    for table, logic, reason in [
+        ("", None, "logic"),
+        (None, "values = [0]", "segments"),
+        ("", "values = [0]" + " " * 100_000, "adaptive_logic"),
+        ("", "values = unknown(1)", "linspace"),
+        ("0,1,0", "values = [0]", "step"),
+        ("0,1,0.000001", "values = [0]", "exceeds"),
+        ("# empty", "values = [0]", "at least one"),
+    ]:
+        params.update(segments=table, logic=logic)
+        with pytest.raises(ValueError, match=reason):
+            tools.migrate(json.dumps({"Logic": preset}))
+
+
+def test_review_mixed_classic_presets_by_name_without_changing_original_or_session(tmp_path):
+    from keith_ivt.data.presets import save_preset
+
+    session = Session(tmp_path)
+    session.dispatch({"op": "connect", "config": BASE})
+    original_target = session.target
+    step = default_sweep_preset()
+    (only,) = tools.migrate(json.dumps({"default_mode": step}))["presets"]
+    assert only["name"] == "default_mode" and only["config"]["sweep_kind"] == "STEP"
+    archived = default_sweep_preset()
+    archived["sweep"]["kind"] = "MANUAL_OUTPUT"
+    file = save_preset("Archived manual", archived, tmp_path / "presets.json")
+    save_preset("default_mode", step, file)
+    save_preset("Good step", step, file)
+    original = file.read_bytes()
+    result = session.dispatch({"op": "migrate", "json": original.decode()})
+    assert [p["name"] for p in result["presets"]] == ["default_mode", "Good step"]
+    assert all(p["config"]["sweep_kind"] == "STEP" for p in result["presets"])
+    (skipped,) = result["skipped"]
+    assert skipped["name"] == "Archived manual" and "Manual output" in skipped["reason"]
+    assert not result["prefs"] and original == file.read_bytes()
+    assert session.target == original_target and not session.runs
+    session.shutdown()
+
+
+def test_migration_handles_invalid_entries_independently_and_reports_all_reasons():
+    step = dict(
+        default_mode="VOLT",
+        default_compliance=0.01,
+        default_start=0,
+        default_stop=1,
+        default_step=0.1,
+    )
+    bad = {
+        "Invalid source": {**step, "default_step": "wrong"},
+        "Missing limit": {**step, "default_compliance": None},
+        "Zero limit": {**step, "default_compliance": 0},
+        "Malformed": None,
+        "   ": step,
+    }
+    result = tools.migrate(json.dumps({**bad, "Good": step}))
+    assert [p["name"] for p in result["presets"]] == ["Good"]
+    issues = {p["name"]: p["reason"] for p in result["skipped"]}
+    assert "step" in issues["Invalid source"]
+    assert "compliance" in issues["Missing limit"]
+    assert "compliance" in issues["Zero limit"].lower()
+    assert len(issues) == len(bad) and all(issues.values())
+    with pytest.raises(ValueError, match="Invalid source"):
+        tools.migrate(json.dumps(bad))
+
+
+def test_review_with_no_valid_programs_cannot_apply_preferences(tmp_path):
+    session = Session(tmp_path)
+    invalid = json.dumps(
+        dict(default_mode="VOLT", default_sweep_kind="MANUAL_OUTPUT", ui_theme="Dark")
+    )
+    review = session.dispatch({"op": "migrate", "json": invalid, "review": True})
+    assert not review["presets"] and not review["prefs"]
+    assert review["skipped"][0]["name"] == "Classic defaults"
+    assert "Manual output" in review["skipped"][0]["reason"]
+    with pytest.raises(ValueError, match="Manual output"):
+        session.dispatch({"op": "migrate", "json": invalid})

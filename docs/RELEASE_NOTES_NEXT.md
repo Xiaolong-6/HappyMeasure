@@ -1,19 +1,11 @@
-# HappyMeasure 1.2b29
+# HappyMeasure 1.2b30
 
-Device and Comment edits now keep the measurement preview steady. The Windows desktop uses React and Tauri with the existing Python engine. Old settings, presets and CSV backups can still be imported.
+Classic imports now list valid programs separately from skipped entries and show why each entry was skipped. Large Adaptive tables load without copying redundant Logic text. The desktop engine rejects legacy manual output requests. Archived readings remain available for review and export.
 
-## Desktop
+## Measurement and recovery
 
-- Windows now uses one React interface with the existing Tauri host and Python measurement engine. The [last Classic source](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28) remains archived. Existing launch commands open the installed desktop or a complete local build.
-- Typing a Device name or Comment and using **+1** keep the validated preview visible. Start captures the latest labels. Measurement settings and wiring still trigger validation.
-- Numeric fields accept a wider range of SI prefixes and the Unicode minus sign in copied values. Wrong units and non-finite quantities are rejected.
-- **Time → Run until stopped** continues to support a constant source with acquisition. There is no independent manual output switch.
+- Preview and Start accept Step, Time and Adaptive measurements. Legacy pulse confirmations cannot authorize output. **Time → Run until stopped** retains its normal measurement, Stop and shutdown checks.
+- Review planned points and the active Adaptive expression before adding presets. A preset can be named `default_mode`. Import leaves the original files and connected instrument unchanged. See [settings migration](SETTINGS_COMPATIBILITY.md).
+- The optional Python SQLite store now commits writes before changing its in-memory traces. Failed edits can be retried. The desktop CSV format is unchanged.
 
-## Data and installation
-
-- Use [settings migration](SETTINGS_COMPATIBILITY.md) for old JSON settings, presets and CSV backups. Import leaves the original files unchanged. Previous JSON templates are no longer bundled.
-- The package includes offline recovery instructions and corrected hardware guidance. Preflight verifies identity before sending OFF to a recognized target.
-- Historical SQLite archives can be inspected read-only. Missing outcomes and settings remain unknown. New database rows preserve interrupted runs and event history. The normal CSV workflow is unchanged.
-- Windows CI runs independent checks in parallel. Signing reuses the tested installer and verifies the exact commit and package hashes. Publishing an update still requires separate approval.
-
-The desktop and serial paths still need a no-DUT check on the intended instrument. See [validation limits](VALIDATION_STATUS.md) before deployment.
+See [validation status](VALIDATION_STATUS.md) for the software checks and the remaining physical instrument checks.

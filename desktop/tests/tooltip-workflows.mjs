@@ -44,10 +44,28 @@ export async function inspectTooltips(browser, url) {
   });
   const popup = page.getByRole("tooltip");
   const gone = () => popup.waitFor({ state: "detached" });
-  async function check(trigger, pattern) {
-    await trigger.hover();
+  async function expectHint(trigger, pattern) {
+    // The previous hint can stay visible while the pointer crosses controls.
+    // Wait for this control's description, even if it already has other IDs.
+    await page.waitForFunction(
+      (control) => {
+        const tip = document.querySelector('[role="tooltip"]');
+        return (
+          !!tip?.id &&
+          control
+            .getAttribute("aria-describedby")
+            ?.split(/\s+/)
+            .includes(tip.id)
+        );
+      },
+      await trigger.elementHandle(),
+    );
     await popup.waitFor();
     assert.match(await popup.innerText(), pattern);
+  }
+  async function check(trigger, pattern) {
+    await trigger.hover();
+    await expectHint(trigger, pattern);
     assert.ok(
       await popup.evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -130,13 +148,12 @@ export async function inspectTooltips(browser, url) {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     assert.equal(await auto.isChecked(), !checked, "Hint blocked the next row");
     await auto.click();
+    await page.mouse.move(2, 2);
     await nplc.fill("0.5");
     await page.keyboard.press("Tab");
-    await popup.waitFor();
-    assert.match(await popup.innerText(), /delay/i);
+    await expectHint(page.getByLabel("Delay", { exact: true }), /delay/i);
     await page.keyboard.press("Shift+Tab");
-    await popup.waitFor();
-    assert.match(await popup.innerText(), /10 ms at 50 Hz/);
+    await expectHint(nplc, /10 ms at 50 Hz/);
     await page.keyboard.press("Escape");
     await gone();
     assert.ok(await nplc.evaluate((e) => document.activeElement === e));
@@ -154,9 +171,16 @@ export async function inspectTooltips(browser, url) {
     await page.keyboard.press("Escape");
     await gone();
     assert.equal(await page.locator("header .menu").count(), 0);
-    await check(page.locator("footer .pause"), /Available during a run/);
-    await page.locator("footer .start").click();
-    await check(page.locator("footer .pause"), /Bias can remain on/);
+    const start = page.locator("footer .start");
+    const pause = page.locator("footer .pause");
+    await check(pause, /Available during a run/);
+    await start.click();
+    await page.mouse.move(2, 2);
+    await page.locator("footer .pause:enabled").waitFor();
+    // Cross directly from an open hint to the adjacent control.
+    await check(start, /Wait for the current run/);
+    await check(pause, /Bias can remain on/);
+    assert.equal(await start.getAttribute("aria-describedby"), null);
     assert.ok(
       await page.locator("footer .stop").evaluate((button) => {
         const r = button.getBoundingClientRect();

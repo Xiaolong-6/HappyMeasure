@@ -4,7 +4,7 @@ This document owns runtime boundaries and invariants. The Windows desktop has on
 
 ## Compatibility boundaries
 
-The desktop registers traces in `DatasetStore`. The Python namespace and file formats are independent of the retired Tk UI. [Classic JSON import](SETTINGS_COMPATIBILITY.md) uses headless validators. It cannot change the active serial target or issue instrument commands. The [historical SQLite reader](TRACE_SCHEMA.md#historical-sqlite-archives) is separate from the desktop CSV and backup paths.
+The desktop registers traces in `DatasetStore`. The Python namespace and file formats are independent of the retired Tk UI. [Classic JSON import](SETTINGS_COMPATIBILITY.md) uses headless validators. It cannot change the active serial target or issue instrument commands. The `migrate` operation validates each program independently. With `review: true`, an all-invalid collection returns named reasons and empty preset and preference lists. Only the renderer can persist reviewed programs after operator confirmation. The [historical SQLite reader](TRACE_SCHEMA.md#historical-sqlite-archives) is separate from the desktop CSV and backup paths.
 
 The Windows and Python launchers look for a complete installed desktop, then the checkout’s `dist/HappyMeasure` directory. They leave installation and compilation to explicit commands. The desktop itself starts its packaged engine. See [error recovery](ERROR_RECOVERY.md) for shutdown and interrupted runs.
 
@@ -86,7 +86,7 @@ Check geometry and state-dependent text in `tooltip.test.mjs` and `measurement-h
 | `data/` | Trace registry, import, export, settings compatibility and archive support |
 | `diagnostics/hardware_self_test.py` | Explicit no-DUT communication, output-off verification and reconnect checks |
 
-All output belongs to a validated measurement. **Time → Run until stopped** acquires a continuous record under the same checks as a timed run. There is no independent manual output switch. The engine requests output off on completion, Stop, errors and shutdown. An unconfirmed output state requires [operator recovery](ERROR_RECOVERY.md).
+All output belongs to a validated measurement. The desktop decoder, planner and worker reject the archived `MANUAL_OUTPUT` mode, including requests carrying old confirmation fields. CSV import retains the recorded kind for display and export only. **Time → Run until stopped** acquires a continuous record under the same checks as a timed run. There is no independent manual output switch. The engine requests output off on completion, Stop, errors and shutdown. An unconfirmed output state requires [operator recovery](ERROR_RECOVERY.md).
 
 ### Serial discovery contract
 

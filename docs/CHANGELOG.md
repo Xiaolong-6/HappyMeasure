@@ -2,7 +2,13 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
-## [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25)
+## [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b29)
+
+- React and Tauri now provide the only desktop interface. The Python engine and classic file imports remain available. The final Classic sources are archived at [1.2b28](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28).
+- Device and Comment edits preserve the plan preview. Numeric inputs accept SI prefixes and the Unicode minus sign.
+- The [signed Windows upgrade from 1.2b25](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51607838328) preserved a test backup. The previous Release was removed and its source tag retained.
+
+## [1.2b25 source](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b25)
 
 - The React desktop blocks accidental reloads, puts the separate meter beside Enlarge and exposes range controls under the live reading. Wiring stays in Instrument setup. Device and Comment use separate rows, preserving earlier Operator data.
 - About opens the project repository, IV Fitter and Map Reconstruction. The two analysis tools now run in their own browser applications.

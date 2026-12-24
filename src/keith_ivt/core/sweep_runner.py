@@ -133,9 +133,7 @@ class SweepRunner:
     ) -> SweepResult:
         validate_config(config)
         if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
-            raise ValueError(
-                "MANUAL_OUTPUT is not a SweepRunner sweep. Use the UI safety-interlock path."
-            )
+            raise ValueError("Legacy MANUAL_OUTPUT records cannot be run as sweeps.")
         acquisition = resolve_time_acquisition(config)
         self._range_telemetry = acquisition.range_telemetry
         if acquisition.apply_instrument_overrides and not _fast_capability_ok(self.instrument):
