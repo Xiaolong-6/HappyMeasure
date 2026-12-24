@@ -44,7 +44,7 @@ These views use React in Chromium with the simulator. Windows fonts and scaling 
 
 From the repository root on Windows, run `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. After installing the Python package, `python -m happymeasure` also launches Classic. The public namespace is `happymeasure`. Legacy `python -m keith_ivt` remains available. See the [classic workspace](docs/ARCHITECTURE_CURRENT.md#classic-desktop-workspace).
 
-The current development identity is **1.2b27**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+The current development identity is **1.2b28**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

@@ -27,9 +27,5 @@ try {
         New-Item -ItemType Directory -Force -Path $out | Out-Null
         Copy-Item -LiteralPath 'target/release/happymeasure-desktop.exe' -Destination "$out/HappyMeasure.exe"
         Copy-Item -LiteralPath $binaries[0].executable -Destination "$out/desktop-tests.exe"
-        # Cache dependencies only. The next build must embed its own assets,
-        # version and update public key even on an exact cache hit.
-        cargo clean --release --target-dir target -p happymeasure-desktop
-        if ($LASTEXITCODE) { throw 'Could not isolate cached dependencies.' }
     }
 } finally { Pop-Location }

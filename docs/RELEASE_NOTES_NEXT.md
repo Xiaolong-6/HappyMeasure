@@ -1,4 +1,4 @@
-# HappyMeasure 1.2b27
+# HappyMeasure 1.2b28
 
 The Windows package includes offline recovery instructions and corrected connection guidance. Classic diagnostics now check the backup locations used by both editions.
 

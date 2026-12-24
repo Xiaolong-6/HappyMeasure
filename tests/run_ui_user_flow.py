@@ -115,7 +115,10 @@ def _exercise(scratch_path: Path) -> None:
             app._show_nav(page)
             app.root.update()
             assert app.current_content.winfo_children(), page
-        for geometry in ("760x500", "1360x820", "1920x1080"):
+        # Windows runners may expose a small virtual screen. Tk otherwise
+        # clamps wide geometry requests to the monitor's default maximum.
+        app.root.maxsize(3072, 1600)
+        for geometry in ("760x500", "1360x820", "2304x1080"):
             app.root.geometry(geometry)
             app.root.update()
             assert app.content_canvas.winfo_width() > 0
@@ -124,7 +127,8 @@ def _exercise(scratch_path: Path) -> None:
             app.apply_ui_appearance()
             app.root.update()
 
-        assert not app.menu_button.winfo_ismapped()
+        _wait_until(app, lambda: app.top_bar.winfo_width() >= 1920)
+        assert not app.menu_button.winfo_ismapped(), app.top_bar.winfo_width()
         assert all(button.winfo_ismapped() for button in app.nav_buttons.values())
         app.root.geometry("760x500")
         app.root.update()

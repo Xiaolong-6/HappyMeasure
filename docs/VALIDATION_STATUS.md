@@ -4,7 +4,9 @@ Use the GitHub Actions results for the exact commit under review. Older builds e
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b27** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25) passed its upgrade and download checks. Development continues at **1.2b28** with no active release freeze.
+
+The last Classic source tree is archived as `archive/classic-1.2b28` only after a successful Windows package gate. This is a source tag. It does not publish a release or change the Windows update feed.
 
 ## Automated gates
 

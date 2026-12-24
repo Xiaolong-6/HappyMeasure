@@ -104,6 +104,7 @@ jobs:
           if ($LASTEXITCODE -or $key -notmatch '^[a-f0-9]{64}$') { throw 'Invalid dependency key' }
           "key=$key" >> $env:GITHUB_OUTPUT
       - name: Cache registry and compiled dependencies
+        id: cargo-cache
         uses: actions/cache@v5
         with:
           key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.key }}
@@ -117,6 +118,12 @@ jobs:
         env:
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         run: .\desktop\build-shell.ps1 -StageForCI
+      # An exact hit cannot write a new cache. Only clean a freshly
+      # created target, whose Cargo-owned CACHEDIR.TAG is present.
+      - name: Exclude the app and native tests before saving a new cache
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        working-directory: desktop/src-tauri
+        run: cargo clean --release --target-dir target -p happymeasure-desktop
       - uses: actions/upload-artifact@v6
         with:
           name: desktop-native
@@ -312,3 +319,27 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
+
+  archive-classic:
+    name: Archive the last validated Classic source tree
+    needs: package-smoke
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'Xiaolong-6/HappyMeasure' &&
+      github.event.before == '7fcc696789e33e5a0b22c114d49c03fb316e8caf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the fixed archive tag without publishing a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=archive/classic-1.2b28
+          url="repos/$GITHUB_REPOSITORY/git"
+          if ! gh api "$url/ref/tags/$tag" --silent 2>/dev/null; then
+            gh api "$url/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          test "$(gh api "$url/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
