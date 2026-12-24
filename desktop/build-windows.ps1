@@ -35,6 +35,7 @@ Push-Location -LiteralPath $Root
 try {
     # Console mode supplies UTF-8 pipes. Rust sets CREATE_NO_WINDOW at launch.
     python -m PyInstaller --noconfirm --clean --console --onedir `
+        --icon "$Root\src\keith_ivt\assets\happymeasure.ico" `
         --name HappyMeasure.Engine --distpath dist --workpath build --specpath build `
         --paths src --hidden-import serial.tools.list_ports_windows `
         --exclude-module tkinter --exclude-module matplotlib --exclude-module PIL `
@@ -44,6 +45,9 @@ try {
     Rename-Item -LiteralPath "dist\HappyMeasure.Engine" -NewName "HappyMeasure"
     $App = Join-Path $Root "dist\HappyMeasure\HappyMeasure.exe"
     Copy-Item -LiteralPath "desktop\src-tauri\target\release\happymeasure-desktop.exe" -Destination $App
+
+    & node desktop\icons.mjs $App "dist\HappyMeasure\HappyMeasure.Engine.exe"
+    if ($LASTEXITCODE) { throw "Desktop icon verification failed." }
 
     $Docs = Join-Path $Root "dist\HappyMeasure\docs"
     $Deps = Join-Path $Docs "dependencies"

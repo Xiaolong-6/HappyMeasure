@@ -1,3 +1,4 @@
+import mark from "./happymeasure.svg";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -156,18 +157,7 @@ export function Header({ b }: { b: Bench }) {
           b.info.version ? `HappyMeasure ${b.info.version}` : "HappyMeasure"
         }
       >
-        <div className="mark" aria-hidden="true">
-          <svg
-            viewBox="0 0 32 32"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            stroke="currentColor"
-          >
-            <path d="M3 19h5l4-13 6 20 4-13h6" strokeWidth="2.8" />
-            <circle cx="28" cy="13" r="2.1" fill="currentColor" stroke="none" />
-          </svg>
-        </div>
+        <img src={mark} width="30" height="30" alt="" draggable={false} />
         <span>HappyMeasure</span>
       </div>
       <button

@@ -20,6 +20,12 @@ The PowerShell build installs dependencies, type-checks and bundles the UI, runs
 
 For the classic Tk package, use `.\tools\build\Build_Portable_Windows_App.ps1 -Classic` or `tools\build\Build_Portable_Windows_App.bat`. Both variants write the same output paths. Copy any ZIP you want to keep elsewhere before switching.
 
+### Desktop icon
+
+The header and browser preview use `desktop/src/happymeasure.svg`. After changing it, run `node icons.mjs --write` from `desktop` with the project dependencies and Playwright Chromium installed. Commit the regenerated ICO and PNG in `src/keith_ivt/assets`. The largest frame comes first for window icon readers. The classic Tk window uses that same frame as a PNG.
+
+Run `node icons.mjs` to compare each stored size with the SVG. The Windows build also checks that the main and engine executables contain all 12 PNG frames before archiving.
+
 The standard launcher uses a supported Windows Python in this order:
 
 ```text

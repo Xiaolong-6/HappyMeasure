@@ -1,5 +1,7 @@
 # Current Validation Status
 
+The 1.2b20 [Windows build](WINDOWS_PORTABLE_BUILD.md#desktop-icon) checks the desktop icon against the React artwork and verifies all sizes in both executables. The checks do not inspect a user's pinned shortcuts or shell icon cache.
+
 The [React preview](REACT_DESKTOP.md) adds a separate measurement process, native shell and presentation layer. The Windows build runs the instrument simulator through Playwright and checks the packaged pipe handshake. The two-window WebView2 probe must start a continuous simulated acquisition, reject closure when the backup directory is blocked, retry after the obstruction is removed, write and verify both a recovery CSV and a separate native CSV export, then close cleanly. The Chromium suite independently verifies canceled and successful Save As behavior with the test file adapter. It also checks duplicate imports, a classic configuration fixture, a zero-point stop, dual source drafts, compact plots and panel controls. The desktop guide defines these gates.
 
 The 1.2b19 connection checks use `desktop/tests/connection-workflows.mjs` to exercise first launch, remembered targets and target changes with simulated or mocked devices. The simulator also runs through the Python stdio bridge. Python fake-serial tests check identity matching, missing identifiers, output-off verification and the separate physical Start confirmation. These tests provide no real-instrument evidence. See [hardware validation](HARDWARE_VALIDATION_PROTOCOL.md).
@@ -20,7 +22,7 @@ This file records validation scope for the current development HEAD. The authori
 
 ## Current development decision
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b19** with no active release freeze.
+HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. Development has resumed at **1.2b20** with no active release freeze.
 
 The current tree retires the former desktop Map Reconstruction application from HappyMeasure. Browser Map Reconstruction is now maintained and deployed independently through `Xiaolong-6/HM-Map-Reconstruction`.
 
