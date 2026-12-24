@@ -1,4 +1,15 @@
 import {
+  light,
+  night,
+  ui,
+  mono,
+  prepare,
+  dot,
+  line,
+  type Point,
+  type Context,
+} from "./canvas";
+import {
   axis,
   bounds,
   difference,
@@ -25,82 +36,6 @@ export interface ChartOptions {
   highlightId?: string;
   emptyState?: { title: string; hint: string };
   cursors?: { active: boolean; pair?: CursorPins };
-}
-
-const light = {
-  bg: "#ffffff",
-  fg: "#243947",
-  muted: "#536879",
-  grid: "#e6ecef",
-  zero: "#acc0cc",
-  border: "#cfdbe1",
-  cross: "#708795",
-  hint: "#f5f8fa",
-};
-const night = {
-  bg: "#16232e",
-  fg: "#edf4fa",
-  muted: "#b0c1ce",
-  grid: "#2a3a47",
-  zero: "#536978",
-  border: "#3f5260",
-  cross: "#afc8d6",
-  hint: "#1b2c39",
-};
-const ui = '"Inter Variable", Inter, system-ui, sans-serif';
-const mono = '"JetBrains Mono Variable", Consolas, monospace';
-type Context = CanvasRenderingContext2D;
-type Point = { x: number; y: number };
-
-function prepare(canvas: HTMLCanvasElement) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight;
-  const width = Math.round(w * dpr),
-    height = Math.round(h * dpr);
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const ctx = canvas.getContext("2d")!;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  ctx.textBaseline = "middle";
-  return { ctx, w, h, dpr };
-}
-
-function dot(
-  c: Context,
-  x: number,
-  y: number,
-  r: number,
-  color: string,
-  edge?: string,
-) {
-  c.beginPath();
-  c.arc(x, y, r, 0, 2 * Math.PI);
-  c.fillStyle = color;
-  c.fill();
-  if (edge) {
-    c.strokeStyle = edge;
-    c.lineWidth = 1.6;
-    c.stroke();
-  }
-}
-
-function line(
-  c: Context,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color: string,
-) {
-  c.strokeStyle = color;
-  c.beginPath();
-  c.moveTo(x1, y1);
-  c.lineTo(x2, y2);
-  c.stroke();
 }
 
 function quantities(view: PlotView, mode: PlotTrace["mode"], index: boolean) {
@@ -388,7 +323,10 @@ export function paint(
           ),
         );
         const score = (x + u * vx - point.x) ** 2 + (y + u * vy - point.y) ** 2;
-        if (score < best) {
+        if (
+          score < best ||
+          (score === best && options.selectedId === s.trace.id)
+        ) {
           best = score;
           id = s.trace.id;
         }
@@ -405,7 +343,7 @@ export function paint(
     let distance = Infinity;
     const lock = options.cursors?.pair?.id;
     for (const s of series) {
-      if (lock && lock !== s.trace.id) continue;
+      if (lock && lock !== s.trace.id && !point) continue;
       const hit = sampleAt(
         s,
         extent,
@@ -414,7 +352,15 @@ export function paint(
         dx,
         dy,
       );
-      if (hit && hit.distance < distance) {
+      // Keep the pair on one trace for clicks in whitespace. Hitting a
+      // sample on another trace explicitly starts a new pair there.
+      if (!hit || (lock && lock !== s.trace.id && hit.distance > 9 ** 2))
+        continue;
+      if (
+        hit.distance < distance ||
+        (hit.distance === distance &&
+          (lock ?? options.selectedId) === s.trace.id)
+      ) {
         distance = hit.distance;
         selected = { s, i: hit.i };
       }

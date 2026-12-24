@@ -1,3 +1,5 @@
+import "./style.css";
+import "./bench.css";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,14 +8,13 @@ import { detached, DetachedPanel, usePanel, openPanel } from "./panel";
 import { saveCsv } from "./bridge";
 import { fixture, inspectImport } from "./packageProbe";
 import { Dialogs } from "./Dialogs";
-import { Header, Meter, Footer } from "./Header";
+import { Header, Meter } from "./Header";
+import { Footer } from "./RunBar";
 import { SetupSlot } from "./Monitor";
 import { useBench } from "./useBench";
 import { Workspace } from "./Workspace";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
-import "./style.css";
-import "./bench.css";
 
 function App() {
   const b = useBench();

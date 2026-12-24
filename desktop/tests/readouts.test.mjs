@@ -10,6 +10,27 @@ import {
   storageState,
   outputLabel,
 } from "../src/model.ts";
+import { Samples } from "../src/samples.ts";
+import { intervals, gapText } from "../src/intervals.ts";
+
+test("the recent interval window does not erase the longest gap", () => {
+  const p = new Samples();
+  p.append([[0, 0, 0]]);
+  assert.equal(intervals(p), undefined);
+  p.append([[1, 0, 5]]);
+  assert.deepEqual(intervals(p), { longest: 5, recent: [5], peak: 5 });
+  p.append(Array.from({ length: 121 }, (_, i) => [1, 0, i + 6]));
+  const before = intervals(p);
+  assert.deepEqual(before, { longest: 5, recent: Array(120).fill(1), peak: 1 });
+  assert.deepEqual(intervals(p), before);
+  p.append([[1, 0, 134]]);
+  assert.equal(intervals(p).longest, 8);
+  assert.equal(intervals(p).recent.at(-1), 8);
+  assert.equal(gapText(undefined), "—");
+  assert.equal(gapText(0.003), "3.00 ms");
+  assert.equal(gapText(0.000002), "2.00 µs");
+  assert.equal(gapText(5), "5.000 s");
+});
 const step = { ...defaults, debug: false };
 const run = { config: step, points: [[0.1, 0.001, 0.5]], state: "completed" };
 test("SI entries round-trip through the same decimal, invalid underflow cannot become zero", () => {
@@ -61,7 +82,10 @@ test("an old auto range cannot identify the live scale in Fast", () => {
     telemetry: false,
     provenance: "cached",
   };
-  assert.deepEqual(rangeLabel(cached, step), ["Auto range", "No live data"]);
+  assert.deepEqual(rangeLabel(cached, step), [
+    "Range",
+    "Auto · value not reported",
+  ]);
   assert.deepEqual(
     rangeLabel({ ...cached, autorange: false, provenance: "configured" }, step),
     ["Set range", "1 µA"],

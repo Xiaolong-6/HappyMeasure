@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+
+// Run with two overlaid voltage sweeps and A/B markers on Trace 02.
+export async function inspectLegend(page) {
+  const keys = page.locator(".plotLegend button");
+  const rows = page.locator(".trace-table tbody tr");
+  const active = page.locator('.plotLegend [aria-pressed="true"]');
+  const pair = page.locator(".cursorDeltas");
+  assert.equal(await keys.count(), 2);
+  assert.match(await active.getAttribute("aria-label"), /Trace 02/);
+  await keys.last().hover();
+  assert.equal(await pair.count(), 1, "Hovering must not clear the pair");
+  await keys.last().click();
+  assert.equal(await rows.last().getAttribute("aria-selected"), "true");
+  assert.equal(
+    await pair.count(),
+    0,
+    "Previous deltas must not follow a selection",
+  );
+  await rows.last().locator(".pinTrace").click();
+  assert.match(await active.getAttribute("aria-label"), /Trace 01.*Reference/);
+  await rows.last().locator(".pinTrace").click();
+  await rows.first().locator(".trace-name").click();
+  assert.match(await active.getAttribute("aria-label"), /Trace 02/);
+
+  await page.locator(".view-time").click();
+  const window = page.locator(".timeWindow select");
+  const original = await window.inputValue();
+  const shown = page.locator(".plotCount");
+  const before = await shown.innerText();
+  await window.selectOption("0");
+  assert.equal(await shown.innerText(), before);
+  await page.locator('[title="Plot options"]').click();
+  const setting = page.locator("dialog").getByLabel("Time view");
+  assert.equal(await setting.inputValue(), "0");
+  await setting.selectOption(original);
+  await page.keyboard.press("Escape");
+  assert.equal(await window.inputValue(), original);
+  await page.locator(".view-time").click();
+  // Restore a complete pair on the selected trace for the clear test.
+  await rows.last().locator('[title="Hide trace"]').click();
+  const canvas = page.locator(".plotArea canvas:last-of-type").first();
+  const rect = await canvas.boundingBox();
+  for (const x of [0.35, 0.74])
+    await page.mouse.click(
+      rect.x + rect.width * x,
+      rect.y + rect.height * 0.52,
+    );
+  await pair.waitFor({ timeout: 4000 });
+  await rows.last().locator('[title="Show trace"]').click();
+  assert.match(await page.locator(".cursorReadout").innerText(), /Trace 02/);
+  console.log(
+    "HM_CURVE_OK legend, selection, pin, cursor reset and Time window",
+  );
+}

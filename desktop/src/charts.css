@@ -1,3 +1,46 @@
+.workspace {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.plotGrid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  gap: 1px;
+  background: var(--edge);
+}
+.plotGrid.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.plotArea {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+}
+.noPlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+@container (max-width:570px) {
+  .plotGrid.split {
+    display: flex;
+    flex-direction: column;
+  }
+  .split .plotArea {
+    flex: 1;
+  }
+}
 /* Keep every view large enough for both axes and its cursor readout.
    The overflow belongs to the chart region, leaving Stop and the table fixed. */
 .workspace .plotGrid {
@@ -12,43 +55,6 @@
 }
 .workspace .plotGrid:focus-visible {
   outline-offset: -2px;
-}
-.traceNotice {
-  display: inline-block;
-  margin-left: 7px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--base);
-  font-weight: 630;
-  font-size: 11px;
-}
-.traceNotice.error,
-.traceNotice.stopped,
-.traceNotice.completed {
-  color: var(--error);
-  background: var(--redbg);
-}
-.traceNotice.unknown {
-  color: var(--mid);
-  background: var(--soft);
-  border: 1px solid var(--line);
-}
-.workspace .plotStatus {
-  white-space: pre;
-  gap: 12px;
-}
-@container (max-width: 880px) {
-  .traceBar .row button span {
-    display: none;
-  }
-}
-@container (max-width: 470px) {
-  .workspace .traceBar {
-    padding-inline: 5px;
-  }
-  .workspace .traceBar .row {
-    gap: 0;
-  }
 }
 .cursorReadout,
 .cursorChips,
@@ -162,5 +168,243 @@
   .cursorChips button {
     padding-inline: 3px;
     gap: 4px;
+  }
+}
+
+/* Each view toggles independently. Keep the row stable as the selection changes. */
+.workspace .plotBar {
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: nowrap;
+}
+.plotBar .viewButtons {
+  align-self: stretch;
+  gap: 1px;
+}
+.plotBar .viewButtons button {
+  position: relative;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 570;
+}
+.plotBar .viewButtons button[aria-pressed="true"] {
+  color: var(--green);
+  background: var(--tint);
+  font-weight: 670;
+}
+.plotBar .viewButtons button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--teal);
+}
+.plotBar .controls {
+  gap: 0;
+}
+.plotBar .controls svg {
+  width: 15px;
+  height: 15px;
+}
+.plotBar .controls [aria-pressed="true"],
+.plotBar .controls button:not(:disabled):hover {
+  background: var(--mint);
+  color: var(--green);
+}
+.plotBar .controls button {
+  gap: 6px;
+  height: 30px;
+  padding-inline: 9px;
+  font-size: 12.5px;
+}
+.plotBar .controls button:nth-child(3),
+.plotBar .controls .plot-toggle {
+  position: relative;
+  margin-left: 10px;
+}
+.plotBar .controls button:nth-child(3)::before,
+.plotBar .controls .plot-toggle::before {
+  content: "";
+  width: 1px;
+  height: 17px;
+  left: -6px;
+  background: var(--line);
+  position: absolute;
+}
+.workspace .plotStatus {
+  flex-shrink: 0;
+  padding-inline: 15px;
+  height: 34px;
+  white-space: nowrap;
+  gap: 12px;
+  color: var(--mid);
+  font-size: 12px;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+.plotStatus > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.plotStatus .plotCount {
+  margin-left: auto;
+  flex: none;
+  max-width: 56%;
+  padding-right: 1px;
+}
+.plotCount em {
+  font-style: normal;
+}
+.plotCount b {
+  color: var(--teal);
+}
+.plotLegend {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 180px;
+  height: 100%;
+  white-space: nowrap;
+  overflow: auto hidden;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+.plotLegend button {
+  gap: 7px;
+  padding-inline: 8px;
+  height: 25px;
+  min-width: 0;
+  max-width: min(230px, 100%);
+}
+.plotLegend button:focus-visible {
+  outline-offset: -2px;
+}
+.plotLegend button:disabled {
+  opacity: 1;
+}
+.plotLegend button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--base);
+  border-color: var(--edge);
+}
+.plotLegend button i {
+  width: 20px;
+  height: 3px;
+  border-radius: 1.5px;
+  flex-shrink: 0;
+}
+.plotLegend b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 540;
+}
+.plotLegend [aria-pressed="true"] b {
+  font-weight: 680;
+}
+.plotLegend small {
+  color: var(--mid);
+  font: 520 11px var(--mono);
+}
+.plotLegend button svg {
+  color: var(--teal);
+  fill: currentColor;
+  width: 13px;
+  height: 13px;
+}
+.timeWindow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.timeWindow b {
+  color: var(--mid);
+  font-weight: 550;
+}
+.timeWindow select {
+  font-size: 12px;
+  font-weight: 590;
+  height: 26px;
+  border-color: var(--edge);
+  background: var(--soft);
+  width: auto;
+  color: var(--green);
+  box-shadow: none;
+}
+@container (max-width: 720px) {
+  .workspace .plotBar {
+    padding-inline: 9px;
+    min-height: 38px;
+  }
+  .plotBar .viewButtons button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .plotBar .controls button {
+    padding-inline: 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .plotBar .controls button[title="Plot options"] span {
+    display: none;
+  }
+  .workspace .plotStatus {
+    padding-inline: 8px;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+  .timeWindow b {
+    display: none;
+  }
+  .plotLegend button {
+    gap: 4px;
+    padding-inline: 5px;
+    max-width: min(155px, 100%);
+    min-width: min(100%, 86px);
+    flex-shrink: 1;
+  }
+  .plotLegend button i {
+    width: 14px;
+  }
+}
+@container (max-width: 565px) {
+  .plotBar .controls button[title="Save plot"] span {
+    display: none;
+  }
+  .plotBar .viewButtons button {
+    padding-inline: 7px;
+  }
+  .plotBar .controls button:nth-child(3),
+  .plotBar .controls .plot-toggle {
+    margin-left: 0;
+  }
+  .plotBar .controls button:nth-child(3)::before,
+  .plotBar .controls .plot-toggle::before {
+    content: none;
+  }
+  .plotLegend + .timeWindow + .plotCount {
+    max-width: 32%;
+  }
+  .plotLegend + .timeWindow + .plotCount em {
+    display: none;
+  }
+}
+@container (max-width: 460px) {
+  .plotBar .controls button[title="Fit axes"] span {
+    display: none;
+  }
+  .plotBar .viewButtons button {
+    padding-inline: 5px;
+  }
+  .plotBar .controls button {
+    padding-inline: 4px;
   }
 }

@@ -8,12 +8,16 @@ Extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.e
 
 The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Front panel, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
 
-The instrument strip follows the active run or selected record. **Last** identifies recorded readings. The footer describes what **Start** will execute. Selecting a trace, editing a draft or importing a file does not change the instrument output.
+The strip shows the active run or selected trace. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Selection, editing and import leave output unchanged.
 
-1. Choose Voltage → A or Current → V. Check the source, compliance units, terminals and sensing. The editor keeps separate program values for the two directions.
-2. Enter numbers in base units or use explicit quantities such as `100 mV` and `5 µA`. An unfinished active value blocks Start. Inactive fields retain draft edits.
-3. Check the preview and limits. **Step** counts a decimal grid before generating the indexed values. It includes a reachable stop once per forward sweep. Check the last planned value when the stop falls between grid points. **Adaptive** accepts segment rows, base-unit text or restricted logic. The table and text draft survives a switch to Logic and reopening Setup. Replacing the draft or choosing Discard clears inactive edits. The overview keeps the extrema of each sampled interval. **Time** holds a constant source.
+1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units, terminals and sensing. Setup keeps separate values for each direction.
+2. In quantity fields, enter base units or explicit quantities such as `100 mV` and `5 µA`. An unfinished active value blocks Start. Inactive fields retain draft edits.
+3. Check the preview and limits. **Step** counts a decimal grid and visits a reachable stop once per forward sweep. Check the last planned value when the stop falls between grid points. **Time** holds a constant source. **Adaptive** runs a sequence of source values.
 4. Start the simulator. The editor locks while acquiring. A physical measurement also requires explicit review of the target and program.
+
+Before the first trace, **Source preview** shows the planned sweep or hold beside Setup. Hover over the sweep or focus it and use Left, Right, Home or End. Sampled previews retain extrema and original point numbers. Use **Plots** to configure views and **Preview** to return. Preview creates no readings.
+
+In **Adaptive → Rows**, enter Start, Stop and Step in V or A. Move, duplicate or remove the selected row. **Add segment** starts at the last stop. Use **Text** for comments or over 100 rows. Switching to restricted **Logic** or reopening Setup preserves segments. **Discard** or draft replacement clears inactive edits.
 
 For a repeat run, select a trace and choose **Reuse setup**. This copies a complete program into the draft and keeps the current connection. Check the draft origin and expand **Next run vs Trace** for changes relative to the selected trace. Selection can change the comparison without replacing the draft. Equivalent SI values compare equally. Review the target and use Start separately.
 
@@ -21,32 +25,36 @@ Standard and Custom Time use a scheduled interval. Fast reads as quickly as the 
 
 ## Monitor and stop
 
-- **Monitor** replaces the editor while acquiring. Use **View setup** to inspect locked fields and return to the monitor without interrupting the run. Stop remains in the footer. The mean rate and longest interval use recorded timestamps and include pauses. A long interval alone cannot identify a lost reading.
+- **Monitor** replaces the editor while acquiring. Use **View setup** to inspect locked fields and return to the monitor without interrupting the run. Stop remains in the footer alongside progress and active time.
+- The chart shows up to 120 recent intervals. **Peak** is the largest gap shown. **Longest interval** and **Mean rate** cover the run so far. All use recorded timestamps and include pauses. A long gap alone cannot establish sample loss.
 - Before a run the meter distinguishes the draft setpoint from recorded data. **Source set** identifies commanded source values. **Source readback** identifies an instrument reading. **Reading ≥ limit** compares magnitudes with the programmed limit. The hardware trip state remains unknown without separate telemetry.
 - **Front panel** opens a separate window. To open it automatically, enable **Open separate front panel on Start** in Settings. It follows the main window and can request Pause, Resume, Stop and supported current-range changes. Closing the panel leaves the run active. If its link goes stale, treat readings as historical and verify the instrument directly.
 - **Pausing** means the worker has yet to acknowledge the request. **Paused** can hold bias. A pause accepted before enabling output keeps it off until resume. Check the output indication. Resume restarts scheduled timing without replaying missed intervals. Sample times include pauses. Finite Fast progress uses active acquisition time.
 - **Stop** requests output off. Escape in the main view requests Stop during a run. With More or a dialog open, Escape dismisses that surface first. A serial transaction in progress can delay cleanup. For immediate physical shutoff use the instrument's own controls.
 - **Off · verified** records the last successful serial output-state check. **On** and **Off · command** represent command feedback. **Unknown** requires a check at the instrument. A previous check cannot guarantee the present physical state.
-- The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires available range telemetry. Fast avoids per-reading range queries. With automatic ranging and a cached value, **No live data** indicates that the current scale is unavailable.
+- The range label distinguishes initial configuration, a set range, a cached value, live telemetry and unknown range. Lock requires range telemetry. Fast avoids per-reading range queries. **Range Auto · value not reported** means autoranging is enabled and the active scale is unavailable.
 
 ## Plot and compare
 
 Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and double-click to fit. Use the wheel to zoom. If the plots exceed the available height, scroll through them and use **Shift + wheel** to zoom. Each plot keeps at least 200 CSS pixels of height. **Save plot** includes all selected views and their legend, including panels outside the viewport. The transient cursor is excluded.
 
-- Click a curve to select its row. Hover over a row to identify its curve. Pin a reference for the **vs** column or choose **Compare** and select two records. The difference count covers the initial active program and model. Device labels, identifiers, readings and live adjustments are outside that count. Compare Adaptive logic as text. Review partial metadata and check Details for events during acquisition.
+- When traces overlap, hover over a legend entry or row to highlight its curve. While idle, click a curve or legend entry to select its row. Switching traces clears the previous A/B pair. The legend marks the pinned reference.
+- Pin a reference for the **vs** column or choose **Compare** and select two records. The difference count covers the initial active program and model. Device labels, identifiers, readings and live adjustments are outside that count. Compare Adaptive logic as text. Review partial metadata and check Details for events during acquisition.
 - Enable the A/B cursor tool and click two samples on the same trace. Click a chip to reposition it. A click on a different trace starts a new pair. Positions use original one-based sample numbers even on a reduced plot. Deltas use B minus A. ΔR is the change in V/I, distinct from the local dV/dI curve. Missing time or undefined resistance produces a dash. Zoom holds the displayed region while new samples arrive. Use **Resume auto-fit** or double-click to follow the data again. Cursor overlays stay out of Save plot.
 - The chart compares visible traces of one source mode at a time. Select a visible trace to change mode. The shared cursor compares matching points on monotone sweeps. With two such Linear traces, Δ uses the higher trace number minus the lower one. Selecting another row leaves the sign unchanged.
 - Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes. Auto-fit gives nearly constant values a minimum display span so rounding noise does not fill the plot. Manual zoom and exported values are unchanged.
 - If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Negative, missing, repeated or reversing sample times invalidate the rate. The whole trace is checked, including samples outside Last N. The footer identifies a visible trace. The average includes pauses.
-- **Plot options** controls display refresh and the Time window. Last N, zoom, transforms, visibility and pixel reduction affect presentation only. The engine retains all accepted readings.
+- Choose **All points** or the last N points below the Time plot. **Plot options** shares that setting and controls display refresh. The displayed count covers the whole trace. Windowing, zoom, transforms, visibility and pixel reduction affect presentation only. The engine retains all accepted readings.
 
 ## Keep and recover data
 
-Use the eye to control visibility, **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
+Focus a trace name and select with Up, Down, Home or End. The eye toggles visibility independently. **Traces** collapses the list and keeps its toolbar.
+
+Use **View data** to inspect samples and the row menu to reuse settings, rename the legend or create an extra backup. The Step source column shows recorded endpoints. Hover for the requested bounds. Open **Details** for recorded timing, pause and range events, errors and warnings. A stopped or failed trace can contain fewer points than planned. Older files may show **Unknown** when the outcome was never recorded.
 
 Read storage separately from the measurement outcome. **Recording** and **In memory** carry no promise of a saved copy. **Backed up** and **Exported** track successful writes. Canceling a file dialog leaves the status unchanged. **Imported** and **Restored** identify the input. **Save needed** and **Incomplete** take priority over other storage labels. Recover an incomplete transfer before reusing or exporting it.
 
-Choose **Export selected** for the current trace even if hidden, **Export visible** for all traces with the eye enabled, or **Export all** for the whole list. CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. Incomplete or inconsistent settings prevent copying a program to the next run. You can still inspect or export its readings. When an existing record matches, choose **Skip duplicates**, **Keep copies** or **Cancel**.
+**Export selected** saves the current trace even if hidden. The arrow shows counts for **Export visible** (eye enabled) and **Export all** (whole list). CSV keeps the recorded device name. At least one included trace must have readings. Import CSV and Restore add records without changing the connection. Incomplete or inconsistent settings prevent copying a program to the next run. You can still inspect or export its readings. When an existing record matches, choose **Skip duplicates**, **Keep copies** or **Cancel**.
 
 Automatic backup defaults to on. Stopped and failed runs with readings attempt a backup even when normal autosave is off. Restore lists completed writes in `%LOCALAPPDATA%/HappyMeasure/backups` or the `backups` subdirectory of `HAPPYMEASURE_DATA_DIR`. Save important traces explicitly. A killed process, power failure, full disk or exhausted memory can prevent recovery.
 
@@ -112,7 +120,7 @@ Screenshots and timing.json under desktop/test-results/screenshots are included 
 
 The packaged WebView2 self-test imports a synthetic million-row File through the normal React and Tauri path, waits for the chart to mount and paint, checks every sample and verifies the row count in an atomic CSV export. The timing in `docs/screenshots/native-scale.json` excludes fixture generation, sample verification and export. It does not time the native file chooser. The [endurance tool](ENGINE_ENDURANCE.md) runs separately from the UI.
 
-The instrument workflow also checks the draft origin, pinned comparison, cursor deltas, retained zoom and locked setup while running. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
+The instrument workflow also checks Adaptive row edits, draft origin, pinned comparison, legend selection, cursor deltas, retained zoom, Time window controls, keyboard trace selection, export scopes and locked setup while running. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
 
 ## Migration and limits
 

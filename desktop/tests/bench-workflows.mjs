@@ -1,8 +1,11 @@
+import { inspectTraceActions } from "./trace-workflows.mjs";
 import assert from "node:assert/strict";
+import { inspectLegend } from "./curve-workflows.mjs";
 
 // The two traces are deliberately from different models. Selecting, pinning
 // and copying a program must leave the connected simulator untouched.
 export async function inspectTraces(page, capture) {
+  await inspectTraceActions(page, capture);
   const rows = page.locator(".trace-table tbody tr");
   const row = rows.last(),
     newest = rows.first();
@@ -59,6 +62,7 @@ export async function inspectTraces(page, capture) {
   await row.locator('[title="Show trace"]').click();
   await clear();
   await capture("Dual-Cursor");
+  await inspectLegend(page);
   await byTitle("Clear cursors").click();
   assert.equal(await deltas.count(), 0);
   await byTitle("A/B cursors").click();
@@ -87,6 +91,9 @@ export async function inspectLive(page) {
   const monitor = page.locator("aside.monitor");
   await monitor.waitFor();
   assert.match(await monitor.innerText(), /Mean rate/);
+  await monitor.locator(".timingChart").waitFor();
+  await page.locator("footer progress").waitFor();
+  assert.doesNotMatch(await page.locator(".meter").innerText(), /No live data/);
   await monitor.getByText("View setup").click();
   await page.locator(".returnMonitor").waitFor();
   assert.ok(

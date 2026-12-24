@@ -1,0 +1,71 @@
+.planBar strong {
+  gap: 8px;
+  font-size: 14px;
+}
+.planBar strong svg {
+  color: var(--teal);
+}
+.planView {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.planView .plotArea {
+  flex: 1;
+  min-height: 0;
+}
+.planView canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.planView canvas[tabindex="0"] {
+  cursor: crosshair;
+}
+.planView canvas:focus-visible {
+  outline-offset: -3px;
+}
+.planView [role="status"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--mid);
+}
+.planKey {
+  padding: 15px 28px 3px 20px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.planKey span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planKey span::before {
+  content: "";
+  width: 20px;
+  height: 3px;
+  background: var(--teal);
+  border-radius: 1px;
+}
+.planKey b {
+  font-weight: 550;
+  color: var(--green);
+  font-family: var(--mono);
+}
+@container (max-width:570px) {
+  .planKey {
+    padding: 10px 12px 0;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+  .planBar strong {
+    font-size: 12px;
+  }
+  .planBar .controls button:nth-child(3) {
+    margin-left: 5px;
+  }
+}

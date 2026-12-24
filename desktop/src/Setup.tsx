@@ -4,10 +4,10 @@ import {
   ChevronUp,
   Maximize2,
   Minimize2,
-  Plus,
-  Trash2,
   Undo2,
 } from "lucide-react";
+import { SegmentRows, rowLimit } from "./SegmentRows";
+import "./setup.css";
 import { exactQuantity } from "./comparison";
 import { DraftChanges } from "./CompareSettings";
 import type { Bench } from "./useBench";
@@ -21,6 +21,7 @@ import {
   parse,
   programEnd,
   source,
+  wire,
   type Config,
   type Kind,
   type Patch,
@@ -45,13 +46,15 @@ export function Check({
   label,
   on,
   set,
+  title,
 }: {
   label: string;
+  title?: string;
   on: boolean;
   set: (v: boolean) => void;
 }) {
   return (
-    <label className="check">
+    <label className="check" title={title}>
       <input
         type="checkbox"
         checked={on}
@@ -67,11 +70,13 @@ export function Seg({
   value,
   set,
   disabled = [],
+  icons,
 }: {
   labels: string[];
   value: string;
   set: (s: string) => void;
   disabled?: string[];
+  icons?: Record<string, string>;
 }) {
   return (
     <div className="seg">
@@ -84,6 +89,17 @@ export function Seg({
           disabled={disabled.includes(s)}
           onClick={() => set(s)}
         >
+          {icons?.[s] && (
+            <svg aria-hidden className="modeShape" viewBox="0 0 20 16">
+              <path
+                d={icons[s]}
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
           {s}
         </button>
       ))}
@@ -258,7 +274,7 @@ function Adaptive({ b }: { b: Bench }) {
   const unit = source(c);
   // Comments and nonstandard rows always remain round-trippable in Text.
   const table =
-    rows.length <= 100 &&
+    rows.length <= rowLimit &&
     rows.every((r) => r.length === 3) &&
     !text.includes("#");
   const view =
@@ -288,55 +304,17 @@ function Adaptive({ b }: { b: Bench }) {
   }
   return (
     <>
-      <Seg
-        labels={["Rows", "Text", "Logic"]}
-        value={view}
-        set={change}
-        disabled={text !== "" && text !== empty && !table ? ["Rows"] : []}
-      />
+      <div className="sequenceSwitch between">
+        <strong>Sequence</strong>
+        <Seg
+          labels={["Rows", "Text", "Logic"]}
+          value={view}
+          set={change}
+          disabled={text !== "" && text !== empty && !table ? ["Rows"] : []}
+        />
+      </div>
       {view === "Rows" ? (
-        <>
-          <small className="muted">Start, stop and step in {unit}</small>
-          {rows.map((r, i) => (
-            <div className="row" key={i}>
-              <div className="triple" style={{ flex: 1, minWidth: 0 }}>
-                {r.map((v, j) => (
-                  <input
-                    key={j}
-                    className="quantity"
-                    aria-label={
-                      ["Start", "Stop", "Step"][j] + " row " + (i + 1)
-                    }
-                    value={v}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      r[j] = e.target.value;
-                      update(rows);
-                    }}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                aria-label={"Remove row " + (i + 1)}
-                disabled={rows.length <= 1}
-                onClick={() => update(rows.filter((_, k) => k !== i))}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="outline"
-            onClick={() =>
-              update([...rows, [rows[rows.length - 1][1], "", ""]])
-            }
-          >
-            <Plus size={14} />
-            Add segment
-          </button>
-        </>
+        <SegmentRows rows={rows} unit={unit} update={update} />
       ) : view === "Text" ? (
         <Field label={"Start, stop, step · " + unit + " per row"}>
           <textarea
@@ -368,11 +346,6 @@ function Adaptive({ b }: { b: Bench }) {
           </small>
         </>
       )}
-      <Check
-        label="Remove duplicate points"
-        on={c.adaptive_remove_duplicates}
-        set={(v) => patch({ adaptive_remove_duplicates: v })}
-      />
     </>
   );
 }
@@ -477,10 +450,25 @@ function Time({ c, patch, canFast }: Edit & { canFast: boolean }) {
   );
 }
 
+function Reverse({ c, patch }: Edit) {
+  return (
+    <Check
+      label="Forward + reverse"
+      on={c.hysteresis}
+      set={(v) => patch({ hysteresis: v })}
+    />
+  );
+}
+
 function Ranges({ c, patch }: Edit) {
   return (
     <details className="options">
-      <summary>Ranges &amp; timing · {c.nplc} NPLC</summary>
+      <summary>
+        Ranges &amp; timing{" "}
+        <span>
+          {Number.isFinite(c.nplc) ? c.nplc : "—"} NPLC · {wire(c)}
+        </span>
+      </summary>
       <div className="stack">
         <div className="pair">
           <Quantity
@@ -495,48 +483,6 @@ function Ranges({ c, patch }: Edit) {
             disabled={c.fast_acquisition}
             value={c.delay_s}
             set={(v) => patch({ delay_s: v })}
-          />
-        </div>
-        <div className="pair">
-          <Check
-            label="Auto source"
-            on={c.auto_source_range}
-            set={(v) => patch({ auto_source_range: v })}
-          />
-          <Check
-            label="Auto measure"
-            on={c.auto_measure_range}
-            set={(v) => patch({ auto_measure_range: v })}
-          />
-        </div>
-        <div className="pair">
-          <Quantity
-            label="Source range"
-            unit={source(c)}
-            disabled={c.auto_source_range}
-            value={c.source_range}
-            set={(v) => patch({ source_range: v })}
-          />
-          <Quantity
-            label="Measure range"
-            unit={measure(c)}
-            disabled={c.auto_measure_range}
-            value={c.measure_range}
-            set={(v) => patch({ measure_range: v })}
-          />
-        </div>
-        <div className="pair">
-          <Quantity
-            label="Settle (ms)"
-            integer
-            value={c.range_settle_delay_ms}
-            set={(v) => patch({ range_settle_delay_ms: v })}
-          />
-          <Quantity
-            label="Discard (points)"
-            integer
-            value={c.discard_after_range_change}
-            set={(v) => patch({ discard_after_range_change: v })}
           />
         </div>
         <div className="pair">
@@ -558,6 +504,50 @@ function Ranges({ c, patch }: Edit) {
               <option value="4W">4-wire</option>
             </select>
           </Field>
+        </div>
+        <div className="rangeFields">
+          <div className="pair">
+            <Check
+              label="Auto source"
+              on={c.auto_source_range}
+              set={(v) => patch({ auto_source_range: v })}
+            />
+            <Check
+              label="Auto measure"
+              on={c.auto_measure_range}
+              set={(v) => patch({ auto_measure_range: v })}
+            />
+          </div>
+          <div className="pair">
+            <Quantity
+              label="Source range"
+              unit={source(c)}
+              disabled={c.auto_source_range}
+              value={c.source_range}
+              set={(v) => patch({ source_range: v })}
+            />
+            <Quantity
+              label="Measure range"
+              unit={measure(c)}
+              disabled={c.auto_measure_range}
+              value={c.measure_range}
+              set={(v) => patch({ measure_range: v })}
+            />
+          </div>
+        </div>
+        <div className="pair">
+          <Quantity
+            label="Settle (ms)"
+            integer
+            value={c.range_settle_delay_ms}
+            set={(v) => patch({ range_settle_delay_ms: v })}
+          />
+          <Quantity
+            label="Discard (points)"
+            integer
+            value={c.discard_after_range_change}
+            set={(v) => patch({ discard_after_range_change: v })}
+          />
         </div>
       </div>
     </details>
@@ -616,7 +606,8 @@ export const currentProgram: Partial<Config> = {
 
 function Preview({ b }: { b: Bench }) {
   const { config: c, preview } = b;
-  const [expanded, toggle] = useState(c.sweep_kind === "ADAPTIVE");
+  const adaptive = c.sweep_kind === "ADAPTIVE";
+  const [expanded, toggle] = useState(false);
   if (b.invalid)
     return (
       <div role="alert" className="warning">
@@ -625,25 +616,43 @@ function Preview({ b }: { b: Bench }) {
     );
   if (!preview)
     return (
-      <small className="muted">
+      <small
+        className="muted planPending"
+        data-adaptive={adaptive}
+        data-expanded={expanded}
+      >
         {b.active ? "Setup locked during acquisition" : "Checking program…"}
       </small>
     );
   const { total, values } = preview;
-  const count = total == null ? "Open count" : num(total) + " pts";
+  const count = total == null ? "Variable count" : num(total) + " pts";
   const unit = source(c);
   return (
-    <div className="preview">
+    <div className="preview" data-adaptive={adaptive} data-expanded={expanded}>
       <button
         className="between"
         style={{ width: "100%" }}
         type="button"
+        title={expanded ? "Collapse source program" : "Inspect source program"}
         aria-expanded={expanded}
         onClick={() => toggle(!expanded)}
       >
         {!expanded && <Spark positions={preview.positions} values={values} />}
-        <span>
-          {count} · {estimate(c, total)}
+        <span className="planStats">
+          <span className="between">
+            <strong>{count}</strong>
+            <span>{estimate(c, total)}</span>
+          </span>
+          {adaptive && preview.min != null && preview.max != null && (
+            <span className="between extrema">
+              <span>
+                Min <b>{fmt(preview.min, unit)}</b>
+              </span>
+              <span>
+                Max <b>{fmt(preview.max, unit)}</b>
+              </span>
+            </span>
+          )}
         </span>
         {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
       </button>
@@ -652,18 +661,6 @@ function Preview({ b }: { b: Bench }) {
           {programEnd(c, preview)} · requested {fmt(c.stop, unit)}
         </small>
       )}
-      {c.sweep_kind === "ADAPTIVE" &&
-        preview.min != null &&
-        preview.max != null && (
-          <small className="between extrema">
-            <span>
-              Min <b>{fmt(preview.min, unit)}</b>
-            </span>
-            <span>
-              Max <b>{fmt(preview.max, unit)}</b>
-            </span>
-          </small>
-        )}
       {expanded && values.length > 0 && (
         <>
           <Spark positions={preview.positions} values={values} fill />
@@ -733,13 +730,97 @@ export function Setup({
           <div className="modes">
             <Seg
               labels={names.map((k) => kinds[k])}
+              icons={{
+                Step: "M1 13H7V8H13V3H19",
+                Time: "M1 12H4V4H16V12H19",
+                Adaptive: "M1 14L7 6L14 5L19 1",
+              }}
               value={kinds[c.sweep_kind]}
               set={(s) =>
                 patch({ sweep_kind: names.find((k) => kinds[k] === s)! })
               }
             />
           </div>
-          <div className="pair">
+          <div className="pair electrical">
+            <Field label="Source → Measure">
+              <select
+                value={c.mode}
+                onChange={(e) => switchMode(e.target.value as Config["mode"])}
+              >
+                <option value="VOLT">Voltage → Current</option>
+                <option value="CURR">Current → Voltage</option>
+              </select>
+            </Field>
+            <Quantity
+              label="Compliance"
+              unit={measure(c)}
+              value={draft.compliance}
+              set={(v) => patch({ compliance: v })}
+            />
+          </div>
+          <section className="programControls stack">
+            {c.sweep_kind === "STEP" && (
+              <>
+                <div className="between">
+                  <strong>
+                    {c.mode === "VOLT" ? "Voltage" : "Current"} sweep
+                  </strong>
+                  <Reverse c={c} patch={patch} />
+                </div>
+                <div className="triple">
+                  <Quantity
+                    label="Start"
+                    unit={source(c)}
+                    value={c.start}
+                    set={(v) => patch({ start: v })}
+                  />
+                  <Quantity
+                    label="Stop"
+                    unit={source(c)}
+                    value={c.stop}
+                    set={(v) => patch({ stop: v })}
+                  />
+                  <Quantity
+                    label="Step"
+                    unit={source(c)}
+                    value={c.step}
+                    set={(v) => patch({ step: v })}
+                  />
+                </div>
+              </>
+            )}
+            {c.sweep_kind === "TIME" && (
+              <Time
+                c={{
+                  ...c,
+                  duration_s: draft.duration_s,
+                  interval_s: draft.interval_s,
+                }}
+                patch={patch}
+                canFast={canFast}
+              />
+            )}
+            {c.sweep_kind === "ADAPTIVE" && <Adaptive key={c.mode} b={b} />}
+            {c.sweep_kind === "ADAPTIVE" && (
+              <div className="sequenceFlags">
+                <Check
+                  label="Remove duplicate points"
+                  title="Keep the first occurrence of each source value, even across segments."
+                  on={c.adaptive_remove_duplicates}
+                  set={(v) => patch({ adaptive_remove_duplicates: v })}
+                />
+                <Reverse c={c} patch={patch} />
+              </div>
+            )}
+            {!canFast && (c.custom_acquisition || c.fast_acquisition) && (
+              <div className="warning">
+                Choose Standard for this instrument.
+              </div>
+            )}
+            <Preview key={c.sweep_kind} b={b} />
+          </section>
+          <Ranges c={c} patch={patch} />
+          <div className="pair runLabels">
             <Field label="Device">
               <input
                 value={draft.device_name}
@@ -754,70 +835,6 @@ export function Setup({
               />
             </Field>
           </div>
-          <div className="pair">
-            <Field label="Source → Measure">
-              <select
-                value={c.mode}
-                onChange={(e) => switchMode(e.target.value as Config["mode"])}
-              >
-                <option value="VOLT">Voltage → A</option>
-                <option value="CURR">Current → V</option>
-              </select>
-            </Field>
-            <Quantity
-              label="Compliance"
-              unit={measure(c)}
-              value={draft.compliance}
-              set={(v) => patch({ compliance: v })}
-            />
-          </div>
-          <div className="rule" />
-          {c.sweep_kind === "STEP" && (
-            <div className="triple">
-              <Quantity
-                label="Start"
-                unit={source(c)}
-                value={c.start}
-                set={(v) => patch({ start: v })}
-              />
-              <Quantity
-                label="Stop"
-                unit={source(c)}
-                value={c.stop}
-                set={(v) => patch({ stop: v })}
-              />
-              <Quantity
-                label="Step"
-                unit={source(c)}
-                value={c.step}
-                set={(v) => patch({ step: v })}
-              />
-            </div>
-          )}
-          {c.sweep_kind === "TIME" && (
-            <Time
-              c={{
-                ...c,
-                duration_s: draft.duration_s,
-                interval_s: draft.interval_s,
-              }}
-              patch={patch}
-              canFast={canFast}
-            />
-          )}
-          {c.sweep_kind === "ADAPTIVE" && <Adaptive key={c.mode} b={b} />}
-          {c.sweep_kind !== "TIME" && (
-            <Check
-              label="Forward + reverse"
-              on={c.hysteresis}
-              set={(v) => patch({ hysteresis: v })}
-            />
-          )}
-          {!canFast && (c.custom_acquisition || c.fast_acquisition) && (
-            <div className="warning">Choose Standard for this instrument.</div>
-          )}
-          <Preview key={c.sweep_kind} b={b} />
-          <Ranges c={c} patch={patch} />
         </fieldset>
       </div>
       <DraftChanges b={b} />

@@ -18,101 +18,8 @@
 header:has(.menu) .commands {
   position: static;
 }
-.monitor {
-  width: var(--panel);
-  flex-shrink: 0;
-  padding: 22px;
-  background: var(--soft);
-  border-right: 1px solid var(--edge);
-  overflow: auto;
-  scrollbar-width: thin;
-}
 .monitor.wide {
   width: clamp(390px, 44vw, 720px);
-}
-.monitor .between strong {
-  font-size: 15px;
-  letter-spacing: -0.3px;
-}
-.monitor .between svg {
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-}
-.monitor .between svg.transmitting {
-  color: var(--teal);
-}
-.monitor .inspect {
-  font-size: 12px;
-  color: var(--green);
-  padding-inline: 6px;
-  gap: 4px;
-}
-.monitor .inspect svg {
-  color: inherit;
-}
-.monitor dl {
-  margin: 8px 0;
-}
-.monitor dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding-block: 6px;
-  font-size: 12px;
-}
-.monitor dt {
-  color: var(--muted);
-}
-.monitor dd {
-  font-weight: 600;
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.monitor p,
-.sampleStats small {
-  display: block;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-.sampleStats {
-  margin: 18px 0;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--edge);
-}
-.sampleStats label {
-  font-weight: 600;
-  color: var(--mid);
-}
-.sampleStats span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.sampleStats .between b {
-  font: 550 clamp(26px, 2.4vw, 36px)/1.44 var(--mono);
-  letter-spacing: -0.06em;
-  color: var(--green);
-}
-.sampleStats dd {
-  font: 500 13px var(--mono);
-}
-.sampleStats progress {
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 5px;
-  margin: 6px 0 10px;
-}
-.sampleStats progress::-webkit-progress-bar {
-  background: var(--edge);
-  border-radius: 8px;
-}
-.sampleStats progress::-webkit-progress-value {
-  background: var(--teal);
-  border-radius: 8px;
 }
 .atLimit {
   display: flex;
@@ -123,17 +30,6 @@ header:has(.menu) .commands {
 }
 .atLimit svg {
   width: 16px;
-}
-.subMeter .threshold {
-  color: #ffd281;
-}
-.subMeter .tripStatus {
-  font-size: 11px;
-}
-@media (max-width: 1120px) {
-  .subMeter .tripStatus {
-    display: none;
-  }
 }
 .meter.fault {
   background: #302129;
@@ -168,220 +64,128 @@ header:has(.menu) .commands {
   width: auto;
   padding-inline: 20px;
 }
-.controls [aria-pressed="true"],
-.trace-table .pinTrace[aria-pressed="true"] {
-  background: var(--mint);
-  color: var(--green);
-}
-.trace-table .pinTrace[aria-pressed="true"] svg {
-  fill: currentColor;
-}
-.trace-table .pinTrace[aria-pressed="false"] {
-  opacity: 0.55;
-}
-.trace-table :is(th, td) {
-  padding-inline: 9px;
-}
-.trace-table td:first-child .row {
-  gap: 0;
-}
-.trace-table tr > :first-child {
-  padding-left: 7px;
-}
-.trace-table tr > :last-child {
-  padding-right: 7px;
-}
-.trace-table .compareCell,
-.trace-table .storage {
-  font-size: 11.5px;
-}
-.trace-table .compareCell {
-  padding-inline: 0;
-  color: var(--green);
-}
-.trace-table .attention {
-  color: var(--error);
-  font-weight: 600;
-}
-.trace-table .storage {
-  white-space: nowrap;
-}
-.trace-table .isReference {
-  font-weight: 650;
-}
-.trace-table .trace-name {
-  max-width: clamp(85px, 15cqw, 240px);
-}
-.traceBar .row button {
-  padding-inline: 6px;
-}
-.traceBar .row {
-  gap: 2px;
-}
-.traceBar .row .workflowAction:not(:disabled) {
-  color: var(--ink);
-}
-.traceBar .row .export-selected {
-  margin-left: 3px;
-}
-.traceBar .row button:not(:disabled):hover,
-.controls button:not(:disabled):hover {
-  background: var(--mint);
-  color: var(--green);
-}
-.trace-table .trace-name:hover {
-  background: none;
-  color: var(--green);
-}
-.trace-table .trace-name:hover b {
-  color: var(--green);
-}
-.trace-table .trace-name:disabled b {
-  color: var(--ink);
-}
-.trace-table .trace-name:disabled {
-  cursor: default;
-}
-.trace-table td button.pinTrace:hover {
-  opacity: 1;
-}
-.trace-table .traceNotice {
-  margin-left: 4px;
-}
-@container (max-width:1080px) {
-  .traceBar .row button span {
-    display: none;
-  }
-  .traceBar .row button:is(.export-selected, .workflowAction) span {
-    display: inline;
-  }
-  .traceBar .row button {
-    gap: 4px;
-  }
-}
-@container (max-width:875px) {
-  .controls button span {
-    display: none;
-  }
-  .controls button[aria-label="A/B cursors"] span {
-    display: inline;
-  }
-  .trace-table :is(th, td) {
-    padding-inline: 5px;
-  }
-  .trace-table .trace-name {
-    gap: 6px;
-  }
-  .trace-table .trace-name i {
-    width: 13px;
-  }
-}
-@container (max-width:655px) {
-  .traceBar .row button:is(.export-selected, .workflowAction) span {
-    display: none;
-  }
-  .traceBar .row button {
-    padding-inline: 4px;
-  }
-  .plotBar .controls span {
-    display: none;
-  }
-  .controls button {
-    padding-inline: 4px;
-  }
-}
-@container (max-width:500px) {
-  .traceBar {
-    padding-inline: 6px;
-  }
-  .trace-title {
-    padding-inline: 3px;
-  }
-  .traceBar .row {
-    gap: 0;
-  }
-}
-@container (max-width:438px) {
-  .traceBar .row button {
-    padding-inline: 3px;
-  }
-  .traceBar .trace-title {
-    font-size: 12px;
-    gap: 3px;
-  }
-  .trace-title span {
-    padding-inline: 4px;
-  }
-}
 @media (max-height: 840px) {
   header {
     min-height: 48px;
-  }
-  .meter {
-    height: 112px;
-  }
-  .meter:not(.large) .identity,
-  .meter:not(.large) .readout {
-    height: 81%;
-  }
-  .meter:not(.large) .digits {
-    font-size: min(3.55vw, 43px);
-  }
-  .meter:not(.large) .measured .digits {
-    font-size: min(3.83vw, 47px);
-  }
-  .plotBar {
-    padding-block: 5px;
-    min-height: 40px;
-  }
-  footer {
-    height: 60px;
-  }
-  .monitor {
-    padding: 10px 18px;
-  }
-  .monitor dl > div {
-    padding-block: 4px;
-  }
-  .sampleStats {
-    margin: 10px 0;
-    padding-bottom: 12px;
-  }
-  .plotStatus {
-    height: 24px;
   }
 }
 @media (max-width: 980px) {
   .monitor.wide {
     width: 49vw;
   }
-  .monitor {
-    padding-inline: 14px;
-  }
-  .meter .readout label {
-    font-size: 10px;
-    letter-spacing: 0.65px;
-  }
-  .subMeter {
-    font-size: 10.5px;
-    gap: 5px;
-  }
 }
 @media (min-width: 1900px) {
   .app:not(.remotePanel) {
     --panel: clamp(390px, 20vw, 490px);
   }
-  .readout,
-  .identity {
-    padding-inline: 24px;
+}
+.monitor {
+  width: var(--panel);
+  flex-shrink: 0;
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 1.4vw, 24px);
+  background: var(--soft);
+  border-right: 1px solid var(--edge);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.monitor .between strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.monitor .inspect {
+  color: var(--green);
+  font-size: 12px;
+  padding-inline: 5px;
+  gap: 4px;
+}
+.monitor .inspect svg {
+  width: 14px;
+}
+.monitor dl {
+  margin: 8px 0;
+}
+.monitor dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 6px;
+  font-size: 12.5px;
+}
+.monitor dt {
+  color: var(--mid);
+}
+.monitor dd {
+  font-weight: 600;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.monitor p:not(.warning) {
+  font-size: 12px;
+}
+.monitor strong.row {
+  gap: 6px;
+}
+.monitor strong.row svg {
+  color: var(--teal);
+}
+.sampleStats {
+  margin: 16px 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.sampleStats label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--mid);
+}
+.sampleStats .between b {
+  display: block;
+  font: 550 clamp(21px, 1.9vw, 34px)/1.44 var(--mono);
+  letter-spacing: -0.06em;
+  color: var(--green);
+}
+.sampleStats small {
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+}
+.sampleStats dd {
+  font: 500 13px var(--mono);
+}
+.sampleStats p {
+  color: var(--muted);
+}
+.timingChart {
+  margin: 12px 0 7px;
+}
+.timingChart figcaption {
+  color: var(--mid);
+  font-size: 11.5px;
+}
+.timingChart svg {
+  display: block;
+  width: 100%;
+  height: clamp(39px, 6.6vh, 90px);
+  margin-top: 7px;
+  color: var(--teal);
+  background: linear-gradient(to bottom, var(--edge) 1px, transparent 1px) left
+    top/100% 50%;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-height: 760px) {
+  .monitor {
+    padding-block: 8px;
   }
-  .traces:not(.fold):has(tbody tr:nth-child(5)) {
-    height: clamp(231px, 17vh, 330px);
+  .monitor dl > div {
+    padding-block: 3px;
   }
-  .meter.large {
-    height: clamp(210px, 24vh, 320px);
+  .sampleStats {
+    margin: 9px 0;
+    padding-bottom: 10px;
   }
-  .large .digits {
-    font-size: min(5.25vw, 140px);
+  .monitor dl {
+    margin-block: 5px;
   }
 }

@@ -1,0 +1,200 @@
+import {
+  Pause,
+  Play,
+  PlugZap,
+  RefreshCcw,
+  ShieldAlert,
+  Square,
+} from "lucide-react";
+import {
+  estimate,
+  fmt,
+  measure,
+  num,
+  programEnd,
+  source,
+  span,
+  titleFor,
+} from "./model";
+import type { Bench } from "./useBench";
+
+function DraftSummary({ b }: { b: Bench }) {
+  const c = b.config,
+    total = b.preview?.total;
+  const last = programEnd(c, b.preview);
+  const target = last ? fmt(c.start, source(c)) + " → " + last : span(c);
+  const label = titleFor(c) + " · " + target;
+  const schedule = [
+    total ? num(total) + " pts" : "",
+    estimate(c, total ?? null),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (b.invalid)
+    return (
+      <div className="summary invalidDraft">
+        <b>Check setup before starting</b>
+        <span title={b.invalid}>{b.invalid}</span>
+      </div>
+    );
+  return (
+    <div className="summary programSummary">
+      <div>
+        <label>Program</label>
+        <b title={label}>{label}</b>
+      </div>
+      <div>
+        <label>Limit</label>
+        <b>{fmt(c.compliance, measure(c))}</b>
+      </div>
+      <div>
+        <label>Plan</label>
+        <b>{b.preview ? schedule : "Checking…"}</b>
+      </div>
+    </div>
+  );
+}
+
+function ActiveSummary({ b }: { b: Bench }) {
+  const t = b.current,
+    c = t.config,
+    n = t.points.length;
+  const seconds = t.activeElapsedS;
+  const duration =
+    c.sweep_kind === "TIME" && !c.continuous_time ? c.duration_s : null;
+  const fraction = t.total
+    ? n / t.total
+    : duration && seconds != null
+      ? seconds / duration
+      : null;
+  const remaining = t.total
+    ? num(Math.max(0, t.total - n)) + " pts left"
+    : duration && seconds != null
+      ? Math.max(0, duration - seconds).toFixed(1) + " s left"
+      : c.continuous_time
+        ? "Until stopped"
+        : "—";
+  const phase =
+    t.state === "stopping"
+      ? "Stopping"
+      : t.pausePending
+        ? "Pausing…"
+        : t.state === "paused"
+          ? b.output === true
+            ? "Paused · bias held"
+            : b.output === false
+              ? "Paused · off"
+              : "Paused · check output"
+          : b.output === null && !n
+            ? "Preparing"
+            : "Acquiring";
+  return (
+    <>
+      <div className={"next" + (t.state === "paused" ? " onHold" : "")}>
+        <label>{phase}</label>
+        <b>
+          {num(n)}
+          {t.total ? " / " + num(t.total) : ""} pts
+        </b>
+      </div>
+      <div className="summary liveProgress">
+        <div className="between">
+          <b>
+            {remaining}
+            {fraction !== null &&
+              " · " + (100 * Math.min(1, fraction)).toFixed(1) + "%"}
+          </b>
+          <span>
+            {seconds == null ? "—" : seconds.toFixed(2) + " s active"}
+          </span>
+        </div>
+        {fraction !== null && (
+          <progress
+            aria-label="Measurement progress"
+            max={1}
+            value={Math.min(1, fraction)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Footer({ b }: { b: Bench }) {
+  const t = b.current,
+    live = !!b.active,
+    paused = live && t.state === "paused";
+  if (!live && (b.outputFault || b.incomplete)) {
+    const fault = b.outputFault;
+    return (
+      <footer className="blockedFooter" role="alert">
+        <ShieldAlert />
+        <div className="summary">
+          <b>
+            {fault
+              ? "Output unconfirmed"
+              : "Incomplete trace · " + b.incomplete?.no}
+          </b>
+          <span>
+            {fault
+              ? "Check the instrument before reconnecting."
+              : "Verify output and recover remaining readings before reconnecting."}
+          </span>
+        </div>
+        <div className="runActions">
+          <button
+            className="danger reviewAction"
+            disabled={b.busy}
+            onClick={() => (fault ? b.open("Recovery") : void b.retrySync())}
+          >
+            {fault ? <ShieldAlert /> : <RefreshCcw />}
+            {fault ? "Review shutdown" : "Recover trace"}
+          </button>
+        </div>
+      </footer>
+    );
+  }
+
+  return (
+    <footer>
+      {live ? (
+        <ActiveSummary b={b} />
+      ) : (
+        <>
+          <div className="next">
+            <label>Next run</label>
+            <b title={b.config.device_name}>{b.config.device_name}</b>
+          </div>
+          <DraftSummary b={b} />
+        </>
+      )}
+      <div className="runActions">
+        <button
+          className="start"
+          onClick={() => (b.device ? void b.start() : b.open("Hardware"))}
+          disabled={live || b.busy || !!(b.device && (!b.preview || b.invalid))}
+        >
+          {b.device ? <Play fill="currentColor" /> : <PlugZap />}
+          {b.device ? "Start" : "Connect"}
+        </button>
+        <button
+          className="pause"
+          disabled={!live || t?.pausePending || t?.state === "stopping"}
+          onClick={() => b.control(paused ? "resume" : "pause")}
+        >
+          {paused ? <Play /> : <Pause fill="currentColor" />}
+          {paused ? "Resume" : "Pause"}
+        </button>
+        <button
+          className="stop"
+          title="Stop (Esc in main view)"
+          disabled={!live}
+          onClick={() => b.control("stop")}
+        >
+          <Square fill="currentColor" />
+          Stop
+        </button>
+      </div>
+    </footer>
+  );
+}

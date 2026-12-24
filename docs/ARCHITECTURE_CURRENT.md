@@ -12,11 +12,14 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | Component | Responsibility |
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
-| `Setup.tsx`, `model.ts` | Keep draft values distinct from normalized base-unit snapshots and reject a stale preview after an edit. |
+| `Setup.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
+| `SourcePreview.tsx` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. |
 | `transfers.ts`, `samples.ts` | Send bounded CSV blocks, validate imported sample pages and publish three Float64 columns. Live samples append directly from ordinary poll replies. |
-| `Monitor.tsx`, `Header.tsx` | Present active timing, source provenance and output state from existing snapshots. Scan appended time intervals incrementally without serial queries. |
+| `Header.tsx`, `RunBar.tsx` | Show the selected or active readings with their source provenance, connection output state and separate next-run summary. Keep run controls and recovery actions in the footer. |
+| `Monitor.tsx`, `intervals.ts` | Scan appended timestamps incrementally for the run's longest interval. Scale the chart to the peak of the latest 120 intervals. Neither operation issues serial queries. |
 | `comparison.ts`, `CompareSettings.tsx` | Compare recorded initial configurations and active draft values in base units. Preserve missing fields and keep reference selection separate from draft origin. |
-| `Workspace.tsx`, `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts` | Select compatible axes, project and reduce for display, render on animation frames and separate cursor overlays from PNG export. |
+| `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
+| `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts`, `canvas.ts` | Project and reduce for display, render on animation frames and separate temporary highlights and cursor overlays from PNG export. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
 | `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |

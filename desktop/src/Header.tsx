@@ -1,8 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
-  ShieldAlert,
-  RefreshCcw,
   BookOpen,
   ChartSpline,
   CheckCircle2,
@@ -15,34 +13,27 @@ import {
   Minimize2,
   Monitor,
   PanelLeft,
-  Pause,
-  Play,
   PlugZap,
   Power,
   Settings2,
   SlidersHorizontal,
-  Square,
   Unplug,
 } from "lucide-react";
 import {
-  estimate,
   atLimit,
   readLabel,
   sourceLabel,
-  programEnd,
   shownSettings,
   outputLabel,
-  fmt,
   measure,
-  num,
   parts,
   source,
-  span,
   statusLabel,
-  titleFor,
 } from "./model";
 import type { Bench } from "./useBench";
 import { Spark } from "./Setup";
+import { plotColor } from "./PlotStatus";
+import "./instrument.css";
 const actions = [
   ["Plot", ChartSpline],
   ["Setup", PanelLeft],
@@ -225,6 +216,15 @@ export function Meter({
     pt = t?.points.at(-1),
     state = t?.state ?? "idle";
   const live = !!b.active;
+  const draftState = b.invalid
+    ? "Check setup"
+    : !b.preview
+      ? "Checking"
+      : !b.device
+        ? "Offline"
+        : "Ready";
+  const mini = !b.plot && !enlarge && !!t && t.points.length > 2;
+  const instrument = b.device?.label || "Disconnected";
   const prefix = live ? "" : t && pt ? "Last " : "";
   const first = !t && b.preview?.values[0];
   const lastAtLimit = t && atLimit(t);
@@ -237,22 +237,31 @@ export function Meter({
   return (
     <section
       className={
-        "meter " + (enlarge ? "large" : "") + (b.outputFault ? " fault" : "")
+        "meter" +
+        (enlarge ? " large" : "") +
+        (b.outputFault ? " fault" : "") +
+        (mini ? " trend" : "")
       }
     >
       <div className="identity">
         <div className="row tagLine">
+          {t && (
+            <i
+              className="traceInk"
+              style={{ background: plotColor(t, true) }}
+            />
+          )}
           <span>
-            {t ? "Trace " + t.no : "Next run"}
+            {t ? "Trace " + t.no : "Instrument"}
             {t && !t.visible ? " · hidden" : ""}
           </span>
-          <em className={state}>
+          <em className={!t && b.invalid ? "error" : state}>
             {state === "completed" ? <CheckCircle2 /> : <i />}
-            {t?.pausePending ? "Pausing" : statusLabel[state]}
+            {t?.pausePending ? "Pausing" : t ? statusLabel[state] : draftState}
           </em>
         </div>
-        <h1 title={t ? t.name + " · " + c.device_name : c.device_name}>
-          {t?.name || c.device_name}
+        <h1 title={t ? t.name + " · " + c.device_name : instrument}>
+          {t?.name || instrument}
         </h1>
         <div className="subMeter">
           <span>{program}</span>
@@ -301,17 +310,17 @@ export function Meter({
           )}
         </div>
       </div>
-      {!enlarge && (
+      {mini && (
         <div className="mini">
-          {t && t.points.length > 2 ? (
-            <Spark fill values={t.points.slice(-160).map((p) => p[1])} />
-          ) : (
-            <span />
-          )}
+          <Spark fill values={t.points.slice(-160).map((p) => p[1])} />
         </div>
       )}
       <div className="meterActions">
-        <button title={enlarge ? "Reduce" : "Enlarge"} onClick={toggle}>
+        <button
+          title={enlarge ? "Reduce" : "Enlarge"}
+          aria-pressed={enlarge}
+          onClick={toggle}
+        >
           {enlarge ? <Minimize2 /> : <Maximize2 />}
         </button>
         <button title="Details" onClick={() => b.open("Details")}>
@@ -319,131 +328,5 @@ export function Meter({
         </button>
       </div>
     </section>
-  );
-}
-export function Footer({ b }: { b: Bench }) {
-  const t = b.current,
-    live = !!b.active,
-    c = live ? t.config : b.config,
-    paused = live && t.state === "paused";
-  const total = live ? t.total : b.preview?.total,
-    n = live ? t.points.length : 0;
-  const last = programEnd(c, live ? t?.plan : b.preview);
-  const pct = live
-    ? total
-      ? n / total
-      : c.sweep_kind === "TIME" && !c.continuous_time
-        ? (t.activeElapsedS ?? t.points.at(-1)?.[2] ?? 0) / c.duration_s
-        : 0
-    : 0;
-  if (!live && (b.outputFault || b.incomplete)) {
-    const fault = b.outputFault;
-    return (
-      <footer className="blockedFooter" role="alert">
-        <ShieldAlert />
-        <div className="summary">
-          <b>
-            {fault
-              ? "Output unconfirmed"
-              : "Incomplete trace · " + b.incomplete?.no}
-          </b>
-          <span>
-            {fault
-              ? "Check the instrument before reconnecting."
-              : "Verify output and recover remaining readings before reconnecting."}
-          </span>
-        </div>
-        <div className="runActions">
-          <button
-            className="danger reviewAction"
-            disabled={b.busy}
-            onClick={() => (fault ? b.open("Recovery") : void b.retrySync())}
-          >
-            {fault ? <ShieldAlert /> : <RefreshCcw />}
-            {fault ? "Review shutdown" : "Recover trace"}
-          </button>
-        </div>
-      </footer>
-    );
-  }
-  return (
-    <footer>
-      {live && (
-        <div className="progress">
-          <div style={{ width: Math.min(100, pct * 100) + "%" }} />
-        </div>
-      )}
-      <div className="next">
-        <label>
-          {!live
-            ? "Next run"
-            : t.state === "stopping"
-              ? "Stopping"
-              : t.pausePending
-                ? "Pausing…"
-                : paused
-                  ? b.output === true
-                    ? "Paused · bias held"
-                    : b.output === false
-                      ? "Paused · off"
-                      : "Paused · check output"
-                  : b.output === null && !n
-                    ? "Preparing"
-                    : "Acquiring"}
-        </label>
-        <b>{c.device_name}</b>
-      </div>
-      <div className="summary">
-        <b>
-          {titleFor(c)}
-          <i />
-          {last ? fmt(c.start, source(c)) + " → " + last : span(c)}
-        </b>
-        <span>
-          Limit {fmt(c.compliance, measure(c))}
-          <i />
-          {live
-            ? num(n) + (total ? " / " + num(total) : "") + " pts"
-            : total
-              ? num(total) + " pts"
-              : c.fast_acquisition
-                ? "Fast"
-                : c.continuous_time
-                  ? "Continuous"
-                  : "—"}
-          <i />
-          {live
-            ? (t.points.at(-1)?.[2] ?? 0).toFixed(2) + " s"
-            : estimate(c, total ?? null)}
-        </span>
-      </div>
-      <div className="runActions">
-        <button
-          className="start"
-          onClick={() => (b.device ? void b.start() : b.open("Hardware"))}
-          disabled={live || b.busy || !!(b.device && (!b.preview || b.invalid))}
-        >
-          {b.device ? <Play fill="currentColor" /> : <PlugZap />}
-          {b.device ? "Start" : "Connect"}
-        </button>
-        <button
-          className="pause"
-          disabled={!live || t?.pausePending || t?.state === "stopping"}
-          onClick={() => b.control(paused ? "resume" : "pause")}
-        >
-          {paused ? <Play /> : <Pause fill="currentColor" />}
-          {paused ? "Resume" : "Pause"}
-        </button>
-        <button
-          className="stop"
-          title="Stop (Esc in main view)"
-          disabled={!live}
-          onClick={() => b.control("stop")}
-        >
-          <Square fill="currentColor" />
-          Stop
-        </button>
-      </div>
-    </footer>
   );
 }

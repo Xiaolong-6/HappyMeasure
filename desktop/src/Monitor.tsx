@@ -4,39 +4,49 @@ import {
   ArrowLeft,
   ChevronRight,
   ShieldAlert,
-  Radio,
+  Timer,
 } from "lucide-react";
-import {
-  atLimit,
-  fmt,
-  num,
-  shownSettings,
-  source,
-  span,
-  titleFor,
-  type Trace,
-} from "./model";
+import { atLimit, fmt, num, source, span } from "./model";
 import { sampleRate, timingIssue } from "./plotMath";
 import { Setup } from "./Setup";
 import type { Bench } from "./useBench";
 
-// Rows are immutable once appended. A 150 ms poll should touch only new rows.
-const intervals = new WeakMap<Trace["points"], { next: number; max: number }>();
-function longestInterval(t: Trace) {
-  const p = t.points;
-  if (p.length < 2 || timingIssue(p)) return;
-  let stats = intervals.get(p);
-  if (!stats || stats.next > p.length) {
-    stats = { next: 1, max: 0 };
-    intervals.set(p, stats);
-  }
-  const times = p.elapsed;
-  while (stats.next < p.length) {
-    const i = stats.next++;
-    stats.max = Math.max(stats.max, times[i] - times[i - 1]);
-  }
-  return stats.max;
+import { intervals, gapText } from "./intervals";
+
+function TimingChart({
+  stats,
+}: {
+  stats: NonNullable<ReturnType<typeof intervals>>;
+}) {
+  const n = stats.recent.length;
+  const path = stats.recent
+    .map(
+      (gap, i) =>
+        "M" + (i + 0.5) + " 50V" + (50 - (gap / stats.peak) * 49).toFixed(2),
+    )
+    .join("");
+  return (
+    <figure className="timingChart">
+      <figcaption className="between">
+        <span>
+          Last {num(n)} {n === 1 ? "interval" : "intervals"}
+        </span>
+        <span>Peak {gapText(stats.peak)}</span>
+      </figcaption>
+      <svg
+        viewBox={"0 0 " + n + " 50"}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={
+          "Sample intervals in order, from zero to " + gapText(stats.peak)
+        }
+      >
+        <path d={path} stroke="currentColor" fill="none" strokeWidth={0.75} />
+      </svg>
+    </figure>
+  );
 }
+
 function Monitor({
   b,
   inspect,
@@ -48,25 +58,10 @@ function Monitor({
 }) {
   const t = b.current,
     c = t.config,
-    { route, limit, range } = shownSettings(c, t);
-  const n = t.points.length,
     last = t.points.at(-1),
     hz = sampleRate(t.points),
-    gap = longestInterval(t);
+    gaps = hz === null ? undefined : intervals(t.points);
   const timed = c.sweep_kind === "TIME";
-  const percent = t.total
-    ? n / t.total
-    : timed && !c.continuous_time
-      ? (t.activeElapsedS ?? 0) / c.duration_s
-      : null;
-  const values = [
-    ["Program", titleFor(c)],
-    [timed ? "Bias" : "Requested", span(c)],
-    ["Wiring", route],
-    ["Limit set", limit],
-    [range[0], range[1]],
-  ];
-  const live = t.state === "running" && !t.pausePending && b.output === true;
   return (
     <aside className={"monitor" + (wide ? " wide" : "")}>
       <div className="between">
@@ -75,61 +70,74 @@ function Monitor({
           View setup <ChevronRight />
         </button>
       </div>
-      <div className="sampleStats">
+      <section className="sampleStats">
         <div className="between">
-          <label>Readings</label>
-          <span>
-            {t.total
-              ? "of " + num(t.total)
-              : timed && !c.continuous_time
-                ? fmt(c.duration_s, "s") + " run"
-                : "Continuous"}
-          </span>
+          <div>
+            <label>Readings</label>
+            <b>{num(t.points.length)}</b>
+          </div>
+          <div>
+            <label>Mean rate</label>
+            <b>
+              {hz === null ? "—" : hz.toFixed(1)} <small>Sa/s</small>
+            </b>
+          </div>
         </div>
-        <div className="between">
-          <b>{num(n)}</b>
-          <span>
-            {percent !== null
-              ? Math.min(percent * 100, 100).toFixed(1) + "%"
-              : ""}
-          </span>
-        </div>
-        {percent !== null && (
-          <progress aria-label="Measurement progress" max={1} value={percent} />
-        )}
         <dl>
           <div>
             <dt>Elapsed</dt>
             <dd>{last ? last[2].toFixed(2) + " s" : "—"}</dd>
           </div>
           <div>
-            <dt>Mean rate</dt>
-            <dd>{hz === null ? "—" : hz.toFixed(1) + " Sa/s"}</dd>
+            <dt>Latest interval</dt>
+            <dd>{gapText(gaps?.recent.at(-1))}</dd>
           </div>
-          <div title="Largest gap between received readings, including pauses">
+          <div>
             <dt>Longest interval</dt>
-            <dd>
-              {gap === undefined
-                ? "—"
-                : gap >= 1
-                  ? gap.toFixed(3) + " s"
-                  : (gap * 1e3).toFixed(2) + " ms"}
-            </dd>
+            <dd>{gapText(gaps?.longest)}</dd>
           </div>
         </dl>
-        <small>Elapsed time and intervals include pauses.</small>
-      </div>
-      <div className="between">
-        <strong>Active settings</strong>
-        <Radio className={live ? "transmitting" : ""} aria-hidden />
-      </div>
+        {gaps && <TimingChart stats={gaps} />}
+        <p>
+          {timingIssue(t.points) ??
+            "Elapsed time and intervals include pauses."}
+        </p>
+      </section>
+      <strong className="row">
+        <Timer aria-hidden />
+        Active program
+      </strong>
       <dl>
-        {values.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
+        <div>
+          <dt>{timed ? "Bias" : "Requested"}</dt>
+          <dd>{span(c)}</dd>
+        </div>
+        {timed && (
+          <div>
+            <dt>Duration</dt>
+            <dd>
+              {c.continuous_time ? "Until stopped" : fmt(c.duration_s, "s")}
+            </dd>
           </div>
-        ))}
+        )}
+        {timed && (
+          <div>
+            <dt>Interval</dt>
+            <dd>
+              {c.fast_acquisition
+                ? "As fast as possible"
+                : fmt(c.interval_s, "s")}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Integration set</dt>
+          <dd>{c.nplc} NPLC</dd>
+        </div>
+        <div>
+          <dt>Automatic backup</dt>
+          <dd>{b.settings.autoBackup ? "On finish" : "Off"}</dd>
+        </div>
       </dl>
       {atLimit(t) && (
         <div className="atLimit">
@@ -137,10 +145,7 @@ function Monitor({
           Last reading at or above the set limit.
         </div>
       )}
-      <p>
-        {c.debug ? "Simulated readings" : "Trip status unavailable"} ·{" "}
-        {b.settings.autoBackup ? "Backup on finish" : "Auto backup off"}
-      </p>
+      {!c.debug && <p>Trip status unavailable</p>}
       {t.range?.warning && <p className="warning">{t.range.warning}</p>}
       {t.plan?.min != null &&
         t.plan?.max != null &&

@@ -18,6 +18,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import {
+  checkSourcePreview,
+  checkSequenceEditor,
+} from "./sequence-workflows.mjs";
 import { inspectTraces, inspectLive } from "./bench-workflows.mjs";
 import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
@@ -502,10 +506,19 @@ async function workflows() {
   const rows = () => page.locator(".trace-table tbody tr").count();
   const checkRows = (n) =>
     until(async () => (await rows()) === n, "row count " + n);
+  stage = "Source preview";
+  await checkSourcePreview(page, capture, fill);
+  stage = "Adaptive sequence controls";
+  await checkSequenceEditor(page);
   stage = "Step SI / safety";
   await fill(/^Step$/, "0");
   await sleep(350);
   check(await ui(".start").isDisabled(), "Zero step enabled");
+  await ui(".planView [role=status]").waitFor();
+  check(
+    !(await ui(".planKey b").innerText()),
+    "Invalid draft retained the old program",
+  );
   await fill(/^Start$/, "-100 mV");
   await fill(/^Stop$/, "100 mV");
   await fill(/^Step$/, "10 mV");

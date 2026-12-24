@@ -14,13 +14,18 @@ type Pair = CursorPins & { next: Slot };
 
 // Cursors reference acquisition indices, never display pixels or offsets in
 // Last N. Switching to incompatible axes or hiding a trace retires the pair.
-export function usePlotCursors(series: PlotTrace[]) {
+export function usePlotCursors(series: PlotTrace[], selectedId?: string) {
   const [active, setActive] = useState(false);
   const [pair, setPair] = useState<Pair>();
   const trace = series.find((item) => item.id === pair?.id);
   useLayoutEffect(() => {
     if (!trace) setPair(undefined);
   }, [trace]);
+  // A pair always belongs to its original trace. An explicit selection in
+  // either the history or legend must not leave the previous deltas in view.
+  useLayoutEffect(() => {
+    setPair((previous) => (previous?.id === selectedId ? previous : undefined));
+  }, [selectedId]);
   function pin(id: string, index: number) {
     setPair((previous) => {
       if (!previous || previous.id !== id) return { id, a: index, next: "b" };
@@ -122,7 +127,7 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
         <span className="cursorHelp">
           {pair
             ? "Place " + pair.next.toUpperCase() + " on this trace"
-            : "Click two points on one trace"}
+            : "Click two samples on the same curve"}
         </span>
       )}
       <button title="Clear cursors" disabled={!pair} onClick={clear}>

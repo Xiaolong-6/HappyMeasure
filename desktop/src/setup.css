@@ -1,0 +1,307 @@
+/* The setup dock and the expanded inspector share one editable draft. */
+.editor .setupBody {
+  container: setup / inline-size;
+}
+.editor .sectionTitle {
+  margin-bottom: 10px;
+}
+.editor .modes .seg {
+  background: var(--edge);
+}
+.editor .modes .seg .active {
+  color: white;
+  border-color: #007971;
+  background: #007971;
+}
+.editor .modes .seg button {
+  gap: 6px;
+}
+.editor .modeShape {
+  width: 18px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+.editor .electrical {
+  grid-template-columns: minmax(155px, 1.4fr) minmax(0, 1fr);
+}
+.editor .programControls {
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  gap: 11px;
+}
+.programControls > .between > strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.programControls > .triple input.quantity,
+.programControls > .pair input.quantity {
+  font-size: 14px;
+}
+.editor .programControls .check {
+  font-size: 12px;
+  gap: 6px;
+}
+.editor .programControls .preview {
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--teal) 25%, var(--edge));
+  color: var(--green);
+  padding: 3px 6px;
+}
+
+.editor .preview > button {
+  min-height: 32px;
+  height: auto;
+  gap: 10px;
+  padding: 2px 5px;
+  white-space: normal;
+}
+.editor .planStats {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+  color: var(--mid);
+  text-align: left;
+}
+.editor .planStats strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+.editor .planStats .extrema {
+  margin: 0;
+  font-size: 11.5px;
+  column-gap: 3px;
+  row-gap: 1px;
+}
+.editor .planStats .extrema b {
+  color: var(--green);
+}
+.editor .preview[data-adaptive="true"] button [role="img"] {
+  width: 26% !important;
+  height: 35px !important;
+}
+.editor .preview small {
+  margin: 0;
+  padding: 4px 5px;
+}
+.editor .planPending {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 12px;
+}
+.editor .planPending[data-adaptive="true"] {
+  min-height: 52px;
+}
+.editor .planPending[data-expanded="true"] {
+  min-height: 120px;
+}
+.editor .preview > svg {
+  height: 48px !important;
+  margin-block: 2px;
+}
+.editor fieldset.stack > details.options {
+  border-bottom: 1px solid var(--edge);
+  margin-block: -2px;
+}
+.editor .options summary {
+  padding-block: 12px;
+}
+.editor .options summary span {
+  margin-left: 6px;
+  float: right;
+  font-weight: 450;
+  color: var(--mid);
+}
+.editor .options[open] .stack {
+  padding-block: 3px 14px;
+}
+.editor .runLabels {
+  grid-template-columns: 1.4fr 1fr;
+}
+.editor .sequenceSwitch .seg {
+  padding: 2px;
+  background: var(--edge);
+}
+.editor .sequenceSwitch button {
+  height: 24px;
+  min-width: 54px;
+}
+.editor .sequenceFlags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.segmentSheet {
+  min-width: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.segmentGrid {
+  overflow: auto;
+  max-height: 26vh;
+  scrollbar-width: thin;
+  border-radius: 5px 5px 0 0;
+}
+.segmentHead,
+.segmentLine {
+  display: grid;
+  grid-template-columns: 30px repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+.segmentHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--base);
+  color: var(--mid);
+  font-size: 11.5px;
+  font-weight: 580;
+  height: 26px;
+}
+.segmentHead span {
+  padding-inline: 7px;
+}
+.segmentHead span:first-child {
+  text-align: center;
+}
+.segmentHead b {
+  margin-left: 3px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.segmentLine {
+  border-top: 1px solid var(--edge);
+  scroll-margin-top: 26px;
+}
+.segmentLine button {
+  height: 100%;
+  border-radius: 0;
+  font: 550 12px var(--mono);
+  padding: 0;
+  color: var(--muted);
+}
+.segmentLine[data-selected="true"] {
+  background: var(--tint);
+}
+.segmentLine button[aria-pressed="true"] {
+  color: var(--green);
+  background: var(--mint);
+  box-shadow: inset 3px 0 var(--teal);
+}
+.editor .segmentLine input.quantity {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  box-shadow: none;
+  border-radius: 0;
+  height: 32px;
+  padding-inline: 7px;
+  font-weight: 500;
+}
+.segmentLine > * {
+  scroll-margin-top: 26px;
+}
+.segmentLine > :focus-visible {
+  outline-offset: -2px;
+}
+.segmentTools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-top: 1px solid var(--edge);
+  padding: 2px;
+}
+.segmentTools span {
+  margin-inline: auto 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.segmentTools button {
+  height: 27px;
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: 12px;
+}
+.segmentTools button:first-child {
+  color: var(--green);
+}
+.segmentTools button:last-child:enabled:hover {
+  background: var(--redbg);
+  color: var(--error);
+}
+.segmentTools button svg {
+  width: 14px;
+  height: 14px;
+}
+@container setup (max-width: 320px) {
+  .editor .electrical select,
+  .editor .modes .seg button,
+  .editor .programControls > .triple input.quantity,
+  .editor .programControls > .pair input.quantity {
+    font-size: 12px;
+  }
+  .editor .modes .seg button {
+    gap: 3px;
+  }
+  .editor .modeShape {
+    width: 14px;
+  }
+  .editor .sequenceSwitch button {
+    min-width: 49px;
+  }
+  .editor .segmentLine input.quantity {
+    font-size: 11.5px;
+    padding-inline: 3px;
+  }
+  .editor .segmentTools button {
+    padding-inline: 4px;
+  }
+  .editor .options summary {
+    font-size: 11.5px;
+  }
+  .editor .preview > button {
+    padding-inline: 1px;
+    gap: 5px;
+  }
+}
+@container setup (min-width: 490px) {
+  .editor .segmentGrid {
+    max-height: 36vh;
+  }
+  .editor .programControls .preview > svg {
+    height: 92px !important;
+  }
+  .editor .options .stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+@media (max-height: 840px) {
+  .editor .programControls {
+    gap: 9px;
+    padding-top: 9px;
+  }
+  .editor .options summary {
+    padding-block: 9px;
+  }
+}
+.editor .rangeFields {
+  display: grid;
+  gap: 7px;
+}
+.editor .options summary {
+  overflow-wrap: anywhere;
+}
+.editor .options summary span {
+  max-width: 56%;
+  text-align: right;
+}
+.editor .options summary::after {
+  content: "";
+  display: block;
+  clear: both;
+}

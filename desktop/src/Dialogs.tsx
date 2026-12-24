@@ -6,6 +6,7 @@ import {
   Recovery,
   Updates,
 } from "./DeskTools";
+import { TimeWindow } from "./PlotStatus";
 import { CompareSettings } from "./CompareSettings";
 import { openPanel } from "./panel";
 import { statusLabel, type Plan } from "./model";
@@ -765,18 +766,7 @@ function Body({ b }: Props) {
             set={(markers) => patch({ markers })}
           />
           <Field label="Time view">
-            <select
-              value={p.lastN}
-              onChange={(e) => patch({ lastN: +e.target.value })}
-            >
-              {Array.from(
-                new Set([0, 100, 500, 1000, 2500, 5000, 10000, 50000, p.lastN]),
-              ).map((n) => (
-                <option key={n} value={n}>
-                  {n ? "Last " + num(n) + " points" : "All points"}
-                </option>
-              ))}
-            </select>
+            <TimeWindow value={p.lastN} change={(lastN) => patch({ lastN })} />
           </Field>
           <Field label="Display refresh">
             <select

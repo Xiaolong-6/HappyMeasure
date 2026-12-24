@@ -285,7 +285,7 @@ export function rangeLabel(
   // A cached pre-run autorange value can be far below a later reading.
   // Never present it as the active scale when telemetry is suppressed.
   if (r?.autorange && (!r.telemetry || r.provenance === "cached"))
-    return ["Auto range", "No live data"];
+    return ["Range", "Auto · value not reported"];
   if (r?.actual_range_A) {
     const tag =
       r.provenance === "configured"
