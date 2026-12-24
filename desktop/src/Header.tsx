@@ -4,22 +4,15 @@ import mark from "./happymeasure.svg";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BookOpen,
-  ChartSpline,
   Download,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardList,
-  History,
-  Info,
   Maximize2,
   Minimize2,
   ExternalLink,
-  PanelLeft,
   PlugZap,
   Power,
-  Settings2,
-  SlidersHorizontal,
   Unplug,
 } from "lucide-react";
 import {
@@ -41,15 +34,7 @@ import { plotColor } from "./PlotStatus";
 import { canAdjustRange, MeterRange } from "./CurrentRange";
 import { openPanel } from "./panel";
 import "./instrument.css";
-const actions = [
-  ["Plot", ChartSpline],
-  ["Setup", PanelLeft],
-  ["Presets", SlidersHorizontal],
-  ["Restore", History],
-  ["Log", ClipboardList],
-  ["Settings", Settings2],
-  ["About", Info],
-] as const;
+import { actions } from "./menuPages";
 function Commands({ b }: { b: Bench }) {
   const host = useRef<HTMLDivElement>(null),
     probe = useRef<HTMLDivElement>(null);
@@ -120,6 +105,10 @@ function Commands({ b }: { b: Bench }) {
             ? "selected"
             : ""
         }
+        aria-pressed={
+          key === "Setup" ? b.setup : key === "Plot" ? !b.setup : undefined
+        }
+        aria-haspopup={key === "Plot" || key === "Setup" ? undefined : "dialog"}
         disabled={locked}
         {...tip(commandHelp(key, running, locked))}
         onClick={() => act(key)}
@@ -311,6 +300,9 @@ export function Meter({
             />
           )}
           <span>
+            {t && !live && t.visible && !b.starting && (
+              <span className="selectedTrace">Selected </span>
+            )}
             {t
               ? "Trace " + t.no
               : b.device?.debug
@@ -352,7 +344,7 @@ export function Meter({
           u={source(c)}
         />
         <div className="subMeter">
-          Limit set <b>{limit}</b>
+          {t ? "Limit" : "Planned limit"} <b>{limit}</b>
         </div>
       </div>
       <div className="readout measured">

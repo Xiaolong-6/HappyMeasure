@@ -8,7 +8,7 @@ import {
   line,
   type Point,
   type Context,
-} from "./canvas";
+} from "./canvas.ts";
 import {
   axis,
   bounds,
@@ -21,9 +21,12 @@ import {
   timingIssue,
   timeWindow,
   type CursorPins,
+  type Extent,
+  type PlotTrace,
+  type PlotView,
+  type Series,
   valueText,
-} from "./plotMath";
-import type { PlotView, PlotTrace, Extent, Series } from "./plotMath";
+} from "./plotMath.ts";
 
 // Link the original sample, not just the abscissa. A reversing sweep
 // can pass through the same voltage several times on distinct branches.
@@ -134,8 +137,8 @@ export function paint(
   const extent = zoom ??
     data ?? { x: { lo: 0, hi: 1 }, y: { lo: log ? -6 : 0, hi: log ? -1 : 1 } };
   const compact = w < 390 || h < 210;
-  const font = compact ? 11 : 11.5;
-  const tickFont = "450 " + font + "px ";
+  const font = compact ? 11 : 12;
+  const tickFont = "490 " + font + "px ";
   c.font = tickFont + (log ? ui : mono);
   const yAxis = axis(
     extent.y,
@@ -166,7 +169,20 @@ export function paint(
   const Y = (y: number) => bottom - (y - extent.y.lo) / dy;
   const inside = ({ x, y }: Point) =>
     x >= left && x <= right && y >= top && y <= bottom;
+  const pixelKey = [left, dx, extent.x.lo, width].join("/");
+  const samples = new Map<Series, number[] | null>();
+  for (const [j, s] of series.entries()) {
+    const layer = layers[j];
+    if (layer.pixels !== pixelKey) {
+      layer.indices = s.x.length > width * 2 ? envelope(s, X) : null;
+      layer.pixels = pixelKey;
+    }
+    samples.set(s, layer.indices ?? null);
+  }
+
   const snap = (n: number) => (Math.floor(n * dpr) + 0.5) / dpr;
+  // Keep the frame crisp at fractional scaling. A zero crossing is distinct
+  // from the grid and gets a matching tick, including on a current source.
   c.lineWidth = 1 / dpr;
   c.fillStyle = ink.muted;
   c.font = tickFont + mono;
@@ -175,24 +191,43 @@ export function paint(
   for (const { value, label } of xAxis.ticks) {
     const x = snap(X(value));
     line(c, x, top, x, bottom, value === 0 ? ink.zero : ink.grid);
-    line(c, x, bottom, x, bottom + 4, ink.zero);
+    line(c, x, bottom, x, bottom + 4, ink.axis);
     const size = c.measureText(label).width;
     const center = Math.max(size / 2 + 2, Math.min(x, w - size / 2 - 2));
     if (center - size / 2 > prev + 4) {
+      c.fillStyle = value === 0 ? ink.fg : ink.muted;
       c.fillText(label, center, bottom + (compact ? 12 : 14));
       prev = center + size / 2;
     }
   }
   c.textAlign = "right";
   if (log) c.font = tickFont + ui;
+  // Mark factors of two and five on a decade scale. Skip unlabeled ticks
+  // entirely when zoomed into fractional decades or several decades per tick.
+  if (
+    log &&
+    yAxis.ticks.length >= 2 &&
+    yAxis.ticks[1].value - yAxis.ticks[0].value === 1 &&
+    dy <= 1 / 28
+  ) {
+    // Include the partial decade before the first labeled tick.
+    for (let i = -1; i < yAxis.ticks.length; i++) {
+      const decade = yAxis.ticks[0].value + i;
+      for (const step of [Math.log10(2), Math.log10(5)]) {
+        const y = snap(Y(decade + step));
+        if (y > top && y < bottom) line(c, left - 3, y, left, y, ink.axis);
+      }
+    }
+  }
   for (const { value, label } of yAxis.ticks) {
     const y = snap(Y(value));
     line(c, left, y, right, y, !log && value === 0 ? ink.zero : ink.grid);
-    line(c, left - 4, y, left, y, ink.zero);
+    line(c, left - 4, y, left, y, ink.axis);
+    c.fillStyle = !log && value === 0 ? ink.fg : ink.muted;
     c.fillText(label, left - (compact ? 8 : 10), y, Math.max(1, left - 12));
   }
-  line(c, snap(left), top, snap(left), snap(bottom), ink.zero);
-  line(c, left, snap(bottom), right, snap(bottom), ink.zero);
+  line(c, snap(left), top, snap(left), snap(bottom), ink.axis);
+  line(c, left, snap(bottom), right, snap(bottom), ink.axis);
   c.fillStyle = ink.fg;
   c.font = "560 " + (font + 1) + "px " + ui;
   c.textAlign = "center";
@@ -219,7 +254,19 @@ export function paint(
   // the actual series here, including when a search popup covers the legend.
   const focus =
     matching.find((t) => t.id === options.selectedId) ?? matching[0];
-  const room = headingWidth - c.measureText(axisTitle).width - 20;
+  let room = headingWidth - c.measureText(axisTitle).width - 20;
+  if (view === "Time" && layers.some((layer) => layer.indices?.length)) {
+    const note = "Min/max per pixel";
+    c.font = "500 " + font + "px " + ui;
+    const space = c.measureText(note).width + 20;
+    if (room >= space + 70) {
+      const x = inset + headingWidth - room - 10;
+      c.fillStyle = ink.muted;
+      line(c, x, titleY - 5, x, titleY + 5, ink.border);
+      c.fillText(note, x + 10, titleY);
+      room -= space;
+    }
+  }
   if (focus && room > 55) {
     const edge = inset + headingWidth;
     const suffix = matching.length > 1 ? "  +" + (matching.length - 1) : "";
@@ -254,16 +301,6 @@ export function paint(
   }
   c.textAlign = "center";
 
-  const pixelKey = [left, dx, extent.x.lo, width].join("/");
-  const samples = new Map<Series, number[] | null>();
-  for (const [j, s] of series.entries()) {
-    const layer = layers[j];
-    if (layer.pixels !== pixelKey) {
-      layer.indices = s.x.length > width * 2 ? envelope(s, X) : null;
-      layer.pixels = pixelKey;
-    }
-    samples.set(s, layer.indices ?? null);
-  }
   function drawSeries(c: Context, s: Series, weight: number) {
     c.save();
     c.beginPath();
@@ -289,6 +326,26 @@ export function paint(
       if (connected) c.lineTo(px, py);
       else c.moveTo(px, py);
       connected = true;
+    }
+    if (view === "Time" && indices) {
+      // The envelope already contains the first, last, lowest and highest
+      // sample in each column, in time order. Give the connecting segments
+      // less weight than those observations. No smoothing or invented means.
+      c.globalAlpha = dark ? 0.32 : 0.28;
+      c.lineWidth = weight * 0.56;
+      c.stroke();
+      c.fillStyle = trace.color;
+      c.globalAlpha = 0.92;
+      const radius = weight * 0.48;
+      for (const i of indices) {
+        const px = X(x[i]),
+          py = Y(y[i]);
+        if (inside({ x: px, y: py })) {
+          c.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+        }
+      }
+      c.restore();
+      return;
     }
     c.stroke();
     const dots = markers && length <= width / 3;
@@ -424,7 +481,7 @@ export function paint(
     const colors = dark ? ["#53e1c4", "#ffb776"] : ["#007871", "#af520f"];
     const placed: Point[] = [];
     o.save();
-    o.font = "650 11px " + ui;
+    o.font = "690 11.5px " + ui;
     o.textAlign = "center";
     for (const [j, n] of [pair.a, pair.b].entries()) {
       if (n === undefined) continue;
@@ -438,11 +495,12 @@ export function paint(
       const lower = other ? other.y === top + 12 : y - top < 30;
       const labelY = lower ? bottom - 12 : top + 12;
       placed.push({ x: labelX, y: labelY });
-      o.lineWidth = 1.2;
-      o.setLineDash([5, 3]);
+      o.lineWidth = 1.25;
+      o.setLineDash([5, 4]);
       line(o, x, top, x, bottom, color);
       o.setLineDash([]);
-      dot(o, x, y, 5, color, ink.bg);
+      dot(o, x, y, 5.5, color, ink.bg);
+      dot(o, x, y, 1.9, ink.bg);
       o.fillStyle = color;
       o.beginPath();
       o.roundRect(labelX - 9, labelY - 9, 18, 18, 4);
@@ -581,6 +639,11 @@ export function paint(
       o.font = "600 12px " + ui;
       o.lineWidth = 1;
       o.stroke();
+      o.fillStyle = ink.hint;
+      o.beginPath();
+      o.roundRect(bx + 1, by + 1, bw - 2, 24, [5, 5, 0, 0]);
+      o.fill();
+      line(o, bx + 1, by + 25, bx + bw - 1, by + 25, ink.grid);
       o.textAlign = "left";
       o.fillStyle = ink.fg;
       const label =
@@ -603,7 +666,7 @@ export function paint(
       o.fillText("#" + (s.start + i + 1), bx + bw - 11, by + 14, 60);
       for (let n = 0; n < rows; n++) {
         const { name, color, value } = hits[n];
-        const y = by + 35 + n * 21;
+        const y = by + 37 + n * 21;
         if (color) dot(o, bx + 15, y, 3.8, color);
         else line(o, bx + 10, y - 11, bx + bw - 10, y - 11, ink.grid);
         o.textAlign = "left";

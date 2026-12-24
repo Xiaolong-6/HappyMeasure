@@ -6,8 +6,18 @@ import { num, type Trace } from "./model";
 import { rateText, sampleRate, timingIssue } from "./plotMath";
 import type { Bench } from "./useBench";
 
+// Keep names, meter, PNG legend and curves paired. The original palette
+// lives on each record, only its rendering on a dark surface changes.
+const darkInk: Record<string, string> = {
+  "#007d78": "#53e1c4",
+  "#e4703c": "#ff9d67",
+  "#4271cc": "#80afff",
+  "#9260cf": "#bf99ff",
+  "#bf467c": "#f983b8",
+  "#9a7e14": "#f0ca55",
+};
 export function plotColor(t: Trace, dark: boolean) {
-  return dark && t.color === "#007d78" ? "#53e1c4" : t.color;
+  return dark ? (darkInk[t.color] ?? t.color) : t.color;
 }
 
 // The same stored window applies in the plot and in Settings. Include a
@@ -80,7 +90,7 @@ function Legend({ b, series, highlight }: LegendProps) {
             onBlur={() => highlight()}
             onClick={() => b.select(t.id)}
           >
-            <i style={{ background: plotColor(t, b.settings.dark) }} />
+            <i style={{ color: plotColor(t, b.settings.dark) }} />
             <small>{t.no}</small>
             <b>{t.name}</b>
             {pinned && <Pin aria-hidden="true" />}

@@ -33,6 +33,15 @@ footer label {
   color: #87dccc;
   gap: 12px;
 }
+.selectedTrace {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .selectedTrace {
+    display: inline;
+    color: #b1c9d6;
+  }
+}
 .tagLine em {
   display: flex;
   align-items: center;
@@ -380,14 +389,36 @@ footer {
   column-gap: 12px;
 }
 .programSummary div {
-  display: grid;
+  display: flex;
+  align-items: center;
   min-width: 0;
-  gap: 3px;
+  gap: 7px;
+}
+.programSummary svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--teal);
+}
+@media (min-width: 1041px) {
+  .programSummary div + div {
+    border-left: 1px solid var(--edge);
+    padding-left: clamp(8px, 1.2vw, 22px);
+    height: 24px;
+  }
 }
 .programSummary label {
   color: var(--muted);
   font-size: 10px;
   line-height: 14px;
+}
+@media (min-width: 1041px) {
+  .programSummary label {
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 520;
+  }
 }
 .programSummary b {
   font-size: 13px;
@@ -462,7 +493,7 @@ footer {
     color: var(--mid);
     font-weight: 550;
   }
-  .programSummary div:not(:nth-child(2)) label {
+  .programSummary svg {
     display: none;
   }
   .programSummary div:nth-child(3) {

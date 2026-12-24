@@ -1,52 +1,92 @@
-dialog[aria-label="About"] {
-  width: min(520px, 90vw);
+dialog[data-page="About"] {
+  --sheet-width: 625px;
 }
 .aboutIntro {
-  display: grid;
-  gap: 5px;
-}
-.aboutIntro .between,
-.webTools {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.aboutIntro small {
-  color: var(--muted);
-}
-.aboutIntro button {
-  color: var(--teal);
-  padding: 0 4px;
-  font-size: 12px;
-}
-.webTools {
   display: flex;
   align-items: center;
-  border-top: 1px solid var(--edge);
-  padding-top: 14px;
+  gap: 14px;
+  padding-block: 4px;
 }
-.webTools strong {
-  margin-right: auto;
+.aboutIntro h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: max(22px, 1.63em);
+  letter-spacing: -0.7px;
 }
-.webTools button {
-  font-size: 12px;
-}
-.webTools button svg:first-child {
+.aboutIntro h2 span {
+  font: 600 0.61em var(--mono);
+  letter-spacing: 0;
   color: var(--teal);
 }
-.aboutIntro button svg,
-.webTools button svg:last-child {
+.aboutIntro p {
+  margin-top: 4px;
+}
+.projectLinks {
+  display: flex;
+  flex-direction: column;
+  border-block: 1px solid var(--edge);
+  padding-block: 8px;
+  gap: 4px;
+}
+.projectLinks > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.projectLinks strong {
+  margin-right: auto;
+}
+.projectLinks button {
+  font-size: max(12px, 0.93em);
+  color: var(--teal);
+  gap: 6px;
+}
+.projectLinks button svg:last-child {
   width: 13px;
   height: 13px;
 }
+.aboutTech summary {
+  padding: 0;
+  font-size: max(12px, 0.93em);
+  color: var(--mid);
+}
+.aboutTech p {
+  margin-top: 10px;
+}
+.aboutCaution {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: max(12px, 0.93em);
+  line-height: 1.55;
+  border-left: 3px solid #d59a3e;
+  border-radius: 4px;
+  background: color-mix(in srgb, #e3a334 9%, var(--paper));
+  color: var(--mid);
+  padding: 10px 12px;
+}
+.aboutCaution svg {
+  flex: none;
+  margin-top: 1px;
+  width: 17px;
+  height: 17px;
+  color: #c1852a;
+}
+.aboutCaution b {
+  color: var(--ink);
+}
 @media (max-height: 700px) {
-  dialog[aria-label="About"] .content {
-    padding-block: 12px;
+  dialog[data-page="About"] .content {
+    gap: 9px;
   }
-  dialog[aria-label="About"] .updateSection {
+  dialog[data-page="About"] .updateSection {
     gap: 7px;
     padding-top: 10px;
   }
-  .webTools {
-    padding-top: 10px;
+  .aboutIntro img {
+    width: 39px;
+    height: 39px;
   }
 }

@@ -70,6 +70,7 @@ pub async fn open_releases(
 fn project_url(project: &str) -> Result<&'static str, String> {
     match project {
         "repository" => Ok("https://github.com/Xiaolong-6/HappyMeasure"),
+        "guide" => Ok("https://github.com/Xiaolong-6/HappyMeasure/blob/main/docs/REACT_DESKTOP.md"),
         "fitter" => Ok("https://xiaolong-6.github.io/HM-IV-Fitter/"),
         "map" => Ok("https://xiaolong-6.github.io/HM-Map-Reconstruction/"),
         _ => Err("Unknown project.".into()),
@@ -239,6 +240,10 @@ mod tests {
         assert_eq!(
             project_url("repository").unwrap(),
             "https://github.com/Xiaolong-6/HappyMeasure"
+        );
+        assert_eq!(
+            project_url("guide").unwrap(),
+            "https://github.com/Xiaolong-6/HappyMeasure/blob/main/docs/REACT_DESKTOP.md"
         );
         assert_eq!(
             project_url("fitter").unwrap(),

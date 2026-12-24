@@ -29,7 +29,7 @@ The Windows package includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/
 
 The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
 
-The strip shows the active run or selected trace. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Set terminals and sensing in **Instrument setup**. Click **Output** to check the wiring for the next run. The meter shows the recorded wiring of the selected trace. Loading a preset, reusing a trace or discarding edits keeps the current instrument and wiring. Selection, editing and import leave output unchanged.
+The strip shows the active run or selected trace. The compact **Next run matches** row expands to show settings. When they differ, the same control shows the first change and opens a comparison. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Set terminals and sensing in **Instrument setup**. Click **Output** to check the wiring for the next run. The meter shows the recorded wiring of the selected trace. Loading a preset, reusing a trace or discarding edits keeps the current instrument and wiring. Selection, editing and import leave output unchanged.
 
 1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units. Setup keeps separate values for each direction.
 2. Enter base units or explicit quantities such as `100 mV`, `5 µA` and `−20 fA`. Prefixes are case-sensitive and require the matching unit. The input format does not imply instrument range or resolution. Enter and Shift+Enter move between fields. Unfinished active values block Start. Inactive fields retain edits.
@@ -83,6 +83,7 @@ Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and doub
 - The chart compares visible traces of one source mode at a time. Select a visible trace to change mode. Hover to snap to a recorded sample. The first readout row identifies its trace. Views with the same horizontal axis follow the exact sample through a reversal. If that sample has no defined value in another view, its marker is omitted there. Comparisons across traces require matching source values on monotone sweeps. With two such Linear traces, Δ uses the higher trace number minus the lower one. Selecting another row leaves the sign unchanged.
 - Log uses the magnitude of the measured value. Zero and undefined divisions break the curve. Differential resistance uses local current spacing and breaks at duplicate or reversing source or current coordinates. The outer endpoints use one-sided slopes. Auto-fit gives nearly constant values a minimum display span so rounding noise does not fill the plot. Manual zoom and exported values are unchanged.
 - If any overlaid trace lacks usable timing, Time uses the original one-based point index for every curve. Negative, missing, repeated or reversing sample times invalidate the rate. The whole trace is checked, including samples outside Last N. The footer identifies a visible trace. The average includes pauses.
+- On dense Time traces, **Min/max per pixel** indicates a reduced view. Each horizontal pixel column retains the first, last, lowest and highest samples in acquisition order. Light lines connect them. Zoom in to resolve individual samples or step through the original readings with A/B. The saved plot uses the same display rules. CSV retains the full samples.
 - Choose **All points** or the last N points below the Time plot. **Plot options** shares that setting and controls display refresh. The displayed count covers the whole trace. Windowing, zoom, transforms, visibility and pixel reduction affect presentation only. The engine retains all accepted readings.
 
 ## Keep and recover data
@@ -99,6 +100,10 @@ Read storage separately from the measurement outcome. **Recording** and **In mem
 
 Automatic backup defaults to on. Stopped and failed runs with readings attempt a backup even when normal autosave is off. Restore lists completed writes in `%LOCALAPPDATA%/HappyMeasure/backups` or the `backups` subdirectory of `HAPPYMEASURE_DATA_DIR`. Save important traces explicitly. A killed process, power failure, full disk or exhausted memory can prevent recovery.
 
+Open **Restore** while idle. Search by device or filename and filter by the saved date. The date comes from the CSV export time where available, otherwise from the file modification time. Missing or unusually long headers may leave summary fields unknown. Select a row to validate the file and preview its first nonempty trace. Files larger than 512 KiB require a separate preview request. A reduced preview shows at most 600 points. Preview leaves the trace list unchanged.
+
+Check up to 24 files to restore together. Changing the search, date or refreshing clears the selection. The engine reads the full files again. A missing or unreadable file blocks the batch before registration. Remove the affected file from the selection and retry. Review duplicates both within the batch and against open traces.
+
 After an interrupted link, check the output at the instrument immediately. A stopped record can take several polls to finish loading. If a trace remains incomplete, use **Retry stop and recover readings** before reconnecting. If only a backup remains, use Restore and **Keep copies**.
 
 With automatic backup off, a completed nonempty trace blocks close until saved or explicitly waived. **Back up now** saves a recovery copy. **Discard…** requires confirmation for each trace and is unavailable for a failed backup. A cancelled Save As leaves the trace pending.
@@ -113,17 +118,27 @@ If close is blocked, open **Recovery** from the warning banner. Confirm output o
 
 To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. In **Instrument setup**, select the serial port and baud rate and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. The full report shown locally can contain the instrument identity. **Save summary** writes a separate JSON report with version, time, recognized model, baud rate and check outcomes. It omits raw replies, serial number, port name and error details. A successful communication check cannot establish measurement accuracy or overnight stability.
 
+In **Presets**, search by name, program, device or comment. Select a program to see the validated point count where finite, review settings against the current draft and choose **All settings** for the complete comparison. **Load preset** applies the program, Device and Comment to the draft while keeping the instrument and wiring. Check the planned limits before starting. The pencil, copy and trash controls rename, duplicate and delete a preset. Deletion requires confirmation and leaves measurements intact.
+
 Unreadable preset entries are skipped. Valid entries remain available. On the first successful edit or migration, the original text is retained under a separate local storage key starting with `hm:presets:recovery:`. If storage cannot retain the original, the edit is cancelled.
 
-In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
+In **Settings → Import → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
+
+## Settings and events
+
+**Settings** groups theme and text under **Appearance**, startup and the separate panel under **General**, and Time window and display refresh under **Plot**. Use **Data & recovery** for automatic backups and local log history, **Updates** for the daily check and **Import** for Classic JSON. Instrument verification stays in **Instrument setup**.
+
+In **Log**, search or filter by category, trace and severity. Expand an event to see the local date, message and any suggested recovery steps. **Copy event** copies a single entry. **Save log** writes all retained events even when filters hide rows. New timestamps in the text file use UTC. Earlier plain-text entries appear under **Legacy** and keep their original text without an inferred severity. **Clear** requires confirmation and includes hidden events. Events arriving after the confirmation opens stay in the list.
+
+The window holds the latest 200 events. Disabling local history clears the saved copy and leaves the current window's events visible. Logs may contain device labels and error details. Review them before sharing. Save readings as CSV separately.
 
 ## Project links
 
-In **About**, **GitHub repository** opens the [HappyMeasure source](https://github.com/Xiaolong-6/HappyMeasure). **Web tools** opens [IV Fitter](https://xiaolong-6.github.io/HM-IV-Fitter/) or [Map Reconstruction](https://xiaolong-6.github.io/HM-Map-Reconstruction/) in your default browser. HappyMeasure passes no trace, device information or file path to these sites. Export a CSV and open it in the chosen tool separately.
+In **About**, **User guide** opens the latest desktop guide on main. **GitHub repository** opens the [HappyMeasure source](https://github.com/Xiaolong-6/HappyMeasure). **Web tools** opens [IV Fitter](https://xiaolong-6.github.io/HM-IV-Fitter/) or [Map Reconstruction](https://xiaolong-6.github.io/HM-Map-Reconstruction/) in your default browser. HappyMeasure passes no trace, device information or file path to these sites. Export a CSV and open it in the chosen tool separately.
 
 ## Check for updates
 
-By default, the main desktop checks the official GitHub Releases feed once per 24 hours while idle. The request sends no measurement, serial number, device name or port. Disable **Check GitHub for updates daily when idle** in **Settings** for offline work. **About → Check for updates** still works on demand. A missing feed means that no update is currently offered. Network failures during an automatic check stay quiet.
+By default, the main desktop checks the official GitHub Releases feed once per 24 hours while idle. The request sends no measurement, serial number, device name or port. Disable **Check GitHub for updates daily when idle** in **Settings → Updates** for offline work. **About → Check for updates** still works on demand. A missing feed means that no update is currently offered. Network failures during an automatic check stay quiet.
 
 An **Update** button appears in the header when a newer build is available. Choose **Later** to defer. In an installed build with the trusted public key, choose **Review update**, save any draft edits as a preset, then select **Install and restart**. Finish the measurement, resolve output warnings and save any outstanding data first. The app checks again before shutdown. A changed release, download error or failed signature leaves the installed version intact.
 
@@ -143,7 +158,8 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `pause`, `resume`, `stop`, `range` | Request worker actions |
 | `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV in a private temporary directory. Reject an incorrect token, byte count or offset |
 | `sample_page` | Retrieve an idle imported or restored record as up to 32,768 little-endian binary64 triples encoded in Base64 |
-| `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry |
+| `backup_summaries`, `backup_preview` | Read up to 24 CSV headers or validate and project one backup while idle. Neither operation creates traces. |
+| `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry. Restore accepts one `name` or up to 24 distinct `names` returned by `backups`. |
 | `export`, `export_stream`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
 | `recovery_state`, `discard_unsaved`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
 | `migrate`, `diagnostic` | Validate classic settings or run disconnected diagnostics |

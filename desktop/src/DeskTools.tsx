@@ -2,7 +2,7 @@ import { tip } from "./help/tip";
 import { settingsHelp, dataHelp } from "./help/actions";
 import { useRef, useState } from "react";
 import { call } from "./bridge";
-import { Check, Field, currentProgram } from "./Setup";
+import { Check, currentProgram } from "./Setup";
 import {
   defaults,
   fmt,
@@ -219,62 +219,6 @@ export function Classic({ b }: Props) {
           </button>
         </>
       )}
-    </>
-  );
-}
-export function Appearance({ b }: Props) {
-  const p = b.settings,
-    patch = (delta: Partial<Prefs>) =>
-      b.setSettings((v) => ({ ...v, ...delta }));
-  return (
-    <>
-      <div className="pair">
-        <Field help={settingsHelp.font} label="Interface font">
-          <select
-            value={p.font}
-            onChange={(e) => patch({ font: e.target.value })}
-          >
-            {Array.from(
-              new Set([
-                "Inter Variable",
-                "Segoe UI",
-                "Verdana",
-                "Arial",
-                p.font,
-              ]),
-            ).map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-        </Field>
-        <Field help={settingsHelp.size} label="Text size">
-          <select
-            value={p.scale}
-            onChange={(e) => patch({ scale: Number(e.target.value) })}
-          >
-            {Array.from(new Set([85, 90, 100, 110, 120, 125, p.scale]))
-              .sort((a, b) => a - b)
-              .map((n) => (
-                <option key={n} value={n}>
-                  {n}%
-                </option>
-              ))}
-          </select>
-        </Field>
-      </div>
-      <Check
-        help={settingsHelp.openPanel}
-        label="Open separate front panel on Start"
-        on={p.openPanel}
-        set={(openPanel) => patch({ openPanel })}
-      />
-      <button
-        className="outline"
-        {...tip(settingsHelp.classic)}
-        onClick={() => b.open("Classic import")}
-      >
-        Import classic settings or presets…
-      </button>
     </>
   );
 }

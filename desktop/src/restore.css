@@ -1,0 +1,187 @@
+.backupDate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mid);
+  font-size: 0.95em;
+}
+.backupDate input[type="date"] {
+  width: auto;
+  height: 34px;
+}
+.backupSplit {
+  align-items: stretch;
+}
+.backupHead {
+  min-height: 33px;
+  padding: 0 10px 6px;
+}
+.backupHead strong span {
+  margin-left: 5px;
+  font-weight: 500;
+}
+.backupHead span {
+  color: var(--muted);
+  font-size: max(11px, 0.88em);
+}
+.backupHead button {
+  font-size: 0.92em;
+  color: var(--teal);
+  height: 26px;
+}
+.backupRows {
+  max-height: clamp(195px, 42vh, 384px);
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.backupEntry {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 12px;
+  gap: 4px;
+}
+.backupEntry + .backupEntry {
+  border-top: 1px solid var(--edge);
+}
+.backupEntry.viewing {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--teal);
+}
+.backupEntry input {
+  flex-shrink: 0;
+}
+.backupEntry .backupOpen {
+  min-width: 0;
+  flex: 1;
+  justify-content: space-between;
+  text-align: left;
+  height: auto;
+  line-height: 1.4;
+  padding: 10px 8px;
+  outline-offset: -2px;
+  color: var(--ink);
+}
+.backupOpen span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.backupOpen span + span {
+  flex: none;
+  text-align: right;
+}
+.backupOpen b,
+.backupOpen small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.backupOpen small {
+  color: var(--muted);
+  font-weight: 470;
+}
+.backupOpen .backup-completed {
+  color: var(--green);
+}
+.backupOpen .backup-error,
+.backupDetail .backup-error {
+  color: var(--error);
+}
+.backupDetail .backup-error {
+  background: var(--redbg);
+}
+.backupDetail .backup-stopped,
+.backupDetail .backup-unknown {
+  color: var(--mid);
+  background: var(--edge);
+}
+.backupMore,
+.backupRows > .deskNote {
+  padding: 10px;
+  width: 100%;
+  text-align: center;
+  color: var(--teal);
+}
+.backupDetail {
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 16px;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.backupDetail .deskRow > strong {
+  font-size: 1.1em;
+}
+.backupDetail .deskNote {
+  margin-top: 5px;
+}
+.backupPlot {
+  margin-block: 14px;
+}
+.backupPlot svg {
+  display: block;
+  width: 100%;
+  height: clamp(100px, 17vh, 164px);
+  margin: 7px 0;
+  border-radius: 4px;
+  background: var(--paper);
+}
+.backupPlot .deskRow {
+  font: max(11px, 0.88em) var(--mono);
+  color: var(--mid);
+}
+.backupPlot .deskRow > strong {
+  font:
+    550 1.05em "Inter Variable",
+    sans-serif;
+}
+.backupFile {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: max(11px, 0.9em);
+  user-select: text;
+}
+.backupFile svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.backupLarge {
+  display: grid;
+  gap: 8px;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 0;
+}
+.backupFooter {
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+}
+@media (max-width: 900px), (max-height: 700px) {
+  .backupSplit {
+    gap: 12px;
+  }
+  .backupDetail {
+    padding: 12px;
+  }
+  .backupHead {
+    padding: 0 4px 5px;
+  }
+  .backupEntry {
+    padding-left: 9px;
+  }
+  .backupEntry .backupOpen {
+    padding: 8px 6px;
+  }
+  .backupPlot {
+    margin-block: 10px;
+  }
+}

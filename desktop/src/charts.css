@@ -164,9 +164,11 @@
 .plotLegend button {
   gap: 7px;
   padding-inline: 8px;
-  height: 25px;
-  min-width: 0;
+  height: 26px;
+  min-width: min(94px, 100%);
   max-width: min(230px, 100%);
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
 }
 .plotLegend button:focus-visible {
   outline-offset: -2px;
@@ -176,14 +178,24 @@
 }
 .plotLegend button[aria-pressed="true"] {
   color: var(--ink);
-  background: var(--base);
-  border-color: var(--edge);
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--teal) 35%, var(--edge));
 }
 .plotLegend button i {
-  width: 20px;
+  width: 22px;
   height: 3px;
+  display: grid;
+  place-content: center;
+  background: currentColor;
   border-radius: 1.5px;
   flex-shrink: 0;
+}
+.plotLegend [aria-pressed="true"] i::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
 }
 .plotLegend b {
   min-width: 0;
@@ -197,6 +209,10 @@
 .plotLegend small {
   color: var(--mid);
   font: 520 11px var(--mono);
+}
+.plotLegend [aria-pressed="true"] small {
+  color: var(--green);
+  font-weight: 680;
 }
 .plotLegend button svg {
   color: var(--teal);
@@ -274,6 +290,18 @@
   .plotBar .controls button:nth-child(3)::before,
   .plotBar .controls .plot-toggle::before {
     content: none;
+  }
+  /* Leave room for the selected name and the sample count on a compact bench. */
+  .plotLegend:has(> button:nth-child(4)) button[aria-pressed="false"] {
+    flex: none;
+    min-width: 0;
+  }
+  .plotLegend:has(> button:nth-child(4)) button[aria-pressed="false"] b {
+    display: none;
+  }
+  .plotLegend + .plotCount {
+    border-left: 1px solid var(--edge);
+    padding-left: 8px;
   }
   .plotLegend + .timeWindow + .plotCount {
     max-width: 32%;

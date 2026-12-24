@@ -83,6 +83,7 @@ export async function inspectUnsaved(browser, url) {
     await button(page, "Use simulator").click();
     await page.locator("footer .start:enabled").waitFor();
     await button(page, "Settings").click();
+    await button(page, "Data & recovery").click();
     await page.getByLabel("Back up completed measurements").uncheck();
     await page.keyboard.press("Escape");
     await page.locator("footer .start").click();

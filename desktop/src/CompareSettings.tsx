@@ -1,13 +1,20 @@
 import { tip } from "./help/tip";
 import { traceHelp, draftTip, pickerTip } from "./help/analysis";
 import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, Pin, PinOff } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Pin,
+  PinOff,
+} from "lucide-react";
 import { compareSettings, type SettingRow } from "./comparison";
 import { num, statusLabel, type Trace } from "./model";
 import type { Bench } from "./useBench";
 import "./comparison.css";
 
-function SettingsTable({
+export function SettingsTable({
   rows,
   left,
   right,
@@ -215,7 +222,7 @@ export function DraftChanges({ b }: { b: Bench }) {
         : "Details";
   const origin = b.origin && b.origin !== source ? "From " + b.origin : "";
   return (
-    <section className="draftChanges">
+    <section className="draftChanges" data-matched={!review.length && !origin}>
       <button
         type="button"
         {...tip(draftTip(source, origin))}
@@ -224,16 +231,22 @@ export function DraftChanges({ b }: { b: Bench }) {
         onClick={() => expand(!open)}
       >
         <span>
-          <strong>Next run vs {source}</strong>
-          <small>
-            {first ? (
-              <FirstChange row={first} />
-            ) : unknown ? (
-              "Some settings are unknown"
-            ) : (
-              "All settings match"
-            )}
-          </small>
+          {review.length ? (
+            <>
+              <strong>Next run vs {source}</strong>
+              <small>
+                {first ? (
+                  <FirstChange row={first} />
+                ) : (
+                  "Some settings are unknown"
+                )}
+              </small>
+            </>
+          ) : (
+            <strong>
+              <Check /> Next run matches {source}
+            </strong>
+          )}
         </span>
         <span>
           <span>

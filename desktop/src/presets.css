@@ -1,0 +1,113 @@
+.presetSplit > section {
+  min-width: 0;
+}
+.presetSplit .deskList {
+  max-height: min(446px, 49vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.presetSplit .presetChoice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  height: auto;
+  padding: 12px 14px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: max(12px, 0.93em);
+}
+.presetChoice b {
+  color: var(--ink);
+  font-size: max(13px, 1.08em);
+}
+.presetChoice strong {
+  white-space: nowrap;
+  color: var(--green);
+}
+.presetChoice[data-invalid="true"] strong {
+  color: var(--error);
+}
+.presetChoice small {
+  color: var(--muted);
+  font-weight: 450;
+}
+.presetChoice[aria-pressed="true"] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--teal);
+}
+.presetChoice:focus-visible {
+  outline-offset: -2px;
+}
+.presetBar {
+  min-height: 32px;
+  margin-bottom: 8px;
+}
+.presetBar > b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.presetBar button {
+  padding: 0 6px;
+}
+.presetPlan {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 7px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.presetPlan svg {
+  color: var(--green);
+}
+.presetPlan p {
+  margin-top: 4px;
+}
+.presetSplit .settingsScroll {
+  max-height: min(209px, 25vh);
+  margin: 8px 0;
+}
+.presetSplit .settingsScroll td {
+  padding: 6px 9px;
+}
+.presetSplit .deskDetail {
+  align-self: stretch;
+  min-height: min(398px, 55vh);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.presetLoad {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  margin-top: auto;
+}
+.presetLoad b {
+  color: var(--ink);
+}
+.presetForm {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.presetForm > :is(label, div) {
+  min-width: 145px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.presetForm button {
+  height: 35px;
+}
+.presetForm small {
+  color: var(--error);
+  display: block;
+  margin-top: 6px;
+}

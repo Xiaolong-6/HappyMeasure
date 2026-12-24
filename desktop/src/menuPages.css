@@ -1,0 +1,167 @@
+/* One modal surface and scroll owner for menu tools. Keep Stop reachable at all sizes. */
+dialog[data-page] {
+  --sheet-height: min(91dvh, calc(100dvh - 36px));
+  width: min(var(--sheet-width, 930px), calc(100vw - 42px));
+  max-width: none;
+  max-height: var(--sheet-height);
+  overflow: hidden;
+  border-radius: 12px;
+}
+dialog[data-page] .dialogBody {
+  max-height: calc(var(--sheet-height) - 2px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+dialog[data-page] .dialogHead,
+dialog[data-page] .dialogStop {
+  flex: none;
+  padding: 13px 20px;
+}
+dialog[data-page] .dialogHead h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: max(17px, 1.28em);
+}
+dialog[data-page] .dialogHead h2 svg {
+  width: 19px;
+  height: 19px;
+  color: var(--teal);
+  stroke-width: 1.9;
+}
+dialog[data-page] .dialogHead button {
+  width: 32px;
+  padding: 0;
+}
+dialog[data-page] .content {
+  padding: 18px 20px 20px;
+  gap: 15px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+dialog[data-page] .content > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+dialog[data-page] .content p,
+dialog[data-page] .content small {
+  font-size: max(12px, 0.93em);
+}
+dialog[data-page="Classic import"] {
+  --sheet-width: 640px;
+}
+.deskTools,
+.deskRow,
+.deskActions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.deskRow {
+  justify-content: space-between;
+}
+.deskActions {
+  justify-content: flex-end;
+}
+.deskTools select {
+  width: auto;
+  max-width: 100%;
+  height: 34px;
+}
+.deskSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  flex: 1 1 190px;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--muted);
+}
+.deskSearch > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.deskSearch:focus-within {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.deskSearch input:not([type="checkbox"], [type="file"]) {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: none;
+  min-width: 0;
+}
+.deskEmpty {
+  text-align: center;
+  color: var(--muted);
+  line-height: 1.6;
+  padding: 38px 18px;
+  overflow-wrap: anywhere;
+}
+.deskEmpty > svg {
+  display: block;
+  margin: 0 auto 10px;
+  color: var(--teal);
+  width: 24px;
+  height: 24px;
+}
+.deskEmpty strong {
+  color: var(--ink);
+  display: block;
+  margin: 0 0 3px;
+}
+.deskNote {
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: max(12px, 0.93em);
+  overflow-wrap: anywhere;
+}
+.deskTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: max(11px, 0.85em);
+  background: var(--mint);
+  color: var(--green);
+  font-weight: 610;
+  white-space: nowrap;
+}
+.deskSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.deskList,
+.deskDetail {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .deskSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-height: 700px), (max-width: 900px) {
+  dialog[data-page] .dialogHead,
+  dialog[data-page] .dialogStop {
+    padding: 8px 14px;
+  }
+  dialog[data-page] .content {
+    padding: 14px;
+    gap: 12px;
+  }
+}

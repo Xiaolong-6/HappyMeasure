@@ -166,7 +166,7 @@ function fields(input: Setup) {
   return { values, partial: !!known || !trusted };
 }
 
-export function compareSettings(left: Trace, right: Setup) {
+export function compareSettings(left: Setup, right: Setup) {
   const a = fields(left),
     b = fields(right);
   const rows: SettingRow[] = [];

@@ -35,7 +35,10 @@ The Windows and Python launchers look for a complete installed desktop, then the
 | `CurrentRange.tsx` | Share live range eligibility, lock availability and staged range choices across the meter, output dialog and separate panel. |
 | `About.tsx`, `src-tauri/src/updates.rs` | Resolve fixed project identifiers for browser links. The main WebView stays on its local app document. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
-| `Dialogs.tsx`, `DeskTools.tsx` | Present output review, import, recovery, diagnostics and settings controls. |
+| `menuPages.ts`, `Header.tsx`, `Dialogs.tsx`, `menuPages.css` | Share command order and icons between the header, overflow menu and modal headings. The dialog owns close, scroll and Stop access. |
+| `Presets.tsx`, `Settings.tsx`, `DeskTools.tsx` | Validate displayed preset plans one at a time with the current routing. Keep the active draft independent of preview requests. Share plot preferences and handle explicit Classic import and recovery. |
+| `useBench.ts`, `events.ts`, `SessionLog.tsx` | Record transitions and outcomes without sample-level logging or new meter requests. Bound history to 200 events and key trace filters by session and trace number. Read legacy strings without guessing timestamps or severity. |
+| `Restore.tsx`, `engine/backup_history.py`, `engine/storage.py` | Treat CSV header summaries and preview curves as read-only views. Validate all selected backup files with the shared CSV reader before registering any traces. Use full readings for duplicate review and restore. |
 | `Updates.tsx`, `useDesktopUpdates.ts`, `updatePolicy.ts` | Own the daily check preference, idle scheduling, user review and manual fallback. |
 | `src-tauri/src/update_feed.rs`, `updates.rs` | Restrict network requests to the release feed, verify the installer and coordinate the safe handoff. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |

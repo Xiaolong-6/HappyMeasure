@@ -10,6 +10,13 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 4. Switch Time profiles. In Custom, associate each checkbox with its label and confirm disabled controls such as filter count look inactive. Check the history field in dark mode, range provenance and Details for the displayed result.
 5. During a long simulated Time run, check for flicker or unstable axes, test a short rolling window, then review the whole trace and count exported rows. Verify that both Pause/Resume and Stop remain accessible.
 
+## Review menu pages
+
+1. At 800 × 600 and 125% text, open each command, including those under **More**, in both themes. Check that long labels can be inspected, every action remains reachable and Esc closes the page. During acquisition open Log and About and verify Stop stays reachable.
+2. Save Step presets from −200 mV to 650 mV with 50, 25 and 10 mV increments. Verify 18, 35 and 86 points and the step comparison. Try duplicate, rename and cancelled deletion. Loading a preset must preserve instrument routing.
+3. Preview a backup and check that the trace count stays fixed. Test a large file, a partial trace, an older header and an unreadable file. Verify the entire selection is rejected on failure. Retry with good files and choose how to handle duplicates.
+4. Find an event by device and trace, check the expanded message, save while filtered and inspect the complete file. Cancel clearing before testing confirmation in a disposable session.
+
 ## React installed and portable
 
 1. Launch the installed copy from Start or extract the entire portable ZIP and open `HappyMeasure.exe`. In **Instrument setup** select **Use simulator**. Check **Verify automatically on startup** is initially off for serial targets.

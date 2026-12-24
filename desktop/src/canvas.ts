@@ -1,9 +1,10 @@
 export const light = {
   bg: "#ffffff",
   fg: "#243947",
-  muted: "#536879",
-  grid: "#e6ecef",
-  zero: "#acc0cc",
+  muted: "#4b6477",
+  grid: "#e8eef2",
+  zero: "#b1c2cf",
+  axis: "#829dac",
   border: "#cfdbe1",
   cross: "#708795",
   hint: "#f5f8fa",
@@ -12,8 +13,9 @@ export const night = {
   bg: "#16232e",
   fg: "#edf4fa",
   muted: "#b0c1ce",
-  grid: "#2a3a47",
-  zero: "#536978",
+  grid: "#293b48",
+  zero: "#516979",
+  axis: "#7592a2",
   border: "#3f5260",
   cross: "#afc8d6",
   hint: "#1b2c39",
@@ -24,7 +26,7 @@ export type Context = CanvasRenderingContext2D;
 export type Point = { x: number; y: number };
 
 export function prepare(canvas: HTMLCanvasElement) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   const width = Math.round(w * dpr),

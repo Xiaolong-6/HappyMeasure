@@ -1,3 +1,4 @@
+import "./menuPages.css";
 import { reuseTip } from "./help/analysis";
 import { tip } from "./help/tip";
 import {
@@ -5,13 +6,16 @@ import {
   dataHelp,
   headerHelp,
   runHelp,
-  settingsHelp,
   stopHelp,
 } from "./help/actions";
-import { Appearance, Classic, Duplicates, Recovery } from "./DeskTools";
+import { Classic, Duplicates, Recovery } from "./DeskTools";
+import { Presets } from "./Presets";
+import { Restore } from "./Restore";
+import { Settings, PlotOptions } from "./Settings";
+import { SessionLog } from "./SessionLog";
+import { pageIcon } from "./menuPages";
 import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
-import { TimeWindow } from "./PlotStatus";
 import { CompareSettings } from "./CompareSettings";
 import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
 import { statusLabel, type Plan } from "./model";
@@ -20,17 +24,12 @@ import {
   AlertTriangle,
   ArrowRight,
   Check as Tick,
-  Download,
-  FileText,
-  RefreshCw,
-  Save,
   Square,
   Trash2,
   X,
 } from "lucide-react";
-import { Check, Field, Seg } from "./Setup";
-import { columnNames, FileInput } from "./Workspace";
-import { call } from "./bridge";
+import { Check, Field } from "./Setup";
+import { columnNames } from "./Workspace";
 import {
   sourceLabel,
   readLabel,
@@ -41,14 +40,11 @@ import {
   timingRows,
   hasSettings,
   fmt,
-  readPresets,
   measure,
   num,
   palette,
-  savePresets,
   source,
   span,
-  titleFor,
   wire,
   type Config,
   type Trace,
@@ -187,117 +183,6 @@ function Details({
         </div>
       ))}
     </div>
-  );
-}
-function Presets({ b }: Props) {
-  const [{ items, damaged }, set] = useState(readPresets);
-  const [name, edit] = useState("");
-  function update(v: typeof items) {
-    if (!savePresets(v)) return false;
-    set({ items: v, damaged: false, raw: null });
-    return true;
-  }
-  return (
-    <>
-      {damaged && (
-        <p role="alert">
-          Some presets could not be read. The original data will be preserved
-          before saving changes.
-        </p>
-      )}
-      <Field help={dataHelp.preset} label="Preset name">
-        <input value={name} onChange={(e) => edit(e.target.value)} />
-      </Field>
-      <button
-        className="primary"
-        {...tip(dataHelp.save)}
-        disabled={
-          !name.trim() ||
-          !b.preview ||
-          items.some((x) => x.name === name.trim())
-        }
-        onClick={() => {
-          if (update([{ name: name.trim(), config: b.config }, ...items]))
-            edit("");
-        }}
-      >
-        <Save />
-        Save current setup
-      </button>
-      <p>
-        Loading a preset keeps the current instrument, terminals and sensing.
-      </p>
-      {items.map((item) => (
-        <div key={item.name} className="between listItem">
-          <div>
-            <b>{item.name}</b>
-            <p>
-              {titleFor(item.config)} · {span(item.config)}
-            </p>
-          </div>
-          <div className="row">
-            <button
-              className="outline"
-              {...tip(dataHelp.load)}
-              onClick={() => {
-                b.replaceDraft(item.config, "Preset · " + item.name);
-                b.setSetup(true);
-                b.open("");
-              }}
-            >
-              Load
-            </button>
-            <button
-              aria-label="Delete preset"
-              {...tip(dataHelp.delete)}
-              onClick={() => update(items.filter((x) => x !== item))}
-            >
-              <Trash2 />
-            </button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
-}
-function Restore({ b }: Props) {
-  const [names, set] = useState<string[]>();
-  async function refresh() {
-    try {
-      set((await call<{ names: string[] }>("backups")).names);
-    } catch (e) {
-      b.error(e);
-    }
-  }
-  useEffect(() => {
-    void refresh();
-  }, []);
-  return (
-    <>
-      <div className="between">
-        <FileInput b={b} />
-        <button {...tip(dataHelp.refresh)} onClick={refresh}>
-          <RefreshCw />
-          Refresh
-        </button>
-      </div>
-      <p>
-        Open a recovery file as a new trace. Your current setup is preserved.
-      </p>
-      {names?.length === 0 && <b>No local backups yet.</b>}
-      {names?.map((name) => (
-        <button
-          key={name}
-          disabled={b.busy}
-          className="listItem"
-          {...tip(dataHelp.restore)}
-          onClick={() => b.ingest("restore", { name })}
-        >
-          <FileText />
-          {name}
-        </button>
-      ))}
-    </>
   );
 }
 function Data({ t }: { t: Trace }) {
@@ -576,95 +461,11 @@ function Body({ b }: Props) {
         </>
       );
     case "Settings":
+      return <Settings b={b} />;
     case "Plot options":
-      return (
-        <>
-          {b.modal === "Settings" && (
-            <>
-              <b>Appearance</b>
-              <Appearance b={b} />
-              <Seg
-                help={settingsHelp.theme}
-                labels={["Light", "Dark"]}
-                value={p.dark ? "Dark" : "Light"}
-                set={(s) => patch({ dark: s === "Dark" })}
-              />
-              <Check
-                help={settingsHelp.record}
-                label="Keep session log on this PC"
-                on={p.record}
-                set={(record) => patch({ record })}
-              />
-              <Check
-                help={settingsHelp.backup}
-                label="Back up completed measurements"
-                on={p.autoBackup}
-                set={(autoBackup) => patch({ autoBackup })}
-              />
-              <span className="muted">
-                Stopped or interrupted measurements still save partial data when
-                available.
-              </span>
-              <Check
-                help={settingsHelp.autoUpdates}
-                label="Check GitHub for updates daily when idle"
-                on={p.autoUpdates}
-                set={(autoUpdates) => patch({ autoUpdates })}
-              />
-              <div className="rule" />
-            </>
-          )}
-          <Check
-            help={settingsHelp.markers}
-            label="Show point markers"
-            on={p.markers}
-            set={(markers) => patch({ markers })}
-          />
-          <Field label="Time view">
-            <TimeWindow value={p.lastN} change={(lastN) => patch({ lastN })} />
-          </Field>
-          <Field help={settingsHelp.refresh} label="Display refresh">
-            <select
-              value={p.refresh}
-              onChange={(e) => patch({ refresh: +e.target.value })}
-            >
-              {Array.from(new Set([100, 150, 250, 500, 1000, p.refresh])).map(
-                (n) => (
-                  <option key={n} value={n}>
-                    {n} ms
-                  </option>
-                ),
-              )}
-            </select>
-          </Field>
-          <p>
-            Display settings leave sampling and full-resolution CSV exports
-            unchanged.
-          </p>
-        </>
-      );
+      return <PlotOptions b={b} />;
     case "Log":
-      return (
-        <>
-          <div className="between">
-            <button
-              className="outline"
-              {...tip(settingsHelp.saveLog)}
-              disabled={!!b.active}
-              onClick={() =>
-                b.download("HappyMeasure-log.txt", b.log.join("\n"))
-              }
-            >
-              <Download />
-              Save log
-            </button>
-            <button {...tip(settingsHelp.clear)} onClick={() => b.setLog([])}>
-              Clear
-            </button>
-          </div>
-          <pre>{b.log.join("\n") || "No events recorded."}</pre>
-        </>
-      );
+      return <SessionLog b={b} />;
     default:
       return <About b={b} />;
   }
@@ -672,6 +473,7 @@ function Body({ b }: Props) {
 export function Dialogs({ b }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const hardware = b.modal === "Hardware" && !b.outputFault;
+  const Icon = pageIcon(b.modal);
   const held = (hardware && b.busy) || b.updates.installing;
   const close = () =>
     held
@@ -690,6 +492,7 @@ export function Dialogs({ b }: Props) {
     <dialog
       ref={ref}
       aria-label={hardware ? "Instrument setup" : b.modal}
+      data-page={Icon ? b.modal : undefined}
       className={hardware ? "instrumentDialog" : ""}
       onCancel={(e) => {
         e.preventDefault();
@@ -702,7 +505,14 @@ export function Dialogs({ b }: Props) {
       {b.modal && (
         <div className="dialogBody" key={b.modal}>
           <div className="between dialogHead">
-            {hardware ? <InstrumentHeading b={b} /> : <h2>{b.modal}</h2>}
+            {hardware ? (
+              <InstrumentHeading b={b} />
+            ) : (
+              <h2>
+                {Icon && <Icon aria-hidden="true" />}
+                {b.modal}
+              </h2>
+            )}
             <button
               aria-label="Close"
               {...tip(dataHelp.close)}
@@ -719,11 +529,11 @@ export function Dialogs({ b }: Props) {
               <div className="warning">{b.problem}</div>
             )}
           </div>
-          {b.active && (
+          {(b.active || b.starting) && (
             <div className="dialogStop">
               <button
                 className="danger"
-                {...tip(stopHelp({ active: true }))}
+                {...tip(stopHelp({ active: true, pending: !!b.starting }))}
                 onClick={() => b.control("stop")}
               >
                 <Square />

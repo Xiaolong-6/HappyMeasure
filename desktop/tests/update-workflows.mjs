@@ -89,6 +89,11 @@ export async function inspectUpdates(browser, url) {
       "repository",
       "https://github.com/Xiaolong-6/HappyMeasure",
     ],
+    [
+      "User guide",
+      "guide",
+      "https://github.com/Xiaolong-6/HappyMeasure/blob/main/docs/REACT_DESKTOP.md",
+    ],
     ["IV Fitter", "fitter", "https://xiaolong-6.github.io/HM-IV-Fitter/"],
     [
       "Map Reconstruction",
@@ -142,7 +147,7 @@ export async function inspectUpdates(browser, url) {
     await page.evaluate(() => {
       window.isTauri = true;
     });
-    assert.equal(count("open_project_link"), 3);
+    assert.equal(count("open_project_link"), links.length);
     assert.equal(page.url(), url);
     await panel.getByText("Release notes").click();
     assert.match(await panel.innerText(), /<em>Plain text<\/em>/);
@@ -240,6 +245,7 @@ export async function inspectUpdates(browser, url) {
     );
     await button("Cancel").click();
     await button("Settings").click();
+    await button("Updates").click();
     await page.getByLabel("Check GitHub for updates daily when idle").uncheck();
     await close();
     await page.evaluate(() => localStorage.removeItem("hm:lastUpdateCheck"));
@@ -249,6 +255,7 @@ export async function inspectUpdates(browser, url) {
     await page.waitForTimeout(1800);
     assert.equal(count("check_update"), before);
     await button("Settings").click();
+    await button("Updates").click();
     await page.getByLabel("Check GitHub for updates daily when idle").check();
     failCheck = true;
     await close();

@@ -21,7 +21,7 @@ from keith_ivt.services.serial_discovery import (
 )
 from keith_ivt.version import VERSION
 
-from . import storage
+from . import backup_history, storage
 from .transfer import CsvFrames, Upload, sample_page
 from .tools import diagnostic, migrate, updates
 from .config import MANUAL_OUTPUT_ISSUE, decode_config, preview
@@ -95,6 +95,7 @@ class Session:
         self._resolved: set[str] = set()
         self._upload: Upload | None = None
         self._pending_import: list[SweepResult] = []
+        self._batch_review = False
         self._pending_export: tuple[str, ...] = ()
 
     def _disconnect(self) -> None:
@@ -433,6 +434,10 @@ class Session:
             return {}
         if op == "backups":
             return {"names": storage.list_backups(self.folder)}
+        if op == "backup_summaries":
+            return {"items": backup_history.summaries(self.folder, msg.get("names"))}
+        if op == "backup_preview":
+            return backup_history.preview(self.folder, msg["name"])
         if op == "import_begin":
             self._discard_upload()
             self._pending_import = []
@@ -457,13 +462,19 @@ class Session:
                 self._discard_upload()
         if op in ("restore", "import", "import_finish"):
             self._pending_import = []
-            if op == "restore":
+            batch = op == "restore" and "names" in msg
+            if batch:
+                results = storage.restore_many(self.folder, msg["names"])
+            elif op == "restore":
                 results = storage.restore(self.folder, msg["name"])
             elif op == "import":
                 results = storage.import_csv(msg["csv"])
-            if msg.get("review") is True and self.runs:
-                matches = storage.duplicate_indices([r.result for r in self.runs.values()], results)
+            if msg.get("review") is True and (self.runs or batch):
+                matches = storage.duplicate_indices(
+                    [r.result for r in self.runs.values()], results, within_batch=batch
+                )
                 if matches:
+                    self._batch_review = batch
                     self._pending_import = results
                     return {"duplicates": len(matches), "runs": []}
             return self._register(results)
@@ -473,7 +484,9 @@ class Session:
                 return {"runs": []}
             if msg.get("action") == "skip":
                 matches = storage.duplicate_indices(
-                    [r.result for r in self.runs.values()], incoming
+                    [r.result for r in self.runs.values()],
+                    incoming,
+                    within_batch=self._batch_review,
                 )
                 incoming = [r for i, r in enumerate(incoming) if i not in matches]
             elif msg.get("action") != "keep":

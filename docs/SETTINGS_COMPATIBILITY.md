@@ -8,7 +8,7 @@ Keep the original folder and work from copies. Store the copies outside the appl
 
 | Earlier file | What to do |
 | --- | --- |
-| `config/settings.json` | Select **Settings → Import classic settings or presets…** and choose the JSON file. The default program appears as **Classic defaults**. |
+| `config/settings.json` | Select **Settings → Import → Import classic settings or presets…** and choose the JSON file. The default program appears as **Classic defaults**. |
 | `config/presets.json` | Use the same command for the named programs. Review the mode, limits, ranges, acquisition profile, timing and sequence before adding them. |
 | Saved CSV or a recovery file in `backups/auto/` | Use **Import CSV**. Check point count, units, recorded outcome and any warnings. Choose how to handle duplicates. **Restore** lists files in the current backup directory. |
 | Historical SQLite database | Use the source API `PersistentDatasetStore.read_archive(path)` for read-only inspection. The desktop import dialog accepts CSV. Missing historical metadata remains unknown. |

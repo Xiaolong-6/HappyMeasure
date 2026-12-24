@@ -34,6 +34,7 @@
   gap: 5px;
   height: 42px;
   border: 1px solid var(--edge);
+  background: var(--paper);
   padding: 0 8px;
   font: 520 11.5px var(--mono);
   color: var(--mid);
@@ -58,8 +59,15 @@
   color: var(--paper);
 }
 .cursorChips button[aria-pressed="true"] {
-  background: var(--paper);
-  border-color: color-mix(in srgb, var(--pin-color) 60%, var(--edge));
+  background: color-mix(in srgb, var(--pin-color) 6%, var(--paper));
+  border-color: color-mix(in srgb, var(--pin-color) 70%, var(--edge));
+  box-shadow: inset 2px 0 var(--pin-color);
+  color: var(--ink);
+}
+.cursorChips .pinIndex {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .pinValues {
   display: grid;
@@ -87,6 +95,11 @@
   gap: 4px;
   font-weight: 550;
   min-width: 0;
+}
+@container (min-width:1021px) {
+  .cursorDeltas span + span {
+    border-left: 1px solid var(--edge);
+  }
 }
 .cursorHelp {
   text-align: center;

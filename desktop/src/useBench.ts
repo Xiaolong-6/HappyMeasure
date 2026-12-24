@@ -23,7 +23,6 @@ import {
   defaults,
   load,
   loadPreferences,
-  loadSessionLog,
   normalize,
   num,
   palette,
@@ -46,6 +45,13 @@ import {
   type Launch,
 } from "./control";
 import type { PlotView } from "./TracePlot";
+import {
+  readEvents,
+  eventLimit,
+  type Category,
+  type Severity,
+  type LogEvent,
+} from "./events";
 import { Samples } from "./samples";
 import { loadTraces, upload } from "./transfers";
 
@@ -121,7 +127,8 @@ export function useBench() {
   const [output, setOutput] = useState<boolean | null>(null);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
-  const [log, setLog] = useState(loadSessionLog);
+  const [sessionKey] = useState(() => Date.now().toString(36));
+  const [log, setLog] = useState(() => readEvents(load<unknown>("log", [])));
   const [views, setViews] = useState<PlotView[]>(["Linear"]);
   const [plot, setPlot] = useState(true);
   const [setup, setSetup] = useState(true);
@@ -141,17 +148,33 @@ export function useBench() {
     open("");
   }
   const patch = (u: Partial<Config>) => setDraft((c) => editDraft(c, u));
-  const record = (s: string) =>
-    setLog((l) =>
-      [new Date().toLocaleTimeString("en-GB") + "   " + s, ...l].slice(0, 200),
-    );
-  const error = (e: unknown) => {
+  function record(
+    message: string,
+    category: Category = "App",
+    level: Severity = "Info",
+    run?: Trace,
+  ) {
+    const entry: LogEvent = {
+      at: new Date().toISOString(),
+      level,
+      category,
+      message,
+    };
+    if (run)
+      entry.trace = {
+        key: sessionKey + "-" + run.no,
+        no: run.no,
+        name: run.config.device_name,
+      };
+    setLog((l) => [entry, ...l].slice(0, eventLimit));
+  }
+  const error = (e: unknown, category: Category = "App", run?: Trace) => {
     const s = e instanceof Error ? e.message : String(e);
     setProblem(s);
-    record(s);
+    record(s, category, "Error", run);
   };
-  const say = (s: string) => {
-    record(s);
+  const say = (s: string, category: Category = "App", run?: Trace) => {
+    record(s, category, "Info", run);
     setNotice(s);
   };
   const change = (id: string, u: Partial<Trace>) =>
@@ -172,7 +195,11 @@ export function useBench() {
     window.addEventListener("hm-close-blocked", blocked);
     return () => window.removeEventListener("hm-close-blocked", blocked);
   }, []);
-  const guard = async (f: () => Promise<void>) => {
+  const guard = async (
+    f: () => Promise<void>,
+    category: Category = "App",
+    run?: Trace,
+  ) => {
     if (locked.current || pendingLaunch.current) return;
     locked.current = true;
     setBusy(true);
@@ -180,7 +207,11 @@ export function useBench() {
     try {
       await f();
     } catch (e) {
-      error(e);
+      error(
+        e,
+        String(e).includes("Output OFF unconfirmed") ? "Output" : category,
+        run,
+      );
       if (String(e).includes("Output OFF unconfirmed"))
         void reviewRecovery(true).catch(error);
     } finally {
@@ -266,7 +297,7 @@ export function useBench() {
       setOutput(false);
       setVerified(!conn.debug);
       open("");
-      record("Connected · " + conn.label);
+      record("Connected · " + conn.label, "Connection");
       if (!cfg.debug && consent && !next.autoVerify) {
         say(
           "Verified for this session. No stable instrument ID was available for automatic verification.",
@@ -294,15 +325,15 @@ export function useBench() {
         throw Error("Recover the interrupted trace before reconnecting.");
       if (profile?.autoVerify) remember(disarm(profile));
       await verify(cfg, consent);
-    });
+    }, "Connection");
   const disconnect = () =>
     guard(async () => {
       if (active) return;
       if (profile) remember(disarm(profile));
       setConnectionError("");
       await releaseDevice();
-      record("Disconnected");
-    });
+      record("Disconnected", "Connection");
+    }, "Connection");
   useEffect(() => {
     void guard(async () => {
       const probe =
@@ -327,6 +358,7 @@ export function useBench() {
           ? "Saved simulator model is unavailable. Select another model."
           : cfg.port +
             " is unavailable. Check the cable and use Detect COM, or choose another port.";
+        record(issue, "Connection", "Warning");
         setConnectionError(issue);
         open("Hardware");
         return;
@@ -339,7 +371,7 @@ export function useBench() {
         remember(disarm(saved));
         throw e;
       }
-    });
+    }, "Connection");
   }, []);
   useEffect(() => {
     let alive = true;
@@ -412,6 +444,7 @@ export function useBench() {
     const runId = run.id;
     const stop = new AbortController();
     stream.current = { id: runId, stop };
+    let lastOutput: boolean | undefined;
     let faults = 0,
       recovering = retry,
       stopConfirmed = false;
@@ -442,6 +475,21 @@ export function useBench() {
         const final = !["running", "paused", "stopping"].includes(b.state);
         const state =
           (final && more) || (!final && stopConfirmed) ? "stopping" : b.state;
+        // Only observed transitions are events. No per-sample logging or extra instrument queries.
+        if (typeof b.output === "boolean" && b.output !== lastOutput) {
+          lastOutput = b.output;
+          const stateLabel = run.config.debug
+            ? "Simulated output"
+            : b.outputVerified
+              ? "Verified output"
+              : "Reported output";
+          record(
+            stateLabel + (b.output ? " on" : " off"),
+            "Output",
+            "Info",
+            run,
+          );
+        }
         setOutput(b.output ?? null);
         setVerified(!!b.outputVerified);
         change(runId, {
@@ -474,7 +522,7 @@ export function useBench() {
             try {
               await call("disconnect");
             } catch (reason) {
-              error(reason);
+              error(reason, "Connection", run);
               await reviewRecovery().catch(error);
             }
           }
@@ -483,7 +531,11 @@ export function useBench() {
           setIncomplete(undefined);
           setActive("");
           if (recovering) {
-            say("Recovered trace " + run.no + " · " + num(b.count) + " points");
+            say(
+              "Recovered trace " + run.no + " · " + num(b.count) + " points",
+              "Measurement",
+              run,
+            );
             if (run.config.debug) setProblem("");
           }
           record(
@@ -493,25 +545,43 @@ export function useBench() {
               " · " +
               num(b.count) +
               " points",
+            "Measurement",
+            state === "error"
+              ? "Error"
+              : state === "stopped"
+                ? "Warning"
+                : "Info",
+            run,
           );
-          if (b.backupError) void reviewRecovery(true).catch(error);
+          if (b.backupError) {
+            record(b.backupError, "Backup", "Error", run);
+            void reviewRecovery(true).catch(error);
+          } else if (b.backupSaved)
+            record("Recovery copy saved", "Backup", "Info", run);
           if (b.error || state === "error") {
             if (!run.config.debug && b.output !== false) {
-              record(b.error || "Measurement failed");
+              record(b.error || "Measurement failed", "Output", "Error", run);
               setProblem(
                 "Check output at the instrument before reconnecting. See Log for details.",
               );
             } else
-              error(b.error || "Run failed. Check output at the instrument.");
+              error(
+                b.error || "Run failed. Check output at the instrument.",
+                "Measurement",
+                run,
+              );
           } else if (state === "stopped" && !b.count)
-            say("Stopped · no readings to save");
+            say("Stopped · no readings to save", "Measurement", run);
           else if (
             state === "stopped" &&
             b.backupSaved &&
             b.warning === "Acquisition stopped before completion."
           )
-            say("Stopped · partial trace saved");
-          else if (b.warning) error(b.warning);
+            say("Stopped · partial trace saved", "Backup", run);
+          else if (b.warning) {
+            setProblem(b.warning);
+            record(b.warning, "Measurement", "Warning", run);
+          }
           return;
         }
         await delay(
@@ -526,6 +596,8 @@ export function useBench() {
         if (faults === 1)
           error(
             "Measurement link interrupted. Check physical output. " + String(e),
+            "Output",
+            run,
           );
         if (
           !recovering &&
@@ -544,7 +616,7 @@ export function useBench() {
           stream.current = null;
           setIncomplete(run);
           setActive("");
-          error(message);
+          error(message, "Measurement", run);
           return;
         }
         await delay(250, stopping ? undefined : stop.signal);
@@ -611,7 +683,12 @@ export function useBench() {
         else if (views.length === 1 && views[0] === "Time")
           setViews(["Linear"]);
         fitSet((f) => f + 1);
-        record("Started · " + titleFor(config) + " · " + config.device_name);
+        record(
+          "Started · " + titleFor(config) + " · " + config.device_name,
+          "Measurement",
+          "Info",
+          run,
+        );
         void follow(run, recovering);
       }
       async function reconcile() {
@@ -625,6 +702,7 @@ export function useBench() {
             clearLaunch();
             error(
               "Start cancelled. Verify output and reconnect before starting.",
+              "Output",
             );
           }
         } catch {
@@ -633,6 +711,7 @@ export function useBench() {
           };
           error(
             "Stop unconfirmed. Verify physical output now. Press Stop to retry.",
+            "Output",
           );
         }
       }
@@ -664,10 +743,13 @@ export function useBench() {
           throw reason;
         }
         setDevice(undefined);
-        error("Stopping unconfirmed start. Verify output at the instrument.");
+        error(
+          "Stopping unconfirmed start. Verify output at the instrument.",
+          "Output",
+        );
         await reconcile();
       }
-    });
+    }, "Measurement");
   const control = async (op: string, args: Record<string, unknown> = {}) => {
     if (op === "stop" && pendingLaunch.current) {
       pendingLaunch.current();
@@ -681,19 +763,19 @@ export function useBench() {
       setOutput(null);
       setVerified(false);
       change(active, { state: "stopping", pausePending: false });
-      record("Requested stop");
+      record("Requested stop", "Measurement", "Info", current);
       return;
     }
     try {
       await bounded(call(op, { runId: active, ...args }), 2200);
-      record("Requested " + op);
+      record("Requested " + op, "Measurement", "Info", current);
     } catch (e) {
-      error(e);
+      error(e, "Measurement", current);
     }
   };
   const ingest = (
     op: "import" | "restore" | "resolve_import",
-    args: { file?: File; name?: string; action?: string },
+    args: { file?: File; name?: string; names?: string[]; action?: string },
   ) =>
     guard(async () => {
       if (active) return;
@@ -711,7 +793,7 @@ export function useBench() {
       }
       if (op === "resolve_import" && !list.length) {
         open("");
-        if (args.action === "skip") say("Skipped duplicate traces");
+        if (args.action === "skip") say("Skipped duplicate traces", "Files");
         return;
       }
       const received: Trace[] = [];
@@ -747,8 +829,12 @@ export function useBench() {
       setViews([received[0].config.sweep_kind === "TIME" ? "Time" : "Linear"]);
       open("");
       fitSet((f) => f + 1);
-      say("Loaded " + received.length + " trace(s)");
-    });
+      say(
+        "Loaded " + received.length + " trace(s)",
+        "Files",
+        received.length === 1 ? received[0] : undefined,
+      );
+    }, "Files");
   const remove = (runId: string) =>
     guard(async () => {
       if (active) return;
@@ -763,50 +849,73 @@ export function useBench() {
   async function download(name: string, data: string | Blob) {
     try {
       if (await saveFile(name, data)) {
-        say("Saved " + name);
+        say("Saved " + name, "Files");
         return true;
       }
     } catch (e) {
-      error(e);
+      error(e, "Files");
     }
   }
   const csv = (items: Trace[]) =>
-    guard(async () => {
-      if (active || !items.length) return;
-      if (items.some((t) => t.recovering))
-        throw Error("Recover the interrupted trace before exporting it.");
-      const runIds = items.map((t) => t.id);
-      const name =
-        "HappyMeasure-" + (items.length > 1 ? "traces" : items[0].no) + ".csv";
-      if (await saveCsv(name, runIds)) {
-        say("Saved " + name);
-        setRuns((list) =>
-          list.map((t) =>
-            runIds.includes(t.id) ? { ...t, exported: true } : t,
-          ),
-        );
-        await call("export_saved", { runIds });
-        items.forEach((t) => change(t.id, { backupError: "" }));
-        await reviewRecovery();
-      }
-    });
+    guard(
+      async () => {
+        if (active || !items.length) return;
+        if (items.some((t) => t.recovering))
+          throw Error("Recover the interrupted trace before exporting it.");
+        const runIds = items.map((t) => t.id);
+        const name =
+          "HappyMeasure-" +
+          (items.length > 1 ? "traces" : items[0].no) +
+          ".csv";
+        if (await saveCsv(name, runIds)) {
+          say(
+            "Saved " + name,
+            "Files",
+            items.length === 1 ? items[0] : undefined,
+          );
+          setRuns((list) =>
+            list.map((t) =>
+              runIds.includes(t.id) ? { ...t, exported: true } : t,
+            ),
+          );
+          await call("export_saved", { runIds });
+          items.forEach((t) => change(t.id, { backupError: "" }));
+          await reviewRecovery();
+        }
+      },
+      "Files",
+      items.length === 1 ? items[0] : undefined,
+    );
   const discardUnsaved = (runId: string) =>
     guard(async () => {
       await call("discard_unsaved", { runId, confirmed: true });
       await reviewRecovery();
-      record("Confirmed close without saving trace " + runId);
+      record(
+        "Confirmed close without saving",
+        "Backup",
+        "Warning",
+        runs.find((t) => t.id === runId),
+      );
     });
   const retryBackup = (runId: string) =>
-    guard(async () => {
-      await call("backup", { runId });
-      change(runId, { backupError: "", backedUp: true });
-      await reviewRecovery();
-      say("Recovery copy saved");
-    });
+    guard(
+      async () => {
+        await call("backup", { runId });
+        change(runId, { backupError: "", backedUp: true });
+        await reviewRecovery();
+        say(
+          "Recovery copy saved",
+          "Backup",
+          runs.find((t) => t.id === runId),
+        );
+      },
+      "Backup",
+      runs.find((t) => t.id === runId),
+    );
   const acknowledgeOff = () =>
     guard(async () => {
       await call("verified_by_operator", { confirmed: true });
-      record("Operator recorded output OFF at instrument");
+      record("Operator recorded output OFF at instrument", "Output");
       setProblem("");
       await reviewRecovery();
     });

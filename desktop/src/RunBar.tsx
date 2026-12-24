@@ -1,6 +1,14 @@
 import { tip } from "./help/tip";
 import { runHelp, startHelp, pauseHelp, stopHelp } from "./help/actions";
-import { Pause, Play, RefreshCcw, ShieldAlert, Square } from "lucide-react";
+import {
+  Activity,
+  Timer,
+  Pause,
+  Play,
+  RefreshCcw,
+  ShieldAlert,
+  Square,
+} from "lucide-react";
 import {
   estimate,
   fmt,
@@ -42,7 +50,7 @@ function DraftSummary({ b }: { b: Bench }) {
   return (
     <div className="summary programSummary">
       <div>
-        <label>Program</label>
+        <Activity aria-hidden />
         <b title={label}>{label}</b>
       </div>
       <div>
@@ -50,8 +58,10 @@ function DraftSummary({ b }: { b: Bench }) {
         <b>{fmt(c.compliance, measure(c))}</b>
       </div>
       <div>
-        <label>Plan</label>
-        <b>{b.preview ? schedule : "Checking…"}</b>
+        <Timer aria-hidden />
+        <b title={b.preview ? schedule : undefined}>
+          {b.preview ? schedule : "Checking…"}
+        </b>
       </div>
     </div>
   );

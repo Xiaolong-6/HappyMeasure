@@ -58,10 +58,34 @@ def list_backups(folder: Path) -> list[str]:
     )
 
 
+def backup_paths(folder: Path, names: object) -> list[Path]:
+    """Only completed local backup names, never a path supplied by the UI."""
+    if (
+        not isinstance(names, list)
+        or not 1 <= len(names) <= 24
+        or not all(isinstance(name, str) for name in names)
+        or len(set(names)) != len(names)
+    ):
+        raise ValueError("Select between 1 and 24 distinct backups.")
+    if not set(names).issubset(list_backups(folder)):
+        raise ValueError("Select an existing automatic backup. Refresh the list.")
+    return [folder / name for name in names]
+
+
 def restore(folder: Path, name: str) -> list[SweepResult]:
-    if name not in list_backups(folder):
-        raise ValueError("Select an existing automatic backup.")
-    return read_csv(folder / name)
+    (path,) = backup_paths(folder, [name])
+    return read_csv(path)
+
+
+def restore_many(folder: Path, names: object) -> list[SweepResult]:
+    # Validate the entire selection before Session can register any rows.
+    results = []
+    for path in backup_paths(folder, names):
+        try:
+            results.extend(read_csv(path))
+        except (OSError, ValueError, OverflowError, RecursionError) as exc:
+            raise ValueError(f"Cannot restore {path.name}. Check the CSV and try again.") from exc
+    return results
 
 
 def trace_identity(result: SweepResult) -> str:
@@ -69,16 +93,23 @@ def trace_identity(result: SweepResult) -> str:
     return record_identity(result)
 
 
-def duplicate_indices(existing: list[SweepResult], incoming: list[SweepResult]) -> set[int]:
+def duplicate_indices(
+    existing: list[SweepResult], incoming: list[SweepResult], *, within_batch: bool = False
+) -> set[int]:
     """Only records of equal length can match. Avoid scanning unrelated large traces."""
     lengths = {len(r.points) for r in incoming}
-    lengths.intersection_update(len(r.points) for r in existing)
+    if not within_batch:
+        lengths.intersection_update(len(r.points) for r in existing)
     known = {(len(r.points), trace_identity(r)) for r in existing if len(r.points) in lengths}
-    return {
-        index
-        for index, result in enumerate(incoming)
-        if len(result.points) in lengths and (len(result.points), trace_identity(result)) in known
-    }
+    matches = set()
+    for index, result in enumerate(incoming):
+        if len(result.points) in lengths:
+            key = (len(result.points), trace_identity(result))
+            if key in known:
+                matches.add(index)
+            elif within_batch:
+                known.add(key)
+    return matches
 
 
 def export_csv(results: list[SweepResult]) -> str:

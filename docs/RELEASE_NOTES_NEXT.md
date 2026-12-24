@@ -1,4 +1,13 @@
-# HappyMeasure 1.2b30
+# HappyMeasure 1.2b31
+
+## Desktop workspace
+
+- Review the selected trace above the plot and check the next run below it. Dense Time plots show measured extrema while preserving original cursor indices and CSV rows.
+- Search, duplicate, rename and compare presets before loading. Preview backups, filter by device and date and restore up to 24 files together with duplicate review.
+- Search events by severity, category and trace. Copy individual details or save the complete retained log. Earlier plain-text entries remain readable.
+- Find appearance, startup, plot, backup, update and migration controls under Settings. About brings together version, updates, the user guide, GitHub and the two web tools.
+
+## Classic compatibility
 
 Classic imports now list valid programs separately from skipped entries and show why each entry was skipped. Large Adaptive tables load without copying redundant Logic text. The desktop engine rejects legacy manual output requests. Archived readings remain available for review and export.
 

@@ -76,6 +76,13 @@ aside.editor {
   color: var(--ink);
   line-height: 1.55;
 }
+.draftChanges[data-matched="true"] button.between {
+  height: 34px;
+}
+.draftChanges button.between strong svg {
+  color: var(--teal);
+  margin-right: 4px;
+}
 .draftChanges button.between small {
   color: var(--mid);
   font-size: 11.5px;

@@ -423,12 +423,6 @@ export function savePresets(items: Preset[]) {
 export function loadPreferences() {
   return normalizePreferences(load<unknown>("prefs", null));
 }
-export function loadSessionLog(): string[] {
-  const log = load<unknown>("log", []);
-  return Array.isArray(log)
-    ? log.filter((line) => typeof line === "string").slice(0, 200)
-    : [];
-}
 export function load<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem("hm:" + key) || "null") ?? fallback;

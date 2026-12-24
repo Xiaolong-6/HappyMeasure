@@ -1,3 +1,6 @@
+import { checkRestore } from "./restore-workflows.mjs";
+import { checkMenuPages } from "./menu-workflows.mjs";
+import { checkPresets } from "./preset-workflows.mjs";
 import { inspectUpdates } from "./update-workflows.mjs";
 import { inspectTooltips } from "./tooltip-workflows.mjs";
 import { inspectUnsaved } from "./recovery-workflows.mjs";
@@ -596,9 +599,13 @@ async function workflows() {
     (await ui(".trace-table tbody .storage").innerText()) === "Imported",
     "Missing import source",
   );
+  stage = "Backup browser";
+  await checkRestore(page);
   stage = "Restore backup";
   await nav("Restore");
-  await ui("dialog[open] button.listItem").click();
+  await page
+    .getByRole("button", { name: "Restore trace", exact: true })
+    .click();
   await button("dialog", /Keep copies/).click();
   await checkRows(3);
   check((await count()) === 21, "Wrong restore count");
@@ -610,7 +617,7 @@ async function workflows() {
   await page.evaluate(() => localStorage.setItem("hm:presets", "{}"));
   await nav("Presets");
   await page.getByText(/Some presets could not be read/).waitFor();
-  await ui("dialog input").fill("Short sweep");
+  await page.getByLabel("Preset name", { exact: true }).fill("Short sweep");
   await button("dialog", /Save current/).click();
   await close();
   await fill(/^Step$/, "5 mV");
@@ -633,6 +640,8 @@ async function workflows() {
     (await field(/^Comment$/).inputValue()) === "23 °C, before anneal",
     "Preset lost comment",
   );
+  stage = "Preset manager";
+  await checkPresets(page);
   stage = "Current source / dark";
   await ui(".editor select").selectOption("CURR");
   await button(".modes", /^Adaptive$/).click();
@@ -669,7 +678,9 @@ async function workflows() {
   await setWiring("Rear", "2-wire");
   const beforeCopy = await rows();
   await nav("Restore");
-  await ui("dialog[open] button.listItem").click();
+  await page
+    .getByRole("button", { name: "Restore trace", exact: true })
+    .click();
   await button("dialog", /Keep copies/).click();
   await checkRows(beforeCopy + 1);
   await ui('[data-tip="Trace actions"]').click();
@@ -728,6 +739,7 @@ async function workflows() {
   await page.setViewportSize(viewport);
   stage = "Classic settings review";
   await nav("Settings");
+  await button("dialog", /^Import$/).click();
   await button("dialog", /Import classic/).click();
   await ui('dialog input[type="file"]').setInputFiles(
     join(desktop, "..", "tests", "fixtures", "classic-settings.json"),
@@ -741,6 +753,7 @@ async function workflows() {
   );
   stage = "Mixed preset review";
   await nav("Settings");
+  await button("dialog", /^Import$/).click();
   await button("dialog", /Import classic/).click();
   await checkClassicReview(page);
   await close();
@@ -887,7 +900,9 @@ async function workflows() {
   const n = await rows(),
     stopped = run.count;
   await nav("Restore");
-  await ui("dialog[open] button.listItem").click();
+  await page
+    .getByRole("button", { name: "Restore trace", exact: true })
+    .click();
   await button("dialog", /Keep copies/).click();
   await checkRows(n + 1);
   check(
@@ -984,6 +999,7 @@ async function workflows() {
     "recovery resolved",
   );
   if (failure) throw failure;
+  await checkMenuPages(page);
   console.log(
     "HM_WORKFLOWS_OK interrupted polls, stop retry, adaptive drafts, plot integrity, panel, drafts, migration, five plots, Escape, zero stop, failed close, Save As, duplicate review, SI units, presets, import, recovery, current source, Custom, resize",
   );

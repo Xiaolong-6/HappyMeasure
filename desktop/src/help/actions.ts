@@ -6,10 +6,10 @@ const commands = {
   Plot: "Hide the side panel to give the chart more room. Choose Setup to bring the panel back.",
   Setup: "Show or hide the program editor next to the chart.",
   Presets:
-    "Save a program or load one into the next run. The current connection stays in place.",
+    "Find, compare and save programs for the next run. Loading preserves the current connection and wiring.",
   Restore:
-    "Open a local recovery copy or import a CSV as a new trace. Your next program stays unchanged.",
-  Log: "Review recent connections, run events and warnings. Use CSV export for sample data.",
+    "Review backups, restore selected traces or import CSV. Your next program stays unchanged.",
+  Log: "Filter recent events by severity, category or trace. Use CSV export for sample data.",
   Settings:
     "Choose display, log and backup preferences or import classic presets.",
   About:
@@ -31,6 +31,10 @@ export function commandHelp(
 }
 
 export const projectHelp = {
+  guide: hint(
+    "User guide",
+    "Open the desktop measurement guide on GitHub in your default browser.",
+  ),
   repository: hint(
     "GitHub repository",
     "Open the HappyMeasure source code and documentation in your browser.",
@@ -370,11 +374,11 @@ export const settingsHelp = {
   ),
   saveLog: hint(
     "Save log",
-    "Write recent session events to a text file. Use Export to save trace data.",
+    "Save all retained events, including filtered rows. New timestamps in the text file use UTC.",
   ),
   clear: hint(
     "Clear log",
-    "Remove current session events. Recorded measurements and CSV files stay intact.",
+    "Confirm before removing all retained events, including hidden ones. Measurements and files stay intact.",
   ),
 };
 
@@ -429,7 +433,7 @@ export const dataHelp = {
   ),
   delete: hint(
     "Delete preset",
-    "Remove this preset immediately. Existing traces stay in the session.",
+    "Review and confirm removal. Existing traces stay in the session.",
   ),
   refresh: hint(
     "Refresh backups",
