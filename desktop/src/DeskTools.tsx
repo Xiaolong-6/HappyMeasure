@@ -171,8 +171,7 @@ export function Diagnostic({ b, c }: Props & { c: Config }) {
       <summary>Hardware diagnostics</summary>
       {b.device ? (
         <p>
-          Disconnect the current session first, then reopen Hardware and select
-          the serial port.
+          Disconnect the current session first, then select the serial port.
         </p>
       ) : (
         <>

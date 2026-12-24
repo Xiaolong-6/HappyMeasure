@@ -1,11 +1,11 @@
 import {
   Appearance,
   Classic,
-  Diagnostic,
   Duplicates,
   Recovery,
   Updates,
 } from "./DeskTools";
+import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { TimeWindow } from "./PlotStatus";
 import { CompareSettings } from "./CompareSettings";
 import { openPanel } from "./panel";
@@ -18,7 +18,6 @@ import {
   Check as Tick,
   Download,
   FileText,
-  PlugZap,
   RefreshCw,
   Save,
   Square,
@@ -52,153 +51,6 @@ import {
 } from "./model";
 import type { Bench } from "./useBench";
 type Props = { b: Bench };
-function Wiring({ c }: { c: Config }) {
-  return (
-    <div className="wiring">
-      <span>SMU</span>
-      <svg
-        viewBox="0 0 300 94"
-        height="94"
-        width="100%"
-        aria-label="Requested terminal wiring"
-      >
-        {["HI", "LO"].map((s, i) => (
-          <g key={s} transform={i ? "translate(0 94) scale(1 -1)" : ""}>
-            <path d="M0 19H300" stroke="currentColor" strokeWidth="2" />
-            <circle cx="284" cy="19" r="3" fill="currentColor" />
-            {c.sense_mode === "4W" && (
-              <path
-                d="M0 36H284V19"
-                stroke="currentColor"
-                strokeDasharray="5 3"
-                fill="none"
-              />
-            )}
-            <g
-              transform={i ? "translate(0 94) scale(1 -1)" : ""}
-              fill="currentColor"
-              fontSize="11"
-              textAnchor="middle"
-            >
-              <text x="150" y={i ? 89 : 13}>
-                Force {s}
-              </text>
-              {c.sense_mode === "4W" && (
-                <text x="150" y={i ? 54 : 32}>
-                  Sense {s}
-                </text>
-              )}
-            </g>
-          </g>
-        ))}
-      </svg>
-      <span>DUT</span>
-    </div>
-  );
-}
-function Hardware({ b }: Props) {
-  const [cfg, edit] = useState(b.draft);
-  const patch = (u: Partial<Config>) => edit((c) => ({ ...c, ...u }));
-  async function ports() {
-    try {
-      const result = await call<{ ports: string[] }>("ports");
-      b.infoSet({ ...b.info, ...result });
-    } catch (e) {
-      b.error(e);
-    }
-  }
-  return (
-    <>
-      <Seg
-        labels={["Simulator", "Serial instrument"]}
-        value={cfg.debug ? "Simulator" : "Serial instrument"}
-        set={(s) => patch({ debug: s === "Simulator" })}
-      />
-      {cfg.debug ? (
-        <Field label="Simulator model">
-          <select
-            aria-label="Simulator model"
-            value={cfg.debug_model}
-            onChange={(e) => patch({ debug_model: e.target.value })}
-          >
-            {b.info.models.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </Field>
-      ) : (
-        <>
-          <div className="pair">
-            <Field label="Serial port">
-              <select
-                value={cfg.port}
-                onChange={(e) => patch({ port: e.target.value })}
-              >
-                <option value="">Select a port</option>
-                {b.info.ports.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Baud rate">
-              <select
-                value={cfg.baud_rate}
-                onChange={(e) => patch({ baud_rate: +e.target.value })}
-              >
-                {[9600, 19200, 38400, 57600].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="between">
-            <span className="muted">Detect lists ports only.</span>
-            <button className="outline" onClick={ports}>
-              <RefreshCw />
-              Detect COM
-            </button>
-          </div>
-          <Diagnostic key={cfg.port + ":" + cfg.baud_rate} b={b} c={cfg} />
-        </>
-      )}
-      <div className="pair">
-        <Field label="Terminals">
-          <Seg
-            labels={["Front", "Rear"]}
-            value={cfg.terminal === "REAR" ? "Rear" : "Front"}
-            set={(s) => patch({ terminal: s === "Rear" ? "REAR" : "FRON" })}
-          />
-        </Field>
-        <Field label="Sensing">
-          <Seg
-            labels={["2-wire", "4-wire"]}
-            value={cfg.sense_mode === "2W" ? "2-wire" : "4-wire"}
-            set={(s) => patch({ sense_mode: s[0] + "W" })}
-          />
-        </Field>
-      </div>
-      <Wiring c={cfg} />
-      <span className="muted">Requested wiring · {wire(cfg)}</span>
-      <div className="between">
-        <button
-          className="outline"
-          disabled={!b.device || b.busy}
-          onClick={b.disconnect}
-        >
-          Disconnect
-        </button>
-        <button
-          className="primary connect"
-          disabled={b.busy || (!cfg.debug && !cfg.port)}
-          onClick={() => b.connect(cfg)}
-        >
-          <PlugZap />
-          Connect
-        </button>
-      </div>
-    </>
-  );
-}
 function Details({
   c,
   plan,
@@ -636,7 +488,7 @@ function Body({ b }: Props) {
     case "Import review":
       return <Duplicates b={b} />;
     case "Hardware":
-      return b.outputFault ? <Recovery b={b} /> : <Hardware b={b} />;
+      return b.outputFault ? <Recovery b={b} /> : <InstrumentSetup b={b} />;
     case "Details":
       return (
         <>
@@ -836,10 +688,13 @@ function Body({ b }: Props) {
 }
 export function Dialogs({ b }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const hardware = b.modal === "Hardware" && !b.outputFault;
   const close = () =>
-    b.modal === "Import review"
-      ? void b.ingest("resolve_import", { action: "cancel" })
-      : b.open("");
+    hardware && b.busy
+      ? undefined
+      : b.modal === "Import review"
+        ? void b.ingest("resolve_import", { action: "cancel" })
+        : b.open("");
   useEffect(() => {
     const d = ref.current!;
     if (b.modal) {
@@ -850,7 +705,8 @@ export function Dialogs({ b }: Props) {
   return (
     <dialog
       ref={ref}
-      aria-label={b.modal}
+      aria-label={hardware ? "Instrument setup" : b.modal}
+      className={hardware ? "instrumentDialog" : ""}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -862,15 +718,17 @@ export function Dialogs({ b }: Props) {
       {b.modal && (
         <div className="dialogBody" key={b.modal}>
           <div className="between dialogHead">
-            <h2>{b.modal}</h2>
-            <button title="Close" onClick={close}>
+            {hardware ? <InstrumentHeading b={b} /> : <h2>{b.modal}</h2>}
+            <button title="Close" disabled={hardware && b.busy} onClick={close}>
               <X />
             </button>
           </div>
           <div className="stack content">
             <Body b={b} />
             {b.loading && <strong role="status">{b.loading}</strong>}
-            {b.problem && <div className="warning">{b.problem}</div>}
+            {b.problem && (!hardware || b.problem !== b.connectionError) && (
+              <div className="warning">{b.problem}</div>
+            )}
           </div>
           {b.active && (
             <div className="dialogStop">

@@ -6,7 +6,9 @@ Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the applica
 
 The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
 
-The current development identity is **1.2b18**. Public prerelease **v1.2b** is published and immutable; post-release development has resumed under the normal per-commit beta-serial policy. See `docs/VERSIONING.md`.
+The current development identity is **1.2b19**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
+
+On first launch the React desktop opens **Instrument setup**. Choose **Use simulator** to explore the preview. For a serial instrument, confirm the port, baud rate, terminals and sensing, then choose **Verify & continue**. Verification checks identity and output state without enabling output. [Startup verification](docs/REACT_DESKTOP.md#start-on-windows) is optional for recognized devices. Every physical run still requires a separate output review.
 
 ## Web project hub
 

@@ -1,3 +1,12 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  readProfile,
+  routing,
+  disarm,
+  storeProfile,
+  verifiedProfile,
+  type InstrumentProfile,
+} from "./instrumentProfile";
 import { useEffect, useRef, useState } from "react";
 import {
   append,
@@ -169,7 +178,75 @@ export function useBench() {
     const id = setTimeout(() => setNotice(""), 3500);
     return () => clearTimeout(id);
   }, [notice]);
-  const connect = (cfg: Config) =>
+  const [profile, setProfile] = useState<InstrumentProfile>();
+  const [connectionError, setConnectionError] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [packageTest, setPackageTest] = useState(false);
+  function remember(next: InstrumentProfile) {
+    setProfile(next);
+    if (!storeProfile(next)) {
+      error(
+        "Instrument preference could not be saved. Check the startup selection next time.",
+      );
+    }
+  }
+  async function releaseDevice() {
+    setDevice(undefined);
+    setOutput(null);
+    setVerified(false);
+    await call("disconnect");
+  }
+  // An explicit choice and an automatic check share the same engine gate.
+  // Never authorize an automatic request on the basis of COM alone.
+  async function verify(
+    cfg: Config,
+    consent: boolean,
+    expectedIdentity?: string,
+    probe = false,
+  ) {
+    setVerifying(true);
+    setConnectionError("");
+    try {
+      if (device) await releaseDevice();
+      const conn = await call<Connection>("connect", {
+        config: normalize({ ...defaults, ...routing(cfg) }),
+        ...(expectedIdentity ? { autoVerify: true, expectedIdentity } : {}),
+      });
+      if (
+        conn.debug !== cfg.debug ||
+        (expectedIdentity && conn.identityKey !== expectedIdentity)
+      ) {
+        await releaseDevice();
+        throw Error(
+          "The returned instrument does not match the saved target. Verify it manually.",
+        );
+      }
+      const next = verifiedProfile(cfg, conn, consent);
+      if (!probe) remember(next);
+      setDraft((old) => ({ ...old, ...routing(cfg) }));
+      setBaseline((old) => ({ ...old, ...routing(cfg) }));
+      setDevice(conn);
+      setOutput(false);
+      setVerified(!conn.debug);
+      open("");
+      record("Connected · " + conn.label);
+      if (!cfg.debug && consent && !next.autoVerify) {
+        say(
+          "Verified for this session. No stable instrument ID was available for automatic verification.",
+        );
+      }
+    } catch (e) {
+      setDevice(undefined);
+      setOutput(null);
+      setVerified(false);
+      setConnectionError(e instanceof Error ? e.message : String(e));
+      open("Hardware");
+      throw e;
+    } finally {
+      setVerifying(false);
+    }
+  }
+  const connect = (cfg: Config, consent: boolean) =>
     guard(async () => {
       if (active) return;
       if (outputFault) {
@@ -178,42 +255,54 @@ export function useBench() {
       }
       if (incomplete)
         throw Error("Recover the interrupted trace before reconnecting.");
-      if (device) {
-        setDevice(undefined);
-        setOutput(null);
-        await call("disconnect");
-      }
-      const conn = await call<Connection>("connect", {
-        config: normalize(cfg),
-      });
-      setDraft(cfg);
-      setBaseline(cfg);
-      setBaselineOrigin(origin);
-      setDevice(conn);
-      setOutput(false);
-      setVerified(!conn.debug);
-      open("");
-      record("Connected · " + conn.label);
+      if (profile?.autoVerify) remember(disarm(profile));
+      await verify(cfg, consent);
     });
   const disconnect = () =>
     guard(async () => {
       if (active) return;
-      setDevice(undefined);
-      setOutput(null);
-      await call("disconnect");
-      open("");
+      if (profile) remember(disarm(profile));
+      setConnectionError("");
+      await releaseDevice();
       record("Disconnected");
     });
   useEffect(() => {
-    call<DeviceInfo>("hello")
-      .then((d) => {
-        infoSet(d);
-        return connect(defaults);
-      })
-      .catch((e) => {
-        setBusy(false);
-        error(e);
-      });
+    void guard(async () => {
+      const probe =
+        !import.meta.env.DEV && (await invoke<boolean>("desktop_ready"));
+      setPackageTest(probe);
+      const data = await call<DeviceInfo>("hello");
+      infoSet(data);
+      if (probe) return verify(defaults, false, undefined, true);
+      const saved = readProfile(load<unknown>("instrument", null));
+      const choice = saved ? routing(saved) : { debug: false };
+      const cfg = { ...defaults, ...choice };
+      setDraft(cfg);
+      setBaseline(cfg);
+      setProfile(saved);
+      if (!saved) return open("Hardware");
+      if (
+        cfg.debug
+          ? !data.models.includes(cfg.debug_model)
+          : !data.ports.includes(cfg.port)
+      ) {
+        const issue = cfg.debug
+          ? "Saved simulator model is unavailable. Select another model."
+          : cfg.port +
+            " is unavailable. Check the cable and use Detect COM, or choose another port.";
+        setConnectionError(issue);
+        open("Hardware");
+        return;
+      }
+      if (!saved.autoVerify) return open("Hardware");
+      try {
+        await verify(cfg, true, saved.identityKey);
+      } catch (e) {
+        // Do not repeatedly query a device that failed identity or OFF checks.
+        remember(disarm(saved));
+        throw e;
+      }
+    });
   }, []);
   useEffect(() => {
     let alive = true;
@@ -636,6 +725,11 @@ export function useBench() {
     error,
     say,
     change,
+    profile,
+    connectionError,
+    setConnectionError,
+    verifying,
+    packageTest,
     connect,
     disconnect,
     start,

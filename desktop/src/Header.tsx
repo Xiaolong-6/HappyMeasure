@@ -172,19 +172,23 @@ export function Header({ b }: { b: Bench }) {
       </div>
       <button
         className="hardware"
-        title="Hardware"
-        aria-label="Hardware"
+        title={b.device?.label ?? "Instrument setup"}
+        aria-label={"Instrument setup · " + (b.device?.label ?? "Disconnected")}
         onClick={() => b.open(b.outputFault ? "Recovery" : "Hardware")}
         disabled={!!b.active || b.busy || !!b.incomplete || b.outputFault}
       >
         {b.device ? <PlugZap /> : <Unplug />}
-        {b.outputFault
-          ? "Disconnected"
-          : !b.device
-            ? "Connect"
-            : b.device.debug
-              ? "Simulator"
-              : b.config.port}
+        {b.outputFault ? (
+          "Disconnected"
+        ) : b.verifying ? (
+          "Verifying…"
+        ) : !b.device ? (
+          "Set up instrument"
+        ) : b.device.debug ? (
+          "Simulator"
+        ) : (
+          <span className="meterName">{b.device.label}</span>
+        )}
         <ChevronDown />
       </button>
       <button

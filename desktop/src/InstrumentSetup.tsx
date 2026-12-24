@@ -1,0 +1,295 @@
+import { useState } from "react";
+import {
+  CheckCircle2,
+  Cable,
+  FlaskConical,
+  RefreshCw,
+  ShieldCheck,
+  Unplug,
+} from "lucide-react";
+import { call } from "./bridge";
+import { Diagnostic } from "./DeskTools";
+import { Check, Field, Seg } from "./Setup";
+import { baudRates } from "./instrumentProfile";
+import { defaults, type Config } from "./model";
+import type { Bench } from "./useBench";
+import "./instrumentSetup.css";
+
+export function Wiring({
+  c,
+  compact = false,
+}: {
+  c: Config;
+  compact?: boolean;
+}) {
+  const height = compact ? 112 : 94;
+  const sense = compact ? 44 : 36;
+  return (
+    <div className="wiring">
+      <span>SMU</span>
+      <svg
+        viewBox={"0 0 300 " + height}
+        height="94"
+        width="100%"
+        aria-label="Requested terminal wiring"
+      >
+        {["HI", "LO"].map((s, i) => {
+          const y = (v: number) => (i ? height - v : v);
+          return (
+            <g key={s} fill="currentColor" fontSize="11" textAnchor="middle">
+              <path
+                d={"M0 " + y(19) + "H300"}
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+              <circle cx="284" cy={y(19)} r="3" />
+              <text x="150" y={compact ? y(19) + 5 : i ? 89 : 13}>
+                Force {s}
+              </text>
+              {c.sense_mode === "4W" && (
+                <>
+                  <path
+                    d={"M0 " + y(sense) + "H284V" + y(19)}
+                    stroke="currentColor"
+                    strokeDasharray="5 3"
+                    fill="none"
+                  />
+                  <text x="150" y={compact ? y(sense) + 5 : i ? 54 : 32}>
+                    Sense {s}
+                  </text>
+                </>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <span>DUT</span>
+    </div>
+  );
+}
+
+export function InstrumentSetup({ b }: { b: Bench }) {
+  const [cfg, edit] = useState(b.draft);
+  const [allow, setAllow] = useState(
+    !!b.profile?.autoVerify && !b.profile.debug,
+  );
+  const patch = (change: Partial<Config>) => {
+    if (
+      change.port !== undefined ||
+      change.baud_rate !== undefined ||
+      (change.debug !== undefined && change.debug !== cfg.debug)
+    )
+      setAllow(false);
+    edit((old) => ({ ...old, ...change }));
+    b.setConnectionError("");
+    b.setProblem("");
+  };
+  const simulators = b.info.models;
+  const model = simulators.includes(cfg.debug_model)
+    ? cfg.debug_model
+    : simulators.includes(defaults.debug_model)
+      ? defaults.debug_model
+      : simulators[0];
+  const chooseSimulator = () =>
+    b.connect({ ...cfg, debug: true, debug_model: model }, false);
+  const present = b.info.ports.includes(cfg.port);
+  const detect = () =>
+    b.guard(async () => {
+      const data = await call<{ ports: string[] }>("ports");
+      b.infoSet({ ...b.info, ports: data.ports });
+      b.setConnectionError(
+        cfg.port && !data.ports.includes(cfg.port)
+          ? cfg.port +
+              " is unavailable. Check the cable or select a different port."
+          : "",
+      );
+    });
+  return (
+    <div className="instrumentSetup">
+      {b.connectionError && (
+        <div role="alert" className="warning connectionError">
+          {b.connectionError}
+        </div>
+      )}
+      <fieldset disabled={b.busy}>
+        <section className="targetSetup">
+          <Seg
+            labels={["Serial instrument", "Simulator"]}
+            value={cfg.debug ? "Simulator" : "Serial instrument"}
+            set={(s) => patch({ debug: s === "Simulator" })}
+          />
+          {cfg.debug ? (
+            <>
+              <Field label="Simulator model">
+                <select
+                  aria-label="Simulator model"
+                  value={model ?? ""}
+                  onChange={(e) => patch({ debug_model: e.target.value })}
+                >
+                  {simulators.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </Field>
+              <p className="verifyHint">
+                <FlaskConical />
+                Simulated data only. This model will open automatically next
+                time.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="pair">
+                <Field label="Serial port">
+                  <select
+                    value={cfg.port}
+                    onChange={(e) => patch({ port: e.target.value })}
+                  >
+                    <option value="">Select a port</option>
+                    {cfg.port && !present && (
+                      <option value={cfg.port} disabled>
+                        {cfg.port} · missing
+                      </option>
+                    )}
+                    {b.info.ports.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Baud rate">
+                  <select
+                    value={cfg.baud_rate}
+                    onChange={(e) => patch({ baud_rate: +e.target.value })}
+                  >
+                    {baudRates.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <div className="between detectLine">
+                <span>
+                  {b.info.ports.length
+                    ? b.info.ports.length +
+                      (b.info.ports.length === 1
+                        ? " port found"
+                        : " ports found")
+                    : "No ports found"}
+                </span>
+                <button
+                  onClick={detect}
+                  title="List ports without opening them"
+                >
+                  <RefreshCw />
+                  Detect COM
+                </button>
+              </div>
+              <div className="autoPermission">
+                <Check
+                  label="Verify automatically on startup"
+                  on={allow}
+                  set={setAllow}
+                />
+                <p>
+                  Use this port and baud rate only. If the instrument changes,
+                  ask me to verify again.
+                </p>
+              </div>
+            </>
+          )}
+        </section>
+        <section className="routingSetup">
+          <strong>
+            <Cable />
+            Measurement wiring
+          </strong>
+          <div className="pair">
+            <div className="field" role="group" aria-label="Terminals">
+              <span>Terminals</span>
+              <Seg
+                labels={["Front", "Rear"]}
+                value={cfg.terminal === "REAR" ? "Rear" : "Front"}
+                set={(s) => patch({ terminal: s === "Rear" ? "REAR" : "FRON" })}
+              />
+            </div>
+            <div className="field" role="group" aria-label="Sensing">
+              <span>Sensing</span>
+              <Seg
+                labels={["2-wire", "4-wire"]}
+                value={cfg.sense_mode === "2W" ? "2-wire" : "4-wire"}
+                set={(s) => patch({ sense_mode: s[0] + "W" })}
+              />
+            </div>
+          </div>
+          <Wiring c={cfg} compact />
+        </section>
+      </fieldset>
+      {!cfg.debug && (
+        <Diagnostic key={cfg.port + ":" + cfg.baud_rate} b={b} c={cfg} />
+      )}
+      <div className="verifyActions">
+        {b.device ? (
+          <button
+            className="outline"
+            disabled={b.busy}
+            onClick={() => {
+              setAllow(false);
+              void b.disconnect();
+            }}
+          >
+            <Unplug />
+            Disconnect
+          </button>
+        ) : (
+          !cfg.debug && (
+            <button
+              className="outline"
+              disabled={b.busy || !model}
+              onClick={chooseSimulator}
+            >
+              <FlaskConical />
+              Use simulator
+            </button>
+          )
+        )}
+        {cfg.debug ? (
+          <button
+            className="primary connect"
+            disabled={b.busy || !model}
+            onClick={chooseSimulator}
+          >
+            <FlaskConical />
+            Use simulator
+          </button>
+        ) : (
+          <button
+            className="primary connect"
+            disabled={b.busy || !present}
+            onClick={() => b.connect(cfg, allow)}
+          >
+            <ShieldCheck />
+            {b.verifying ? "Verifying…" : "Verify & continue"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function InstrumentHeading({ b }: { b: Bench }) {
+  return (
+    <div className="instrumentHeading">
+      <h2>Instrument setup</h2>
+      {b.device ? (
+        <span>
+          <CheckCircle2 />
+          {b.device.debug ? "Simulator" : b.device.label}
+        </span>
+      ) : (
+        <p>
+          Verify the instrument identity and output-off state before measuring.
+        </p>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,119 @@
+"""Remembered serial verification, using only an in-process fake meter."""
+
+import json
+import re
+
+import pytest
+
+from happymeasure.engine import Session
+from happymeasure.engine import session as engine
+from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+
+SERIAL = {"debug": False, "port": "COM9", "baud_rate": 57600}
+AUTO = {"autoVerify": True, "expectedIdentity": "a" * 64}
+
+
+@pytest.fixture
+def bench(monkeypatch, tmp_path):
+    events = []
+    answers = {"*IDN?": "KEITHLEY INSTRUMENTS INC.,MODEL 2401,LAB-TEST-42,B01", ":OUTP?": "0"}
+
+    def query(self, command):
+        events.append(command)
+        return answers[command]
+
+    monkeypatch.setattr(engine, "available_serial_ports", lambda: ["COM9", "COM10"])
+    monkeypatch.setattr(Keithley2400Serial, "connect", lambda self: events.append(self.port))
+    monkeypatch.setattr(Keithley2400Serial, "close", lambda self: events.append("close"))
+    monkeypatch.setattr(Keithley2400Serial, "query", query)
+    monkeypatch.setattr(Keithley2400Serial, "write", lambda self, cmd: events.append(cmd))
+    session = Session(tmp_path)
+    try:
+        yield session, events, answers
+    finally:
+        session.shutdown()
+
+
+def connect(session, **fields):
+    return session.dispatch({"op": "connect", "config": SERIAL, **fields})
+
+
+def test_remembered_meter_requires_fresh_identity_and_off_reply(bench):
+    session, events, answers = bench
+    verified = connect(session)
+    assert events == ["COM9", "*IDN?", ":OUTP?"]
+    key = verified["identityKey"]
+    assert re.fullmatch("[0-9a-f]{64}", key)
+    assert "LAB-TEST-42" not in json.dumps(verified)
+    session.dispatch({"op": "disconnect"})
+    events.clear()
+    answers["*IDN?"] = "Keithley  Instruments Inc., 2401 , lab-test-42 ,B02"
+    assert connect(session, autoVerify=True, expectedIdentity=key) == verified
+    assert events == ["COM9", "*IDN?", ":OUTP?"]
+    draft = dict(SERIAL, mode="VOLT", start=0, stop=0.1, step=0.01, compliance=0.001)
+    with pytest.raises(ValueError, match="confirm"):
+        session.dispatch({"op": "start", "config": draft})
+    assert not session.runs
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "KEITHLEY INSTRUMENTS INC.,MODEL 2401,LAB-TEST-43,B01",
+        "KEITHLEY INSTRUMENTS INC.,MODEL 2400,LAB-TEST-42,B01",
+        "KEITHLEY INSTRUMENTS INC.,MODEL 2401,UNKNOWN,B01",
+    ],
+)
+def test_changed_or_missing_identity_never_becomes_a_session(bench, identity):
+    session, events, answers = bench
+    key = connect(session)["identityKey"]
+    session.dispatch({"op": "disconnect"})
+    events.clear()
+    answers["*IDN?"] = identity
+    with pytest.raises(ValueError, match="identity") as err:
+        connect(session, autoVerify=True, expectedIdentity=key)
+    assert "LAB-TEST" not in str(err.value)
+    assert events == ["COM9", "*IDN?", "close"]
+    assert session.meter is None and not session.fast and not session.target
+    assert connect(session)["label"].startswith("Keithley")
+
+
+@pytest.mark.parametrize("suffix", ["", ",B02", ",,B02", ",SIM,B02", ",000000,B02", ",N/A,B02"])
+def test_missing_or_placeholder_serial_permits_explicit_verification_only(bench, suffix):
+    session, _, answers = bench
+    answers["*IDN?"] = "KEITHLEY,MODEL 2401" + suffix
+    assert "identityKey" not in connect(session)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"autoVerify": True},
+        {"expectedIdentity": "a" * 64},
+        {**AUTO, "autoVerify": 1},
+        {**AUTO, "autoVerify": False},
+        {**AUTO, "expectedIdentity": None},
+        {**AUTO, "expectedIdentity": "0" * 63},
+        {**AUTO, "expectedIdentity": "A" * 64},
+        {**AUTO, "expectedIdentity": "g" * 64},
+        {**AUTO, "config": {"debug": True}},
+        {"config": {**SERIAL, **AUTO}},
+    ],
+)
+def test_invalid_automatic_requests_do_not_touch_any_port(bench, fields):
+    session, events, _ = bench
+    with pytest.raises(ValueError, match="automatic verification"):
+        connect(session, **fields)
+    assert not events and session.meter is None
+
+
+def test_remembered_meter_with_output_on_does_not_connect(bench):
+    session, events, answers = bench
+    key = connect(session)["identityKey"]
+    session.dispatch({"op": "disconnect"})
+    events.clear()
+    answers[":OUTP?"] = "1"
+    with pytest.raises(RuntimeError, match="OFF unconfirmed"):
+        connect(session, autoVerify=True, expectedIdentity=key)
+    assert events == ["COM9", "*IDN?", ":OUTP?", "close"]
+    assert session.meter is None and not session.target

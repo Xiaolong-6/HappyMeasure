@@ -1,11 +1,4 @@
-import {
-  Pause,
-  Play,
-  PlugZap,
-  RefreshCcw,
-  ShieldAlert,
-  Square,
-} from "lucide-react";
+import { Pause, Play, RefreshCcw, ShieldAlert, Square } from "lucide-react";
 import {
   estimate,
   fmt,
@@ -197,11 +190,15 @@ export function Footer({ b }: { b: Bench }) {
       <div className="runActions">
         <button
           className="start"
-          onClick={() => (b.device ? void b.start() : b.open("Hardware"))}
-          disabled={live || b.busy || !!(b.device && (!b.preview || b.invalid))}
+          onClick={() => void b.start()}
+          disabled={live || b.busy || !b.device || !b.preview || !!b.invalid}
+          title={
+            !b.device
+              ? "Set up an instrument or choose a simulator first"
+              : undefined
+          }
         >
-          {b.device ? <Play fill="currentColor" /> : <PlugZap />}
-          {b.device ? "Start" : "Connect"}
+          <Play fill="currentColor" /> Start
         </button>
         <button
           className="pause"

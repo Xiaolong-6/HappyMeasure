@@ -4,7 +4,9 @@
 
 The Python session owns the connection and active run. React keeps the selected record, the pending draft and the active run ID separate. Only the active ID receives control commands, including requests relayed from the separate front panel. Reading a saved record cannot establish a connection or change the output indicator.
 
-A physical Start requires the same target as Connect, a successful plan, explicit confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
+First launch opens **Instrument setup** with no active target. A remembered simulator can start a simulated session. A saved serial profile prefills setup unless the operator opted into automatic verification. In that case only the saved port and baud rate are eligible, and the engine must match the saved identity. Both serial paths require a supported instrument and a fresh output-off response. Failure returns to setup without an active target or simulator fallback. Explicit **Disconnect** disables automatic verification.
+
+Verification never authorizes output. Each physical **Start** requires the same target as the verified session, a successful plan, explicit **Review output** confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
 
 Worker state, storage status and shutdown review are independent. A stopped trace can still need a save. Export status changes only after a successful write. While a shutdown alert is pending, the idle footer leads to **Review shutdown**. A recorded manual check leaves reconnection and Start as separate actions.
 

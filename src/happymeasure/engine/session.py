@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from hashlib import sha256
 from pathlib import Path
+import re
 from typing import Any
 
 from keith_ivt.data.dataset_store import DatasetStore
@@ -30,6 +32,42 @@ def _target(config: SweepConfig) -> tuple[str, ...]:
     if config.debug:
         return ("sim", config.debug_model)
     return ("serial", config.port, str(config.baud_rate))
+
+
+def _identity_key(idn: str, model: str) -> str | None:
+    """Keep the serial out of UI responses. Firmware changes do not replace a meter."""
+    # A short reply can put firmware in the serial field. Keep ambiguous
+    # identities available for manual verification only.
+    fields = idn.split(",")
+    if len(fields) != 4:
+        return None
+    vendor = " ".join(fields[0].upper().split())
+    unit = fields[2].strip().upper()
+    if (
+        not vendor.startswith("KEITHLEY")
+        or not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,63}", unit)
+        or not re.search(r"[1-9]", unit)
+    ):
+        return None
+    return sha256(f"{vendor},{model},{unit}".encode()).hexdigest()
+
+
+def _expected_identity(msg: dict[str, Any], config: SweepConfig) -> str | None:
+    # Never silently downgrade a malformed saved-device request to manual
+    # verification. These fields are command metadata, not sweep settings.
+    keys = {"autoVerify", "expectedIdentity"}
+    if keys.isdisjoint(msg) and keys.isdisjoint(msg["config"]):
+        return None
+    expected = msg.get("expectedIdentity")
+    if (
+        config.debug
+        or not keys.isdisjoint(msg["config"])
+        or msg.get("autoVerify") is not True
+        or not isinstance(expected, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", expected)
+    ):
+        raise ValueError("Invalid automatic verification request. Verify the instrument manually.")
+    return expected
 
 
 class Session:
@@ -86,8 +124,9 @@ class Session:
             if r.backup_error and not r.backup_saved
         ]
 
-    def _connect(self, config: SweepConfig) -> dict[str, Any]:
+    def _connect(self, config: SweepConfig, expected: str | None) -> dict[str, Any]:
         self._disconnect()
+        identity = None
         if config.debug:
             if config.debug_model not in debug_model_names():
                 raise ValueError("Unknown simulator model.")
@@ -103,9 +142,16 @@ class Session:
             serial = Keithley2400Serial(config.port, config.baud_rate)
             try:
                 serial.connect()
-                supported, model = supported_2400_identity(serial.identify())
+                idn = serial.identify()
+                supported, model = supported_2400_identity(idn)
                 if not supported:
                     raise ValueError("Expected a supported Keithley 2400-series instrument.")
+                identity = _identity_key(idn, model)
+                if expected is not None and identity != expected:
+                    raise ValueError(
+                        "Instrument identity does not match the saved device. "
+                        "Check the port and verify manually."
+                    )
                 verify_off(serial)
                 self.fast = model == "2401"
                 label = f"Keithley {model} · {config.port}"
@@ -115,7 +161,10 @@ class Session:
                 raise
         self.target = _target(config)
         self.latest = None
-        return {"label": label, "debug": config.debug, "fast": self.fast}
+        reply = {"label": label, "debug": config.debug, "fast": self.fast}
+        if identity:
+            reply["identityKey"] = identity
+        return reply
 
     def _start(self, config: SweepConfig, msg: dict[str, Any]) -> dict[str, Any]:
         if not self.meter or self.target != _target(config):
@@ -221,7 +270,8 @@ class Session:
                 raise ValueError("Disconnect the current instrument before diagnostics.")
             return diagnostic(msg)
         if op == "connect":
-            return self._connect(decode_config(msg["config"], connection_only=True))
+            config = decode_config(msg["config"], connection_only=True)
+            return self._connect(config, _expected_identity(msg, config))
         if op == "disconnect":
             self._disconnect()
             return {}

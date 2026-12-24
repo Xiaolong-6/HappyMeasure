@@ -22,6 +22,7 @@ import {
   checkSourcePreview,
   checkSequenceEditor,
 } from "./sequence-workflows.mjs";
+import { inspectConnections } from "./connection-workflows.mjs";
 import { inspectTraces, inspectLive } from "./bench-workflows.mjs";
 import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
@@ -290,13 +291,27 @@ async function start() {
   stage = stage.slice(0, -6);
 }
 
-async function finished(state = "completed", timeout = 35_000) {
+async function finished(
+  state = "completed",
+  timeout = 35_000,
+  disconnected = false,
+) {
   await until(
     async () => run.status === state && (await status(state)),
     state,
     timeout,
   );
-  await ready();
+  if (disconnected) {
+    await ui("header .hardware:enabled").waitFor();
+    check(
+      await ui(".start").isDisabled(),
+      "Interrupted session allowed Start without verification",
+    );
+    check(
+      (await ui("header .hardware").innerText()).includes("Set up instrument"),
+      "Missing setup action after recovery",
+    );
+  } else await ready();
   check(run.output === false, "Engine did not report output off");
   check(
     run.points.length === run.count && run.count > 0,
@@ -318,10 +333,10 @@ async function exportAndCompare() {
   return rows;
 }
 
-async function capture(name) {
-  await page.evaluate(() => document.fonts.ready.then(() => true));
+async function capture(name, target = page) {
+  await target.evaluate(() => document.fonts.ready.then(() => true));
   await sleep(400);
-  await page.screenshot({
+  await target.screenshot({
     path: join(dir, name + ".png"),
     animations: "disabled",
   });
@@ -822,7 +837,7 @@ async function workflows() {
       );
       await retry.click();
     }
-    await finished("stopped");
+    await finished("stopped", 35_000, true);
     check(run.count > prefix, "No new points during poll outage");
     await exportAndCompare();
     await connect(timingModel);
@@ -896,7 +911,24 @@ async function exercise() {
   });
   await page.exposeFunction("__hmTestExchange", exchange);
   await page.exposeFunction("__hmTestSave", save);
-  await page.goto("http://127.0.0.1:" + server.httpServer.address().port + "/");
+  const url = "http://127.0.0.1:" + server.httpServer.address().port + "/";
+  if (process.argv.includes("--workflows")) {
+    stage = "Instrument setup";
+    await inspectConnections(browser, url, (target, name) =>
+      capture(name, target),
+    );
+  }
+  stage = "First launch";
+  await page.goto(url);
+  await page.locator("dialog .instrumentSetup").waitFor();
+  check(
+    !modelSelected && (await ui(".start").isDisabled()),
+    "First launch chose a device",
+  );
+  await capture("First-Launch");
+  await page
+    .getByRole("button", { name: "Use simulator", exact: true })
+    .click();
   await until(
     () => summary.version && modelSelected,
     "simulator startup",

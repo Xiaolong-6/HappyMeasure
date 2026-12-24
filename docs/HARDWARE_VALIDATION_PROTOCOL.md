@@ -13,7 +13,7 @@ This document defines staged real-hardware validation. Simulator, mock serial, C
 
 ## Level 0A — Built-in Hardware Diagnostics
 
-In the React preview, disconnect the active session and reopen **Hardware → Serial instrument**. Select the intended port and baud rate. Run **Hardware diagnostics** only after the no-DUT check. **Save summary** exports version, recognized model, local time, baud and check statuses. Review the detailed local result for warnings and manual checks. This summary covers Level 0A only.
+In the React preview, disconnect the active session and open **Instrument setup** from the header. Select the intended serial port and baud rate. Run **Hardware diagnostics** only after the no-DUT check. **Save summary** exports version, recognized model, local time, baud and check statuses. Review the detailed local result for warnings and manual checks. This summary covers Level 0A only.
 
 In the classic desktop, enable **Settings → Show developer tools** and choose **Run Hardware Diagnostics...**.
 
@@ -22,6 +22,8 @@ The diagnostic is intentionally narrow. It verifies communication/identity and o
 ## Level 0B — Repository preflight and no-DUT smoke
 
 With analog terminals disconnected, run explicit serial preflight using the actual operator-selected COM and baud. See `HARDWARE_PREFLIGHT.md`.
+
+For the React startup check, keep the DUT disconnected and verify output off at the meter. Confirm that **Detect COM** only lists ports. Verify the selected instrument, then test an opted-in restart on the same connection. Check the model, port, terminals and sensing. Output must remain off and no run may start. Check that **Disconnect** disables automatic verification. Use a fake serial target to test changed identities, missing ports and unexpected output states.
 
 The no-DUT smoke runner exercises communication, 0 V measurement/timing, pause/resume, Stop/restart and cleanup. Release mode on MODEL 2401 additionally exercises the validated Standard/Fast paths.
 
@@ -51,7 +53,7 @@ Use only after the preceding safety/communication checks appropriate to the meas
 
 ## Current release-line evidence
 
-The current development line has already completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification.
+The published v1.2b baseline completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification. The React startup verification path remains unqualified on physical hardware.
 
 No passive-load quantitative test was performed in that session. Therefore the release claim must remain **2401 no-DUT communication/control verified**, not quantitative analog accuracy or arbitrary-DUT verified.
 

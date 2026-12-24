@@ -48,7 +48,12 @@ export const defaults = {
 };
 export type Config = typeof defaults;
 export type Patch = (update: Partial<Config>) => void;
-export type Connection = { label: string; debug: boolean; fast: boolean };
+export type Connection = {
+  label: string;
+  debug: boolean;
+  fast: boolean;
+  identityKey?: string;
+};
 export type Plan = {
   total: number | null;
   values: number[];

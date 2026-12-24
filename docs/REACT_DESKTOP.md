@@ -2,7 +2,16 @@
 
 ## Start on Windows
 
-Extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. The app opens on a simulated resistor. This preview is for simulator evaluation pending physical hardware qualification.
+Extract the entire portable ZIP. Keep `HappyMeasure.exe`, `HappyMeasure.Engine.exe` and `_internal` together. Start `HappyMeasure.exe` with the Microsoft Edge WebView2 Runtime installed. This preview awaits physical hardware qualification.
+
+On first launch, **Instrument setup** opens on the serial tab.
+
+- To explore the app, choose **Use simulator**. The **Simulator** tab lets you select a model.
+- For a serial instrument, select its Windows COM port and match the baud rate to the instrument. Check the physical leads and select the corresponding terminals and sensing. Choose **Verify & continue**. This checks for a supported identity and an output-off response without enabling output. The software cannot inspect the leads.
+
+The app remembers the last successful choice, including terminals and sensing. It reopens a saved simulator unless you explicitly disconnected it. No previous run or measurement draft resumes. Click the model and port, **Simulator** or **Set up instrument** in the header to change or verify the target, disconnect or access diagnostics.
+
+**Verify automatically on startup** is off by default. When enabled, the app tries only the saved port and baud rate and requires the same instrument identity and a fresh output-off response. If the instrument lacks a reliable unique identifier, verify manually each time. **Disconnect** turns automatic verification off. On failure, setup shows the issue and Start stays unavailable. The app never falls back to simulation.
 
 ## Set up the next run
 
@@ -13,7 +22,7 @@ The strip shows the active run or selected trace. **Last** marks recorded readin
 1. Choose **Voltage → Current** or **Current → Voltage**. Check compliance in the measured units, terminals and sensing. Setup keeps separate values for each direction.
 2. Enter base units or explicit quantities such as `100 mV` and `5 µA`. Enter and Shift+Enter move between fields. Unfinished active values block Start. Inactive fields retain edits.
 3. Check the preview and limits. **Step** counts a decimal grid and visits a reachable stop once per forward sweep. The arrows between Start and Stop swap the requested endpoints. Check the last planned value when the stop falls between grid points. **Time** holds a constant source. **Adaptive** runs a sequence of source values.
-4. Check the Device name. **+1** increments a trailing number for the next run. Start the simulator. The editor locks while acquiring. A physical measurement also requires explicit review of the target and program.
+4. Check the Device name. **+1** increments a trailing number for the next run. Choose **Start**. For every physical run, confirm the target, wiring, program and limits in **Review output**. The session stays connected between successful runs. The editor locks while acquiring.
 
 Before the first trace, **Source preview** shows the planned sweep or hold beside Setup. Hover over the sweep or focus it and use Left, Right, Home or End. Sampled previews retain extrema and original point numbers. Use **Plots** to configure views and **Preview** to return. Preview creates no readings. Only full previews label uniform increments. Check the planned turning point against the requested stop for return sweeps.
 
@@ -76,7 +85,7 @@ If close is blocked, open **Recovery** from the warning banner. Confirm output o
 
 **Detect COM** only lists ports. A serial connection requires an explicit port and baud rate, a supported instrument identity and an off-state response. Configure LF or CRLF response termination. A missing terminator, unexpected field count or timed-out query interrupts acquisition and requires reconnection. See [Error recovery](ERROR_RECOVERY.md).
 
-To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. Reopen **Hardware → Serial instrument**, select the port and baud and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. The full report shown locally can contain the instrument identity. **Save summary** writes a separate JSON report with version, time, recognized model, baud rate and check outcomes. It omits raw replies, serial number, port name and error details. A successful communication check cannot establish measurement accuracy or overnight stability.
+To run diagnostics, disconnect the active session, verify physical output off and remove the DUT. In **Instrument setup**, select the serial port and baud rate and expand **Hardware diagnostics**. Confirm **DUT disconnected** before choosing **Run diagnostics**. The test checks communication, identity, output off, the beeper and reconnection. There is no source-enable command or measurement in this check. The full report shown locally can contain the instrument identity. **Save summary** writes a separate JSON report with version, time, recognized model, baud rate and check outcomes. It omits raw replies, serial number, port name and error details. A successful communication check cannot establish measurement accuracy or overnight stability.
 
 In **Settings → Import classic settings or presets…**, select a classic JSON file. The engine converts and validates supported programs. Review the results before choosing **Add to presets**. The current draft and connection stay unchanged. Name collisions receive a numeric suffix. **Also apply classic preferences** is optional. Review its backup, log, front-panel and display choices before applying them. React stores its preferences, presets and log separately from the classic files.
 

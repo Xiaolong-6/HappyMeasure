@@ -26,7 +26,7 @@ function App() {
   >("idle");
   useEffect(() => {
     if (
-      import.meta.env.DEV ||
+      !b.packageTest ||
       ready.current ||
       !b.device?.debug ||
       b.busy ||
@@ -38,19 +38,14 @@ function App() {
         document.querySelector<HTMLCanvasElement>(".plotArea canvas");
       if (plot && plot.clientWidth > 0 && plot.clientHeight > 0) {
         ready.current = true;
-        void invoke<boolean>("desktop_ready")
-          .then((test) => {
-            if (!test) return;
-            const file = fixture();
-            importStart.current = performance.now();
-            stage("importing");
-            void b.ingest("import", { file });
-          })
-          .catch(b.error);
+        const file = fixture();
+        importStart.current = performance.now();
+        stage("importing");
+        void b.ingest("import", { file });
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [b.busy, b.device, b.preview]);
+  }, [b.busy, b.device, b.preview, b.packageTest]);
   // The native package smoke test is simulator-only. The main view must
   // drain the stopped trace and display Recovery before it can retry.
   useEffect(() => {

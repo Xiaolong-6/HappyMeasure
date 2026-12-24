@@ -12,6 +12,7 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | Component | Responsibility |
 | --- | --- |
 | `desktop/src/main.tsx`, `useBench.ts` | Compose the main window, manage draft and trace selection, poll the active run and project engine state into controls. |
+| `InstrumentSetup.tsx`, `instrumentProfile.ts`, `useBench.ts` | Collect the target and wiring, persist the last successful choice and coordinate verification with the engine. A saved profile never establishes an active session by itself. |
 | `Setup.tsx`, `SetupInputs.tsx`, `SegmentRows.tsx`, `model.ts` | Keep draft values distinct from base-unit snapshots. Rows and Text edit the same Adaptive segment list. The engine validates the sequence. |
 | `SourcePreview.tsx`, `programSteps.ts` | Display validated setpoints at their original program indices without creating a trace. Draft edits invalidate stale previews. Only full adjacent samples support step labels. |
 | `ProgramSplit.tsx` | Keep canvas controllers mounted while inspecting the next run. Resize and switch panes independently of plot export and the underlying selection. |
@@ -22,10 +23,12 @@ This document owns runtime boundaries and invariants. The desktop has two shells
 | `Workspace.tsx`, `PlotStatus.tsx`, `TraceTable.tsx`, `TraceFinder.tsx` | Coordinate compatible plots, legend, Time window and trace selection. Keep the selected record, visible traces, comparison reference and CSV export scope independent. |
 | `TracePlot.tsx`, `plotCursors.tsx`, `plotMath.ts`, `plotCanvas.ts`, `canvas.ts` | Project and reduce for display, render on animation frames and separate temporary highlights and cursor overlays from PNG export. |
 | `panel.tsx` | Render a separate window from snapshots and send run-scoped requests back to the main window. |
-| `Dialogs.tsx`, `DeskTools.tsx` | Present connection, output review, import, recovery, diagnostics, update check and settings controls. |
+| `Dialogs.tsx`, `DeskTools.tsx` | Present output review, import, recovery, diagnostics, update check and settings controls. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |
 | `src/happymeasure/engine/session.py`, `config.py` | Own connection identity, capability checks, validated plans, the trace registry, pending import review and unresolved recovery state. |
 | `run.py`, `storage.py`, `transfer.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
+
+For serial targets the engine can return an opaque `identityKey` derived from the normalized vendor, model and unique serial identifier. The saved profile holds this key in place of the raw serial number. Automatic verification requires explicit opt-in, the saved port and baud rate, and an engine match against the fresh identity. A missing or unreliable identifier permits manual verification only. The session owns the live connection across runs. See the [session transitions](STATE_MACHINE.md#react-desktop-session).
 
 The desktop engine stores triples in an append-only packed buffer. Live acquisition also retains per-reading timestamps. The classic desktop keeps its list-based storage. A stored trace can be transferred as little-endian triples only while idle. Reading a page copies a bounded prefix without pinning a growing buffer. The browser borrows source, reading and time columns for linear views. Derived views allocate only their transformed values.
 
