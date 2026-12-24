@@ -260,7 +260,7 @@ export function project(
   };
 }
 
-export interface Range {
+interface Range {
   lo: number;
   hi: number;
 }
@@ -402,7 +402,7 @@ export function nearest(x: Float64Array, target: number) {
 }
 
 const prefixes = ["f", "p", "n", "µ", "m", "", "k", "M", "G", "T"];
-export function units(unit: string, value: number) {
+function units(unit: string, value: number) {
   const p =
     value && unit
       ? Math.min(4, Math.max(-5, Math.floor(Math.log10(Math.abs(value)) / 3)))
@@ -418,7 +418,7 @@ export function valueText(v: number, base: string) {
   );
 }
 
-export interface Tick {
+interface Tick {
   value: number;
   label: string;
 }

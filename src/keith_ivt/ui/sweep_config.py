@@ -311,15 +311,6 @@ class SweepConfigMixin(UiMixinTyping):
         else:
             refresh()
 
-    def _open_adaptive_logic_dialog(self):
-        messagebox.showinfo(
-            "Adaptive segment syntax",
-            "Enter one start, stop, step segment per line.\n\n"
-            "Step is a magnitude; Start and Stop determine direction.\n"
-            "Ascending: 1, 20, 1\n"
-            "Descending: 20, 1, 1 (or 20, 1, -1)",
-        )
-
     def validate_adaptive_logic(self, use_existing_logic: bool = False) -> bool:
         try:
             values = parse_segment_text(

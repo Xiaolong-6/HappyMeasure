@@ -1,22 +1,10 @@
 # Driver and sweep extension guide
 
-This document describes the current architecture. It is extension guidance, not a migration timeline.
+## Runtime path and extension APIs
 
-## Boundary
+The React desktop sends structured requests through Tauri to `src/happymeasure/engine/run.py`. The classic worker starts in `src/keith_ivt/ui/sweep_controller.py`. Both use `MeasurementService.run_source_meter` and the shared `core/sweep_runner.py`. Keep SCPI, capability checks and measurement timing outside UI components.
 
-Hardware-specific SCPI and sweep point generation do not belong in Tk widgets.
-
-```text
-src/keith_ivt/
-├─ drivers/              # driver-neutral instrument capability/API boundary
-├─ sweeps/               # driver-neutral sweep plans/value generation
-├─ services/             # measurement/safety orchestration
-├─ instrument/           # current SourceMeter implementations and compatibility layer
-├─ core/                 # sweep execution/adaptive helpers
-└─ ui/                   # Tk composition/controllers
-```
-
-The current HappyMeasure UI still uses compatibility paths where needed; new integration work should move toward the driver/service boundaries without bypassing the established safety and data contracts.
+The driver-neutral protocols in `src/keith_ivt/drivers/` and finite plans in `sweeps/` are extension interfaces. Adding an adapter or passing a plan test alone does not change either desktop's hardware recognition policy. See [runtime boundaries](ARCHITECTURE_CURRENT.md).
 
 ## Driver boundary
 
@@ -98,4 +86,4 @@ For CV/IVCV, add explicit capability and configuration fields; do not overload I
 
 ## Compatibility
 
-The public product/package is HappyMeasure / `happymeasure`. `keith_ivt` remains the internal/compatibility namespace. Do not remove compatibility imports without a deliberate versioned decision documented in `NAMING.md` and release notes.
+The public product/package is HappyMeasure / `happymeasure`. `keith_ivt` remains the internal/compatibility namespace. Do not remove compatibility imports without a deliberate versioned decision documented in the [contribution guide](../CONTRIBUTING.md#naming-and-compatibility) and release notes.

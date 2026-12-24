@@ -1,104 +1,29 @@
-# Hardware Dry-Run Guide
+# First connection with no DUT
 
-Target: first safe HappyMeasure check with a real Keithley 2400/2450-style source meter.
+Use this check before the first sourced run. The serial software recognizes Keithley models **2400, 2401, 2410, 2420, 2430 and 2440**. Recognition alone gives no evidence that a specific model, firmware or measurement mode has passed a bench test.
 
-## Safety principle
+## Prepare the bench
 
-Do not run a sweep first. Confirm communication, force output off, and verify the reported output state before any sourced measurement.
+1. Start in the simulator. Check Start, Pause, Resume, Stop, restart and CSV export. For release work, pass the source and desktop gates first.
+2. Verify **OUTPUT OFF** at the instrument. Leave the DUT and all analog leads disconnected. Confirm the intended terminals and sense setting.
+3. Identify the COM port in Windows and read the baud and framing settings on the actual instrument. **Detect COM** lists ports only. Do not guess settings or use a sweep to test a connection.
 
-## Step 0 — physical setup
+## Check communication without sourcing
 
-1. Put the instrument in a known idle state.
-2. Keep the DUT and analog test leads disconnected for the first communication test.
-3. Confirm the front/rear terminal selection on the instrument matches the intended UI setting.
-4. Confirm the serial cable/adapter is visible in Windows Device Manager.
-5. Note the COM port and baud rate. Keithley 2400 units commonly use 9600 baud, but verify the instrument menu.
+Choose the path for the edition in use. Keep the analog leads disconnected and check physical output after each step.
 
-## Step 1 — source/simulator gate
+| Edition | Connection check |
+| --- | --- |
+| React installed or portable | In **Instrument setup**, select the serial port, baud, terminals and sensing. Choose **Verify & continue**. Check the identified model and port. Reopen Instrument setup and disconnect. |
+| Classic Tk | In **Hardware**, turn off **Use debug simulator**, select the port and baud and choose **Connect**. Confirm the model, then disconnect. |
+| Source checkout | Close other serial sessions and follow [Hardware preflight](HARDWARE_PREFLIGHT.md) with the actual COM and baud. The CLI checks identity before sending OFF to a recognized target and querying output. |
 
-Before real hardware work, the automated source gate should be green. A local core check is:
+For a separate **Hardware diagnostics** check, disconnect the active session first. Follow [Level 0A](HARDWARE_VALIDATION_PROTOCOL.md) for the controls in each edition. The diagnostics and CLI preflight do not start a measurement. The later no-DUT **0 V smoke run can enable output**.
 
-```powershell
-python -m pip install -e ".[dev]"
-python -m pytest -q tests/common tests/happymeasure
-```
+**Stop on any failed or uncertain check.** Verify physical output at the meter before touching wiring or reconnecting. An identity failure can leave the port closed without an OFF command. A timeout or failed OFF command leaves the output state uncertain.
 
-For the complete release validation environment, follow `RELEASE_CHECKLIST.md`.
+## Before connecting a device
 
-## Step 2 — hardware preflight
+Follow the [staged hardware protocol](HARDWARE_VALIDATION_PROTOCOL.md) to record the no-DUT checks and test a known passive load before using a DUT. Match the actual terminals and two- or four-wire fixture. Choose conservative limits for that load. For voltage sourcing, check the expected current from the resistance against the selected compliance before Start. Review the intended program and output state again at the meter.
 
-Edit `tools\hardware\Real_Hardware_Preflight.bat` if your COM port is not `COM3`, then run it.
-
-Equivalent command:
-
-```powershell
-python -m happymeasure.hardware_preflight COM3 --baud 9600
-```
-
-The compatibility namespace remains supported:
-
-```powershell
-python -m keith_ivt.hardware_preflight COM3 --baud 9600
-```
-
-Expected behavior includes:
-
-```text
-Opening serial port COM3 at 9600 baud
-Output OFF verified by :OUTP? -> 0
-*IDN? -> KEITHLEY INSTRUMENTS INC.,MODEL 2400,...
-PASS hardware preflight
-Output OFF confirmed: True
-```
-
-This path sends only the communication/output-off commands documented in `HARDWARE_PREFLIGHT.md`; it does not source voltage/current, issue `READ?`, or run a sweep.
-
-If preflight does not pass, do not proceed to a sweep. Confirm physical output-off on the instrument front panel before touching wiring or a DUT.
-
-## Step 3 — UI connection check
-
-1. Start HappyMeasure.
-2. Turn Debug off.
-3. Select the detected COM port.
-4. Click Connect.
-5. Confirm the detected model appears under Hardware and in the status bar.
-6. Click Disconnect and confirm the status returns to disconnected.
-7. Confirm the instrument output is physically OFF.
-
-The built-in **Hardware Diagnostics** may also be used for its explicit no-DUT/output-off communication check. It is not a substitute for the staged release protocol.
-
-## Step 4 — first sourced measurement
-
-Use a resistor or other known passive dummy load before a real DUT.
-
-Recommended conservative starting point:
-
-```text
-Mode: VOLTAGE source
-Sweep: STEP
-Start: 0 V
-Stop: 0.1 V
-Step: 0.01 V
-Compliance: 1e-4 A or safer for your load
-NPLC: 1
-Auto source range: on
-Auto measure range: on
-Terminal: match the instrument
-Sense: 2-wire unless using a real Kelvin fixture
-```
-
-Before pressing Start, calculate the expected current from the known load and confirm it is comfortably below compliance.
-
-## STOP / error / close expectation
-
-The HappyMeasure **STOP** control is cooperative. It requests sweep termination and output-off cleanup, but it cannot interrupt a serial transaction already in progress. Active instrument I/O must return before software cleanup can complete.
-
-For an immediate physical hazard response, use the instrument front-panel OUTPUT OFF control rather than relying on the desktop STOP button.
-
-After normal completion, STOP, Abort/error, disconnect, and closing the application after an active run, visually confirm physical/front-panel `OUTPUT OFF` during the hardware validation stage.
-
-A real-driver `OUTPUT OFF` write failure is surfaced as an error; secondary cleanup guards may make another best-effort attempt, but software must not report a hardware-safe pass when output-off cannot be verified.
-
-## Record results
-
-After the test, save the relevant logs, exported CSV, UI status screenshot, and instrument model/firmware from `*IDN?` as described in `HARDWARE_VALIDATION_PROTOCOL.md`.
+Pause may leave the source active. **Stop is cooperative** and a pending serial transaction can delay cleanup. For an immediate physical shutdown, use the instrument's OUTPUT control. Verify OFF at the instrument after completion, Stop, error, disconnect and close. Record failures and keep hardware identifiers private.

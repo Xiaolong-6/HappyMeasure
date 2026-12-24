@@ -1,5 +1,5 @@
 {
-  "log_max_bytes": 1000448,
+  "log_max_bytes": 1000000,
   "auto_save_backup": true,
   "record_log": true,
   "default_mode": "VOLT",
@@ -8,6 +8,7 @@
   "default_step": 0.1,
   "default_compliance": 0.01,
   "default_nplc": 1.0,
+  "default_delay_s": 0.0,
   "default_port": "COM3",
   "default_baud_rate": 9600,
   "default_terminal": "REAR",
@@ -17,6 +18,10 @@
   "default_device_name": "Device_1",
   "default_operator": "",
   "default_plot_layout": "Auto",
+  "time_plot_marker_mode": "Auto",
+  "time_plot_history_mode": "Last N points",
+  "time_plot_history_points": 5000,
+  "time_plot_refresh_ms": 250,
   "cache_enabled": false,
   "cache_interval_points": 10,
   "default_autorange": true,
@@ -30,10 +35,11 @@
   "default_constant_until_stop": false,
   "default_interval_s": 0.5,
   "default_adaptive_logic": "values = logspace(1e-3, 1, 31)",
+  "default_adaptive_segments": "",
+  "default_adaptive_remove_duplicates": true,
   "ui_font_family": "Verdana",
   "ui_font_size": 10,
   "ui_theme": "Light",
   "show_front_panel_on_start": false,
-  "default_delay_s": 0.0,
   "check_updates_on_startup": true
 }

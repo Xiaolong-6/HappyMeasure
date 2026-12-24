@@ -15,6 +15,9 @@ from keith_ivt.data.exporters import csv_text, record_identity, save_csv
 from keith_ivt.data.importers import load_csv
 from keith_ivt.data.packed_points import PackedPoints
 from keith_ivt.models import SweepPoints, SweepResult
+from keith_ivt.paths import desktop_backup_dir
+
+backup_dir = desktop_backup_dir
 
 
 def new_points() -> PackedPoints:
@@ -30,11 +33,6 @@ def point_bytes(points: SweepPoints, start: int, stop: int) -> bytes:
     return b"".join(
         pack("<ddd", p.source_value, p.measured_value, p.elapsed_s) for p in points[start:stop]
     )
-
-
-def backup_dir() -> Path:
-    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
-    return Path(os.environ.get("HAPPYMEASURE_DATA_DIR") or local / "HappyMeasure") / "backups"
 
 
 def backup(result: SweepResult, folder: Path) -> None:

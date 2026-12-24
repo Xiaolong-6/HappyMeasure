@@ -9,11 +9,13 @@ writing backups or showing modal dialogs.
 
 from __future__ import annotations
 
+from contextlib import chdir
 import sys
 import tempfile
 import time
 from pathlib import Path
 from tkinter import messagebox
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -26,7 +28,7 @@ import keith_ivt.ui.plot_panel as plot_panel  # noqa: E402
 import keith_ivt.ui.preset_restore_panel as preset_restore_panel  # noqa: E402
 import keith_ivt.ui.settings_preset_actions as preset_actions  # noqa: E402
 import keith_ivt.ui.simple_app as simple_app  # noqa: E402
-import keith_ivt.ui.sweep_controller as sweep_controller  # noqa: E402
+from keith_ivt.ui import backup_preference  # noqa: E402
 import keith_ivt.ui.trace_panel as trace_panel  # noqa: E402
 import keith_ivt.ui.update_controller as update_controller  # noqa: E402
 from keith_ivt.data.settings import AppSettings  # noqa: E402
@@ -59,8 +61,21 @@ def _run_to_completion(app: SimpleKeithIVtApp) -> None:
 
 
 def main() -> None:
-    scratch = tempfile.TemporaryDirectory(prefix="happymeasure-ui-smoke-")
-    scratch_path = Path(scratch.name)
+    with tempfile.TemporaryDirectory(prefix="happymeasure-ui-smoke-") as tmp, chdir(tmp):
+        scratch = Path.cwd()
+        with patch.object(
+            backup_preference, "autosave_result", return_value=scratch / "mock.csv"
+        ) as save:
+            _exercise(scratch)
+        assert [args[0].state for args, _ in save.call_args_list] == ["completed"] * 4 + ["stopped"]
+        files = {
+            path.relative_to(scratch).as_posix() for path in scratch.rglob("*") if path.is_file()
+        }
+        assert files == {"roundtrip.csv", "plot.png", "presets.json", "logs/log.txt"}, files
+    print("PASS desktop UI user-flow smoke")
+
+
+def _exercise(scratch_path: Path) -> None:
     backup_dir = scratch_path / "backups"
     preset_path = scratch_path / "presets.json"
     shown_errors: list[tuple[str, str]] = []
@@ -80,7 +95,6 @@ def main() -> None:
         "asset_download_url": None,
         "asset_sha256": None,
     }
-    sweep_controller.autosave_result = lambda _result: ROOT / "ui-smoke-backup.csv"
     preset_restore_panel.default_backup_dir = lambda: backup_dir
     data_actions.default_backup_dir = lambda: backup_dir
     preset_actions.save_preset = lambda name, snapshot: preset_store.save_preset(
@@ -149,10 +163,8 @@ def main() -> None:
         app.constant_until_stop.set(False)
         app.duration_s.set(0.45)
         app.interval_s.set(0.01)
-        app.start_sweep()
-        assert app._run_state == "running"
-        assert not shown_errors or shown_errors[-1][0] != "Interval too short"
         _run_to_completion(app)
+        assert not shown_errors or shown_errors[-1][0] != "Interval too short"
         app.interval_s.set(0.2)
         _run_to_completion(app)
 
@@ -164,12 +176,17 @@ def main() -> None:
         app._adaptive_input_changed()
         app.root.update()
         app.adaptive_remove_duplicates.set(False)
+        assert app.validate_adaptive_logic()
         _run_to_completion(app)
+        assert [p.source_value for p in app._last_result.points] == [0, 0.1, 0.2, 0.2, 0.1, 0]
         app.adaptive_text.delete("1.0", "end")
         app.adaptive_text.insert("1.0", "0, 1")
         app._adaptive_input_changed()
         app.root.update()
         assert app.adaptive_validation_text.get().startswith("Invalid:")
+        assert not app.validate_adaptive_logic()
+        assert shown_errors.pop()[0] == "Adaptive sweep error"
+        assert not shown_errors, shown_errors
 
         app._datasets.clear()
         app.sweep_kind.set(SweepKind.CONSTANT_TIME.value)
@@ -237,14 +254,12 @@ def main() -> None:
         assert app._current_preset_snapshot() == saved_snapshot
 
         assert not callback_errors, callback_errors
-        print("PASS desktop UI user-flow smoke")
     finally:
         try:
             if app._connected:
                 app.disconnect_hardware()
         finally:
             app.root.destroy()
-            scratch.cleanup()
 
 
 if __name__ == "__main__":

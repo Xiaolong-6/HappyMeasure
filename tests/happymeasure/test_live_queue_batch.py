@@ -5,22 +5,22 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from keith_ivt.models import SweepPoint
+from keith_ivt.data.exporters import save_csv
+from keith_ivt.data.importers import load_csv
+from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
+from keith_ivt.ui.plot_panel import PlotPanelMixin
+from keith_ivt.ui.plot_views import PlotView, xy_for_view
 from keith_ivt.ui.app_state import AppState
 from keith_ivt.ui.sweep_controller import SweepControllerMixin
-from keith_ivt.utils.thread_safe import ThreadSafeXYBuffer
 
 
-class _QueueHarness(SweepControllerMixin):
+class _QueueHarness(SweepControllerMixin, PlotPanelMixin):
     def __init__(self) -> None:
         self.root = Mock()
         self.app_state = AppState()
         self._run_state = "running"
         self._queue: Queue[tuple[str, object]] = Queue()
         self._live_points: list[SweepPoint] = []
-        self._x_data: list[float] = []
-        self._y_data: list[float] = []
-        self._measurement_xy = ThreadSafeXYBuffer()
         self._last_source_value = self._last_measured_value = 0.0
         self._refresh_live_measurement_status = Mock()
         self._refresh_run_status_from_state = Mock()
@@ -43,9 +43,6 @@ def test_each_queue_batch_keeps_every_point_and_refreshes_once(state: str) -> No
     for batch, count in enumerate((40, 41), start=1):
         app._process_queue()
         assert app._live_points == points[:count]
-        assert app._x_data == [p.source_value for p in points[:count]]
-        assert app._y_data == [p.measured_value for p in points[:count]]
-        assert app._measurement_xy.get_snapshot() == (app._x_data, app._y_data)
         assert app.app_state.point_count == count
         assert app.app_state.estimated_total == 41
         assert (app._last_source_value, app._last_measured_value) == (count, -count)
@@ -93,3 +90,37 @@ def test_terminal_message_supersedes_live_updates_in_same_batch(event: str) -> N
     app._refresh_live_measurement_status.assert_not_called()
     app._refresh_run_status_from_state.assert_not_called()
     app._redraw_all_plots.assert_not_called()
+
+
+def test_time_window_never_truncates_queued_data_or_csv(tmp_path) -> None:
+    app = _QueueHarness()
+    config = SweepConfig(
+        SweepMode.VOLTAGE_SOURCE,
+        0,
+        0,
+        1,
+        0.01,
+        sweep_kind=SweepKind.CONSTANT_TIME,
+        continuous_time=True,
+        debug=True,
+    )
+    app._live_config = config
+    app.time_plot_history_mode = Mock()
+    app.time_plot_history_mode.get.return_value = "Last N points"
+    app.time_plot_history_points = Mock()
+    app.time_plot_history_points.get.return_value = 7
+    points = [SweepPoint(0.0, -i, i) for i in range(10_001)]
+    for i, point in enumerate(points, start=1):
+        app._on_point_thread(point, i, 0)
+    while not app._queue.empty():
+        app._process_queue()
+    view = PlotView.SIGNAL_TIME
+    x, y, *_ = xy_for_view(app._live_result_for_view(view), view)
+    assert x == [p.elapsed_s for p in points[-7:]]
+    assert y == [p.measured_value for p in points[-7:]]
+    assert app._live_points == points
+    result = SweepResult(config, app._live_points, state="stopped")
+    path = save_csv(result, tmp_path / "time.csv")
+    (restored,) = load_csv(path)
+    assert restored.state == "stopped"
+    assert restored.points == points

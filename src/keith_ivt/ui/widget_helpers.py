@@ -54,21 +54,6 @@ class WidgetHelperMixin(UiMixinTyping):
         lab.bind("<Configure>", resize_label)
         return lab
 
-    def _section_title(self, parent, title: str) -> None:
-        # The visible section title is the fixed top-bar page title.  Do not add
-        # duplicate in-panel headings; they waste vertical space and can mix Tk
-        # geometry managers on pages that use grid internally.
-        if hasattr(self, "page_title") and self.page_title.winfo_exists():
-            self.page_title.configure(text=title)
-            try:
-                tip_map = getattr(self, "NAV_TIPS", {}) or {}
-                add_tip(
-                    self.page_title,
-                    tip_map.get(title, tip_map.get(str(title).title(), f"Open {title} tools.")),
-                )
-            except Exception:
-                pass
-
     def _capture_numeric_entry_defaults(self, variables=None) -> None:
         if not hasattr(self, "_numeric_entry_defaults"):
             self._numeric_entry_defaults = {}
@@ -196,29 +181,3 @@ class WidgetHelperMixin(UiMixinTyping):
             pass
         add_tip(btn, tip)
         return btn
-
-    def _range_control_row(self, parent, label: str, value_var, auto_var, row: int, tip: str = ""):
-        # Range labels must not size the column shared by Compliance, NPLC and Delay.
-        line = ttk.Frame(parent, style="Card.TFrame")
-        line.grid(row=row, column=0, columnspan=2, sticky="ew")
-        line.columnconfigure(0, weight=1)
-        lab = ttk.Label(line, text=label, style="Card.TLabel", wraplength=180)
-        lab.grid(row=0, column=0, sticky="ew", padx=(0, 6), pady=3)
-        lab.bind("<Configure>", lambda event: lab.configure(wraplength=max(60, event.width - 3)))
-        ent = ttk.Entry(line, textvariable=value_var)
-        ent.grid(row=1, column=0, sticky="ew", pady=(0, 3))
-        unit = ttk.Label(line, style="Card.TLabel")
-        unit.grid(row=1, column=1, sticky="w", padx=(6, 0), pady=(0, 3))
-        self._bind_numeric_entry_fallback(ent, value_var)
-
-        auto_btn = ttk.Button(
-            line,
-            command=lambda: auto_var.set(not bool(auto_var.get())),
-            width=7,
-        )
-        auto_btn.grid(row=0, column=1, sticky="e", pady=3)
-        trace = auto_var.trace_add("write", lambda *_: self._update_range_state())
-        auto_btn.bind("<Destroy>", lambda _: auto_var.trace_remove("write", trace), add="+")
-        add_tip(ent, tip)
-        add_tip(auto_btn, "Use automatic range selection or enter a fixed range.")
-        return (lab, ent, auto_btn, unit)

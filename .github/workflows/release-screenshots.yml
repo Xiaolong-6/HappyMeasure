@@ -12,24 +12,30 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture current HappyMeasure GUI screenshots
+    name: Capture the React simulator for review
     runs-on: windows-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        working-directory: desktop
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install source GUI dependencies
-        run: python -m pip install -e ".[dev]"
-      - name: Capture release screenshots
-        run: python tools/release/capture_release_screenshots.py
-      - name: Upload captured screenshots for review
-        uses: actions/upload-artifact@v6
+          cache-dependency-path: requirements-engine.txt
+      - run: python -m pip install -r ../requirements-engine.txt
+      - run: npm.cmd ci --no-fund --no-audit
+      - run: npx.cmd --no-install playwright-core install --only-shell chromium
+      - run: npm.cmd test
+      - name: Stage three verified README images outside the source tree
+        run: node verify-evidence.mjs --readme
+      - uses: actions/upload-artifact@v6
         with:
           name: release-screenshots-${{ github.sha }}
-          path: docs/screenshots/happymeasure-*.png
+          path: desktop/test-results/readme/happymeasure-*.png
           if-no-files-found: error
           retention-days: 7

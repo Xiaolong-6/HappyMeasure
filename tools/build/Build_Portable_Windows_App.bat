@@ -11,7 +11,7 @@ if not exist "%BUILD_LOG_DIR%" mkdir "%BUILD_LOG_DIR%"
 set "BUILD_LOG=%BUILD_LOG_DIR%\build_portable_windows_app.log"
 
 call :log ==========================================
-call :log Building HappyMeasure portable Windows app
+call :log Building HappyMeasure portable Windows app (Classic Tk)
 call :log Working directory: "%CD%"
 call :log Supported build Python versions, in order: 3.12, 3.11, 3.13
 call :log ==========================================
@@ -74,20 +74,9 @@ if not exist "dist\HappyMeasure\HappyMeasure.exe" (
     goto :fail
 )
 
-if not exist "dist\HappyMeasure\logs" mkdir "dist\HappyMeasure\logs"
-if not exist "dist\HappyMeasure\examples" mkdir "dist\HappyMeasure\examples"
-if not exist "dist\HappyMeasure\config" mkdir "dist\HappyMeasure\config"
-copy /Y "packaging\README_FIRST_PORTABLE.txt" "dist\HappyMeasure\README_FIRST.txt" >nul 2>&1
-copy /Y "docs\HARDWARE_VALIDATION_PROTOCOL.md" "dist\HappyMeasure\HARDWARE_VALIDATION_PROTOCOL.md" >nul 2>&1
-copy /Y "docs\HARDWARE_DRY_RUN_GUIDE.md" "dist\HappyMeasure\HARDWARE_DRY_RUN_GUIDE.md" >nul 2>&1
-xcopy /E /I /Y "config\*.json" "dist\HappyMeasure\config\" >nul 2>&1
-xcopy /E /I /Y "examples\*" "dist\HappyMeasure\examples\" >nul 2>&1
-
-for /f "usebackq delims=" %%V in (`python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"`) do set "APP_VERSION=%%V"
-set "ZIP_PATH=dist\HappyMeasure-%APP_VERSION%-windows-portable.zip"
-if exist "%ZIP_PATH%" del /q "%ZIP_PATH%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path 'dist\HappyMeasure' -DestinationPath '%ZIP_PATH%' -CompressionLevel Optimal"
+python tools\release\assemble_portable.py --classic
 if errorlevel 1 goto :fail
+for %%F in ("dist\HappyMeasure-*-windows-portable.zip") do set "ZIP_PATH=%%~fF"
 if exist "build" rmdir /s /q "build"
 
 call :log ==========================================
@@ -97,7 +86,7 @@ call :log "%CD%\dist\HappyMeasure"
 call :log Main executable:
 call :log "%CD%\dist\HappyMeasure\HappyMeasure.exe"
 call :log Portable zip:
-call :log "%CD%\%ZIP_PATH%"
+call :log "%ZIP_PATH%"
 call :log ==========================================
 call :log Deliver the zip or the whole dist\HappyMeasure folder, not only HappyMeasure.exe.
 call :log RELEASE REMINDER: After uploading the zip, verify GitHub release metadata exposes a sha256: digest.

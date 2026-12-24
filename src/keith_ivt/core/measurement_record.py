@@ -1,3 +1,5 @@
+"""Retained for legacy Python callers. Both desktop shells register traces in DatasetStore."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

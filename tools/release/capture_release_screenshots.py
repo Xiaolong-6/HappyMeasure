@@ -1,4 +1,4 @@
-"""Generate the HappyMeasure README screenshots from the current source GUI.
+"""Capture the classic Tk simulator for review in a separate output directory.
 
 This script is release-documentation automation only. It uses HappyMeasure's
 debug simulator and never opens real hardware. When a release freeze is active,
@@ -7,23 +7,26 @@ the marker must match the runtime identity before capture proceeds.
 
 from __future__ import annotations
 
+import argparse
+from contextlib import chdir
 import sys
 import tempfile
 import time
 from pathlib import Path
 from tkinter import messagebox
+from unittest.mock import patch
 
 from PIL import Image, ImageGrab
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
-SCREENSHOTS = ROOT / "docs" / "screenshots"
+DEFAULT_OUTPUT = ROOT / "build" / "classic-screenshots"
 FREEZE_MARKER = ROOT / "tools" / "release" / "RELEASE_FREEZE_MARKER"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-import keith_ivt.ui.sweep_controller as sweep_controller  # noqa: E402
-import keith_ivt.ui.update_controller as update_controller  # noqa: E402
+from keith_ivt.data.settings import AppSettings  # noqa: E402
+from keith_ivt.ui import backup_preference, simple_app  # noqa: E402
 from keith_ivt.models import SweepKind  # noqa: E402
 from keith_ivt.ui.simple_app import SimpleKeithIVtApp  # noqa: E402
 from keith_ivt.version import __version__  # noqa: E402
@@ -72,23 +75,12 @@ def _verify_png(path: Path, *, min_width: int = 800, min_height: int = 450) -> N
         raise RuntimeError(f"{path.name} appears blank")
 
 
-def _capture_happymeasure(scratch: Path) -> None:
+def _capture_happymeasure(output: Path) -> None:
     messagebox.showinfo = lambda *_args, **_kwargs: None
     messagebox.showwarning = lambda *_args, **_kwargs: None
     messagebox.showerror = lambda *_args, **_kwargs: None
     messagebox.askyesno = lambda *_args, **_kwargs: True
     messagebox.askyesnocancel = lambda *_args, **_kwargs: False
-    update_controller.check_github_release = lambda *_args, **_kwargs: {
-        "status": "current",
-        "message": "Release screenshot capture",
-        "latest_version": _expected_version(),
-        "release_url": None,
-        "asset_name": None,
-        "asset_download_url": None,
-        "asset_sha256": None,
-    }
-    sweep_controller.autosave_result = lambda _result: scratch / "simulator-backup.csv"
-
     app = SimpleKeithIVtApp()
     try:
         app.root.geometry("1000x650+10+10")
@@ -100,7 +92,7 @@ def _capture_happymeasure(scratch: Path) -> None:
         app.baud_rate.set(57600)
         app._show_nav("Hardware")
         app.root.update()
-        _capture_tk(app.root, SCREENSHOTS / "happymeasure-hardware.png")
+        _capture_tk(app.root, output / "happymeasure-hardware.png")
 
         app.debug.set(True)
         app.debug_model.set("Linear resistor 10 kΩ")
@@ -122,7 +114,7 @@ def _capture_happymeasure(scratch: Path) -> None:
         if app._run_state != "completed" or app._last_result is None:
             raise RuntimeError(f"Simulator sweep did not complete: {app._run_state}")
         app.root.update()
-        _capture_tk(app.root, SCREENSHOTS / "happymeasure-sweep-result.png")
+        _capture_tk(app.root, output / "happymeasure-sweep-result.png")
 
         # Keep the actual last simulator sample consistent with the recorded trace.
         app._open_front_panel_popup(auto_open=False)
@@ -136,7 +128,7 @@ def _capture_happymeasure(scratch: Path) -> None:
         app.root.update()
         popup.lift()
         popup.update()
-        _capture_tk(app.root, SCREENSHOTS / "happymeasure-front-panel-popup.png")
+        _capture_tk(app.root, output / "happymeasure-front-panel-popup.png")
     finally:
         try:
             if getattr(app, "_connected", False):
@@ -146,24 +138,46 @@ def _capture_happymeasure(scratch: Path) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
+    output = parser.parse_args().output_dir.resolve()
+    if output == (ROOT / "docs" / "screenshots").resolve():
+        parser.error("Choose a separate output directory for the classic screenshots.")
     expected_version = _expected_version()
     if __version__ != expected_version:
         raise RuntimeError(
             f"Screenshot capture expects {expected_version} from the active release identity, "
             f"source reports {__version__}."
         )
-    SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="happymeasure-release-screenshots-") as temp_dir:
-        _capture_happymeasure(Path(temp_dir))
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="happymeasure-classic-") as tmp, chdir(tmp):
+        scratch = Path.cwd()
+        with (
+            patch.object(
+                simple_app,
+                "load_settings",
+                return_value=AppSettings(check_updates_on_startup=False),
+            ),
+            patch.object(
+                backup_preference, "autosave_result", return_value=scratch / "mock.csv"
+            ) as save,
+        ):
+            _capture_happymeasure(output)
+        save.assert_called_once()
+        files = {
+            path.relative_to(scratch).as_posix() for path in scratch.rglob("*") if path.is_file()
+        }
+        if files != {"logs/log.txt"}:
+            raise RuntimeError(f"Unexpected simulator files: {sorted(files)}")
 
     for filename in (
         "happymeasure-hardware.png",
         "happymeasure-sweep-result.png",
         "happymeasure-front-panel-popup.png",
     ):
-        path = SCREENSHOTS / filename
+        path = output / filename
         _verify_png(path)
-        print(f"captured {path.relative_to(ROOT)} ({path.stat().st_size} bytes)")
+        print(f"captured {path} ({path.stat().st_size} bytes)")
     return 0
 
 

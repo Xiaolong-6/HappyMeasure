@@ -6,9 +6,12 @@ import importlib.util
 import os
 import platform
 import sys
+from tempfile import TemporaryFile
 from datetime import datetime
 
-from keith_ivt.app_config import AppPaths
+from keith_ivt.paths import AppPaths, desktop_backup_dir
+from keith_ivt.data.presets import PRESETS_PATH
+from keith_ivt.data.settings import DEFAULT_SETTINGS_PATH
 from keith_ivt.version import APP_NAME, LEGACY_PACKAGE_NAME, PACKAGE_NAME, VERSION
 
 
@@ -24,6 +27,27 @@ class Check:
 
 def _module_available(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
+
+
+def _writable(label: str, folder: Path, target: Path | None = None) -> Check:
+    """Probe the closest existing parent without creating user folders or replacing files."""
+    name = f"writable_{label}"
+    detail = str(target or folder)
+    try:
+        if target is not None and target.exists():
+            if not target.is_file() or not os.access(target, os.W_OK):
+                return Check(name, False, f"{detail} is not a writable file")
+        parent = folder
+        while not parent.exists() and parent.parent != parent:
+            parent = parent.parent
+        with TemporaryFile(dir=parent) as probe:
+            probe.write(b"ok")
+            probe.flush()
+        if parent != folder:
+            detail += f" (missing, tested parent {parent})"
+        return Check(name, True, detail)
+    except OSError as exc:
+        return Check(name, False, f"{detail}: {exc}")
 
 
 def collect_diagnostics(root: str | os.PathLike[str] | None = None) -> list[Check]:
@@ -52,15 +76,15 @@ def collect_diagnostics(root: str | os.PathLike[str] | None = None) -> list[Chec
         Check("serial", _module_available("serial"), "pyserial; required for real hardware"),
         Check("tkinter", _module_available("tkinter"), "required for UI"),
     ]
-    for p in (paths.logs, paths.exports, paths.autosaves, paths.presets, paths.settings):
-        try:
-            p.mkdir(parents=True, exist_ok=True)
-            probe = p / ".write_test"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink(missing_ok=True)
-            checks.append(Check(f"writable_{p.name}", True, str(p)))
-        except Exception as exc:
-            checks.append(Check(f"writable_{p.name}", False, f"{p}: {exc}"))
+    for name, folder in (
+        ("logs", paths.logs),
+        ("classic_backups", paths.autosaves),
+        ("desktop_backups", desktop_backup_dir()),
+    ):
+        checks.append(_writable(name, folder))
+    for label, relative in (("settings", DEFAULT_SETTINGS_PATH), ("presets", PRESETS_PATH)):
+        target = paths.root / relative
+        checks.append(_writable(label, target.parent, target))
     try:
         import serial.tools.list_ports
 
@@ -74,12 +98,15 @@ def collect_diagnostics(root: str | os.PathLike[str] | None = None) -> list[Chec
 
 
 def write_diagnostics_report(
-    root: str | os.PathLike[str] | None = None, path: str | os.PathLike[str] | None = None
+    root: str | os.PathLike[str] | None = None,
+    path: str | os.PathLike[str] | None = None,
+    *,
+    checks: list[Check] | None = None,
 ) -> Path:
     paths = AppPaths.from_root(root)
-    paths.ensure()
     out = Path(path) if path is not None else paths.logs / "diagnostics_report.txt"
-    checks = collect_diagnostics(paths.root)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    checks = collect_diagnostics(paths.root) if checks is None else checks
     lines = [
         "HappyMeasure diagnostics report",
         f"created_at: {datetime.now().isoformat(timespec='seconds')}",

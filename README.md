@@ -1,94 +1,38 @@
 # HappyMeasure
 
-HappyMeasure is a Windows measurement application for general I–V and time workflows. This branch builds a new TypeScript / React / Tauri desktop with a Python measurement engine. The classic Tk application remains available from source and via the classic build switch.
+HappyMeasure is a Windows desktop application for I–V sweeps and time measurements. Plan a Step, Adaptive or Time run, check the program against a recorded trace and export the full readings to CSV.
 
-The [Windows installer and update guide](docs/WINDOWS_INSTALLER.md) covers installation, signed updates and portable builds. A push to main creates review artifacts only. The first update-enabled installation needs a release build with the trusted public key embedded.
+## Choose a Windows edition
 
-Read the [desktop design and usage guide](docs/REACT_DESKTOP.md) for the application boundary, compatibility limits, simulator checks and screenshots. This branch is a hardware-unqualified preview. For a second display, choose **Open in separate window** beside the meter’s Enlarge button. If a backup fails, choose **Recovery** to retry or save a CSV elsewhere. See the [recovery guide](docs/ERROR_RECOVERY.md) for output checks and interrupted traces.
+| Edition | Start | Updates |
+| --- | --- | --- |
+| [React installer](https://github.com/Xiaolong-6/HappyMeasure/releases/latest) | Run the x64 setup executable and open **HappyMeasure** from the Start menu. | The installed app can offer a signed upgrade when a trusted key is embedded. |
+| React portable | Extract the whole ZIP and start `HappyMeasure.exe`. Keep `HappyMeasure.Engine.exe` and `_internal` alongside it. | Download and extract the next complete release. |
+| Classic Tk | Start `Run_HappyMeasure.bat` from source or use the classic build below. | Source installations update manually. See [classic package behavior](docs/WINDOWS_PORTABLE_BUILD.md). |
 
-The public product/package names are **HappyMeasure** / `happymeasure`. The historical `keith_ivt` namespace remains supported as the internal/compatibility namespace.
+The React desktop uses Tauri, Microsoft Edge WebView2 and a separate Python measurement engine. The distributable includes its engine. A developer browser preview only shows the interface. See [installation and updates](docs/WINDOWS_INSTALLER.md).
 
-The current development identity is **1.2b26**. Public prerelease **v1.2b** remains immutable. See `docs/VERSIONING.md`.
-
-On first launch the React desktop opens **Instrument setup**. Choose **Use simulator** to explore the preview. For a serial instrument, confirm the port, baud rate, terminals and sensing, then choose **Verify & continue**. Verification checks identity and output state without enabling output. [Startup verification](docs/REACT_DESKTOP.md#start-on-windows) is optional for recognized devices. Every physical run still requires a separate output review.
-
-## Web project hub
-
-The static HappyMeasure project hub is published through GitHub Pages:
-
-- **Project hub:** https://xiaolong-6.github.io/HappyMeasure/
-- **Map Reconstruction Web:** https://xiaolong-6.github.io/HM-Map-Reconstruction/
-- **IV Fitter Web:** https://xiaolong-6.github.io/HM-IV-Fitter/
-
-The browser analysis applications are independently developed and deployed in their own repositories. The former desktop Map Reconstruction application is no longer part of the HappyMeasure source tree or Windows package.
-
-## Start the classic application from source
-
-From the repository root on Windows:
-
-```text
-Run_HappyMeasure.bat
-```
-
-or:
+To build the default React portable edition from the repository root, install the [Windows build prerequisites](docs/WINDOWS_PORTABLE_BUILD.md) and run PowerShell.
 
 ```powershell
-.\Run_HappyMeasure.ps1
-python -m happymeasure
+.\tools\build\Build_Portable_Windows_App.ps1
 ```
 
-Legacy `python -m keith_ivt` remains available for compatibility.
+Adding `-Classic` or running `tools\build\Build_Portable_Windows_App.bat` selects Tk. Both builds use the same output paths.
 
-## Classic workbench features
+## Try a measurement
 
-- **Hardware** stays on the left with connection and output status. The right side shows **Plot**, **Setup**, **Presets**, **Front panel**, **Restore**, **Log**, **Settings** and **About** in order. **More** appears only for commands that do not fit. Widen the window to bring them back.
-- **Enlarge** increases the source and measurement digits in place. **Reduce** restores the standard display. Step and Time now start with a compact **Preview**. Adaptive opens with the full waveform.
+1. In **Instrument setup**, choose **Use simulator**. Set up a Step sweep. Review the preview and limits before Start.
+2. Select a result to inspect it. Use **Open in separate window** beside Enlarge for a second display. Save the trace as CSV.
+3. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
-- Connect in **Hardware** and choose **Set up run**. Keep the editor beside the last result, expand it for longer sequences, or hide it for a wider plot. On compact windows the editor uses the full width.
-- **Key changes** compares common settings against the selected trace. The bottom **Next run** strip identifies what Start will execute. Selecting a trace leaves the draft alone. **Discard** restores the fields from when setup opened.
-- Enter base-unit numbers or explicit quantities such as `1 mA`, `-200 mV`, `25 uA` and `50 ms`. Adaptive accepts editable segment rows and the existing base-unit text format.
-- **Start** focuses the live plot. **View setup** shows locked parameters during acquisition. Pause holds the source setting. STOP requests output off. The output indication describes command status. Verify physical output on the instrument.
-- After acquisition, compare monotonic sweeps in Linear and Log at matching sampled source values. **Details** shows the recorded configuration. Use **Fit**, **Save plot** or **Options** above the graph and collapse **Traces** to enlarge the canvas.
-- A lightweight static project hub links the HappyMeasure desktop releases to the independently deployed Map Reconstruction and IV Fitter browser applications.
-- Long-running Time plots support live display-only switching between **All data** and **Last N points** while a measurement is running; authoritative acquired/exported data remain complete.
-- Constant-Time acquisition supports Standard/Fast/Custom profiles while preserving output-off safety and deterministic next-run configuration.
-- Settings includes persistent automatic-backup and log-recording preferences, both defaulting to enabled.
-- Developer-only UI and hardware diagnostics are grouped under **Show developer tools**; hardware diagnostics remain no-DUT/output-off-only.
-- Serial **Detect COM** only enumerates Windows COM ports. It does not guess baud rates or send SCPI; the operator selects baud before Connect.
-- The main-branch release gate builds, audits and smoke-launches the HappyMeasure Windows portable ZIP, records its SHA-256 value, and uploads the exact audited candidate as a CI artifact.
+**Before using hardware**, follow the [no-DUT guide](docs/HARDWARE_DRY_RUN_GUIDE.md). Choose the actual port, baud, terminals and sensing, then **Verify & continue**. Every physical run requires a separate output review. Pause can hold bias. Stop requests shutdown and may wait for instrument I/O. Verify output at the meter.
 
-See `docs/RELEASE_NOTES_NEXT.md` for the next release draft and `docs/CHANGELOG.md` for published release history.
-
-## Validation
-
-Core validation:
-
-```powershell
-python -m pip install -e ".[dev]"
-python -m pytest -q tests/common tests/happymeasure
-```
-
-Static project hub:
-
-```powershell
-python tools\web\check_static_site.py
-```
-
-Complete local source validation:
-
-```powershell
-python tests\run_full_validation.py
-```
-
-Before using real hardware, read `docs/HARDWARE_VALIDATION_PROTOCOL.md`. Hardware preflight and Hardware Diagnostics must not source voltage/current or run a measurement.
-
-## Hardware evidence scope
-
-The published v1.2b baseline passed a real Keithley MODEL 2401 no-DUT communication/control smoke including output-off verification, Standard/Fast acquisition, pause/resume, Stop/restart and SCPI-order checks. That evidence remains applicable while later changes do not alter the hardware I/O or safety boundary. It does **not** claim quantitative analog accuracy, passive-load validation, arbitrary DUT validation, or validation of every 2400-family model.
+The historical **v1.2b** MODEL 2401 check covered no-DUT communication, control and cleanup only. The current desktop and serial changes require fresh physical checks. See [validation status](docs/VALIDATION_STATUS.md) and the [hardware protocol](docs/HARDWARE_VALIDATION_PROTOCOL.md).
 
 ## Screenshots
 
-These [React desktop](docs/REACT_DESKTOP.md) views show instrument setup and simulated measurements in Chromium. Windows fonts and scaling may differ. See [validation status](docs/VALIDATION_STATUS.md) for the limits of the hardware evidence.
+These views use React in Chromium with the simulator. Windows fonts and scaling may differ.
 
 ![Instrument setup with front terminals and four-wire sensing](docs/screenshots/happymeasure-hardware.png)
 
@@ -96,29 +40,24 @@ These [React desktop](docs/REACT_DESKTOP.md) views show instrument setup and sim
 
 ![Separate meter during simulated Time acquisition](docs/screenshots/happymeasure-front-panel-popup.png)
 
-## Documentation
+## Classic and development
 
-Start with `docs/README.md`. Important owner documents include:
+From the repository root on Windows, run `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. After installing the Python package, `python -m happymeasure` also launches Classic. The public namespace is `happymeasure`. Legacy `python -m keith_ivt` remains available. See the [classic workspace](docs/ARCHITECTURE_CURRENT.md#classic-desktop-workspace).
 
-- `docs/VALIDATION_STATUS.md`
-- `docs/RELEASE_CHECKLIST.md`
-- `docs/HARDWARE_VALIDATION_PROTOCOL.md`
-- `docs/TRACE_SCHEMA.md`
-- `docs/WINDOWS_PORTABLE_BUILD.md`
-- `docs/VERSIONING.md`
+The current development identity is **1.2b27**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
-## Windows portable build
-
-After source validation passes:
-
-```bat
-tools\build\Build_Portable_Windows_App.bat
+```powershell
+python -m pip install -e ".[dev]"
+python tests\run_full_validation.py
+python tools\web\check_static_site.py
 ```
 
-On `main`, CI builds the HappyMeasure Windows portable deliverable from the exact commit, audits package contents/privacy, smoke-launches the frozen executable, generates a SHA-256 manifest, and uploads the audited ZIP as a short-lived workflow artifact.
+The Python checks cover source behavior. Follow the [test guide](tests/README.md) for desktop and native Windows checks and the [release checklist](docs/RELEASE_CHECKLIST.md) for packaging and publication.
 
-Do not publish `build/`, `dist/`, caches, logs, local helper scripts, hardware-smoke artifacts, or files containing workstation-specific absolute paths. Release artifacts are built from the final release commit.
+## Documentation and analysis tools
+
+The [documentation index](docs/README.md) includes the [CSV schema](docs/TRACE_SCHEMA.md) and troubleshooting. The [project hub](https://xiaolong-6.github.io/HappyMeasure/) links to [Map Reconstruction](https://xiaolong-6.github.io/HM-Map-Reconstruction/) and [IV Fitter](https://xiaolong-6.github.io/HM-IV-Fitter/). These browser tools are maintained separately. Export a CSV to use them.
 
 ## Attribution
 
-HappyMeasure is inspired by the MIT-licensed MATLAB project [Keith-IVt](https://github.com/Xiaolong-6/Keith-IVt). See `NOTICE.md`.
+HappyMeasure is inspired by the MIT-licensed MATLAB project [Keith-IVt](https://github.com/Xiaolong-6/Keith-IVt). See [NOTICE](NOTICE.md).

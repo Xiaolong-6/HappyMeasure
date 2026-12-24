@@ -10,7 +10,6 @@ only as composition boundaries.
 from __future__ import annotations
 
 from keith_ivt.ui.app_state_bridge import AppStateBridgeMixin
-from keith_ivt.ui.backup_preference import AutoBackupPreferenceMixin
 from keith_ivt.ui.data_actions import DataActionMixin
 from keith_ivt.ui.diagnostics_panel import DiagnosticsUiMixin
 from keith_ivt.ui.fast_acquisition import FastAcquisitionMixin
@@ -63,7 +62,6 @@ class AppWorkflowMixin(
     AppStateBridgeMixin,
     FastAcquisitionMixin,
     ShutdownSafetyMixin,
-    AutoBackupPreferenceMixin,
     SweepConfigMixin,
     SerialAutoDetectMixin,
     HardwareControllerMixin,

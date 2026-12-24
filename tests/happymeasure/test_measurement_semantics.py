@@ -4,12 +4,12 @@ import pytest
 
 from keith_ivt.core.current_range import CurrentRangeControl, CurrentRangeState
 from keith_ivt.drivers.base import (
-    DriverCapabilities,
     instrument_model_from_idn,
     supports_fast_acquisition_for_idn,
 )
 from keith_ivt.models import SweepKind, SweepMode
 from keith_ivt.ui.app_state import AppAction, AppState
+from keith_ivt.ui.hardware_controller import HardwareControllerMixin
 from keith_ivt.ui.measurement_semantics import MeasurementSemanticsMixin
 from keith_ivt.ui.status_bar import StatusBarMixin
 
@@ -33,7 +33,7 @@ class _Combo:
         return self.value
 
 
-class _SemanticsBase(StatusBarMixin):
+class _SemanticsBase(StatusBarMixin, HardwareControllerMixin):
     def start_sweep(self) -> None:
         self.started = True
 
@@ -51,15 +51,6 @@ class _SemanticsBase(StatusBarMixin):
 
     def _on_mode_changed(self, *_args) -> None:
         pass
-
-    @staticmethod
-    def _full_cap(name: str, vendor: str, family: str, *, fast_acquisition: bool = False):
-        return DriverCapabilities(
-            name=name,
-            vendor=vendor,
-            model_family=family,
-            supports_fast_acquisition=fast_acquisition,
-        )
 
 
 class _SemanticsHarness(MeasurementSemanticsMixin, _SemanticsBase):
@@ -151,3 +142,31 @@ def test_keithley_model_detection_uses_model_field_not_serial_number_substrings(
     app = _SemanticsHarness()
     assert app._detect_capabilities_from_idn(collision).supports_fast_acquisition is False
     assert app._detect_capabilities_from_idn(validated).supports_fast_acquisition is True
+
+
+@pytest.mark.parametrize("state", ["idle", "running", "paused", "stopping", "completed"])
+def test_range_actions_require_live_current_and_lock_requires_telemetry(state):
+    app = _SemanticsHarness()
+    app._run_state = state
+    app._front_panel_autorange_changed()
+    app._front_panel_lock_current_range()
+    actions = app._current_range_control.drain_actions()
+    if state in {"running", "paused"}:
+        assert [action.kind for action in actions] == ["autorange", "lock_current"]
+        assert app.measure_range.get() == pytest.approx(1e-6)
+    else:
+        assert not actions
+        assert app.measure_range.get() == pytest.approx(1e-3)
+    app.acquisition_profile.set("Fast")
+    app._front_panel_lock_current_range()
+    app.mode.set(SweepMode.CURRENT_SOURCE.value)
+    app.acquisition_profile.set("Standard")
+    app._front_panel_autorange_changed()
+    app._front_panel_lock_current_range()
+    assert app._current_range_control.drain_actions() == []
+
+
+@pytest.mark.parametrize("identity", ["KEITHLEY,MODEL 2450,TEST,1", "OTHER,MODEL 2401,TEST,1"])
+def test_unsupported_identity_does_not_advertise_capabilities(identity) -> None:
+    with pytest.raises(ValueError, match="supported Keithley"):
+        _SemanticsHarness()._detect_capabilities_from_idn(identity)

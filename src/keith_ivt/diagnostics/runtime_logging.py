@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import TextIO
 
 from keith_ivt.data.logging_utils import AppLog
-from keith_ivt.logging_config import setup_logging
+from keith_ivt.logging_config import DEFAULT_LOG_DIR, setup_logging
 
-_LOG_DIR = Path("logs")
+_LOG_DIR = DEFAULT_LOG_DIR
 _CONSOLE_LOG = _LOG_DIR / "console_last_run.log"
 _RUNTIME_ERRORS = _LOG_DIR / "error.log"
 _APP_LOG = _LOG_DIR / "log.txt"

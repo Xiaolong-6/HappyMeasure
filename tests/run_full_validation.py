@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import compileall
 import subprocess
 import sys
@@ -20,6 +21,13 @@ def run(cmd: list[str]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Compile and validate the Python source suites.")
+    parser.add_argument(
+        "--separate-domains",
+        action="store_true",
+        help="Also test each domain in a fresh process before the combined coverage gate.",
+    )
+    args = parser.parse_args()
     print(f"Full validation for HappyMeasure {version.VERSION} ({version.RELEASE_STAGE})")
     ok = compileall.compile_dir(str(SRC), quiet=1)
     ok = compileall.compile_dir(str(ROOT / "tests"), quiet=1) and ok
@@ -27,16 +35,17 @@ def main() -> None:
         raise SystemExit("compileall failed")
     print("PASS compileall src tests")
 
-    for domain in ("common", "happymeasure"):
-        run([sys.executable, "-m", "pytest", f"tests/{domain}", "-q"])
+    domains = ("tests/common", "tests/happymeasure")
+    if args.separate_domains:
+        for path in domains:
+            run([sys.executable, "-m", "pytest", path, "-q"])
 
     run(
         [
             sys.executable,
             "-m",
             "pytest",
-            "tests/common",
-            "tests/happymeasure",
+            *domains,
             "--cov=keith_ivt",
             "--cov-report=term",
             "-q",

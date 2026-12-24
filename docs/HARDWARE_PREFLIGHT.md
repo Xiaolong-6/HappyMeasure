@@ -8,7 +8,7 @@ The CLI checks identity before sending an output command. For a recognized targe
 
 ## GUI Detect COM behavior
 
-The Hardware-page **Detect COM** button is deliberately passive:
+In React **Instrument setup** and classic **Hardware**, **Detect COM** is deliberately passive. The classic action follows these steps.
 
 1. enumerate COM ports reported by Windows/pyserial;
 2. update the COM choices;
@@ -16,7 +16,7 @@ The Hardware-page **Detect COM** button is deliberately passive:
 4. send **no SCPI command**;
 5. do **not** guess or scan baud rates.
 
-The operator selects the instrument baud rate. Model identification happens during normal Connect using that selected COM + baud.
+The operator selects the instrument baud rate. React uses **Verify & continue** and Classic uses **Connect** to identify the selected target.
 
 This design avoids repeatedly sending malformed serial data at guessed baud rates, which can make a Keithley report communication/parser errors such as `-101 Invalid character`.
 

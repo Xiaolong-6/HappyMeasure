@@ -69,15 +69,6 @@ class SettingsPanelMixin(UiMixinTyping):
         if getattr(self, "_active_nav", None) == "Settings":
             self._show_nav("Settings")
 
-    def _update_settings_cache_interval_state(self) -> None:
-        row = getattr(self, "settings_cache_interval_row", None)
-        if not row:
-            return
-        try:
-            row[1].configure(state="normal" if self.cache_enabled.get() else "disabled")
-        except Exception:
-            pass
-
     def _fit_settings(self, event) -> None:
         # Keep the action and diagnostic groups reachable at larger UI scales.
         columns = 2 if event.width >= max(920, 88 * self.ui_font_size.get()) else 1
@@ -139,7 +130,7 @@ class SettingsPanelMixin(UiMixinTyping):
             "<<ComboboxSelected>>", lambda _e: self.apply_ui_appearance(), add="+"
         )
 
-        data_box = self._settings_group(parent, "Logging and cache")
+        data_box = self._settings_group(parent, "Logging")
         self._entry(
             data_box,
             "Log limit (KB)",
@@ -153,23 +144,6 @@ class SettingsPanelMixin(UiMixinTyping):
                 self._settings_log_trace_bound = True
             except Exception:
                 pass
-
-        self._settings_checkbutton(
-            data_box,
-            "Temporary cache",
-            self.cache_enabled,
-            2,
-            "Optional temporary cache during long sweeps. Default OFF.",
-            command=self._update_settings_cache_interval_state,
-        )
-        self.settings_cache_interval_row = self._entry(
-            data_box,
-            "Cache every (pts)",
-            self.cache_interval_points,
-            3,
-            "Write the temporary cache every N points when caching is enabled.",
-        )
-        self._update_settings_cache_interval_state()
 
         app_box = self._settings_group(parent, "Application")
         self._settings_checkbutton(

@@ -92,12 +92,6 @@ class UpdateControllerMixin(UiMixinTyping):
         age_s = time.monotonic() - self._last_update_check_timestamp
         return age_s < self.UPDATE_CHECK_CACHE_SECONDS
 
-    def _show_cached_update_check_result(self) -> bool:
-        if not self._last_update_check_result:
-            return False
-        self._handle_update_check_result(self._last_update_check_result, from_cache=True)
-        return True
-
     def _handle_update_check_result(
         self,
         result: dict[str, str | None] | None,

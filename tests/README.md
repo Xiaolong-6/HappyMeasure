@@ -24,22 +24,31 @@ Browser Map Reconstruction and IV Fitter have independent test suites in their o
 - UI smoke tests may be environment-gated, but source grep is not a substitute for exercising the UI lifecycle.
 - Real hardware remains a separate bench gate and must never be implied by a passing software-only suite.
 
-## Core gate (`.[dev]`)
+## Python suite
 
 ```powershell
 python -m pip install -e ".[dev]"
-python -m pytest -q tests/common tests/happymeasure
-python -m pytest tests/common tests/happymeasure --cov=keith_ivt --cov-report=term -q
+python tests\run_full_validation.py
 ```
 
-`python tests/run_full_validation.py` is the complete local source-validation entry point.
+The Python runner compiles source and tests and runs the two domains together with core coverage. Add `--separate-domains` to run each separately before the combined gate. Use [validation status](../docs/VALIDATION_STATUS.md) for matrix versions, lint, type checking and coverage thresholds.
 
-Optional Windows desktop Tk smoke:
+### Classic Tk
+
+Use a desktop session for the optional Tk smoke and simulator checks.
 
 ```powershell
 $env:HAPPYMEASURE_RUN_TK_SMOKE="1"
 python -m pytest tests/happymeasure/test_ui_smoke.py -q
+python tests/run_ui_user_flow.py
+python tools/release/capture_release_screenshots.py
 ```
+
+The classic capture script writes to `build/classic-screenshots/` by default. Choose a separate destination with `--output-dir`. Both simulator scripts isolate their working directories. Recovery tests that exercise actual writes must use dedicated temporary storage.
+
+## React and native Windows
+
+Follow [desktop tests](../docs/REACT_DESKTOP.md#test-and-reproduce) for TypeScript, unit tests and Chromium with the Python simulator. From `desktop/`, `npm test` runs both the workflow and acquisition passes. CI runs them in parallel with separate storage. Use the [Windows build](../docs/WINDOWS_PORTABLE_BUILD.md) for Rust, packaged WebView2, native CSV and recovery probes. Test actual installation and upgrades on a disposable profile per the [installer guide](../docs/WINDOWS_INSTALLER.md).
 
 ## Hardware gate before release
 

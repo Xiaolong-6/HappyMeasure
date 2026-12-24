@@ -2,6 +2,12 @@
 
 This document owns runtime boundaries and invariants. The desktop has two shells over a shared measurement core. The public package is `happymeasure`. The internal compatibility namespace is `keith_ivt`.
 
+## Compatibility boundaries
+
+Both desktop shells register traces in `DatasetStore`. The older `core.measurement_record` types and standalone preflight packaging entry remain importable for external scripts. The SQLite archive reader and the nested `app_config.AppConfig` API stay separate from the desktop CSV and settings paths. The source diagnostics and desktop engine share runtime locations through `keith_ivt.paths`.
+
+Preserve the Python error types and legacy logging helpers for callers that supply their own logger or ask for an archive. Classic startup installs its callback hooks from `diagnostics.runtime_logging`. The interactive recovery rules belong to [error recovery](ERROR_RECOVERY.md).
+
 ## Repository applications
 
 - The Windows preview uses React, TypeScript, Tauri and a Python measurement process. The classic desktop uses Tkinter and Matplotlib.
@@ -92,6 +98,8 @@ src/keith_ivt/
 ### State and safety contract
 
 In the classic shell, `AppState` owns run and connection semantics. Worker threads do hardware and timing work and communicate with Tk through the UI queue. Tk widgets remain UI-thread-owned.
+
+In Classic, `SweepControllerMixin` owns Stop. On a normal or stopped run, `ShutdownSafetyMixin._handle_complete` calls `SweepControllerMixin._handle_complete` to register the trace and clear live buffers. It uses `AutoBackupPreferenceMixin._backup_completed_sweep` in `backup_preference.py` to apply the backup preference. Pending writes can block a requested close. The error path in `shutdown_safety.py` rescues accepted points separately. Simulator scripts must isolate the working directory and intercept writes where the active handler calls the save function.
 
 Validation should complete before source output can be enabled. Success, Stop, abort/error, disconnect and close paths must preserve best-effort `output_off()` cleanup. Fast acquisition must not add per-sample queries that erase its timing benefit or weaken output safety.
 

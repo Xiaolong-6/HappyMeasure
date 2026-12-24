@@ -7,7 +7,6 @@ from tkinter import Toplevel, ttk
 from keith_ivt.core.current_range import (
     current_range_labels,
     format_current_range,
-    parse_current_range_label,
 )
 from keith_ivt.models import SweepConfig, SweepMode
 
@@ -245,35 +244,6 @@ class StatusBarMixin(UiMixinTyping):
             return f"Fixed/{format_current_range(float(self.measure_range.get()))}"
         except Exception:
             return "Fixed/Unknown"
-
-    def _front_panel_autorange_changed(self) -> None:
-        enabled = bool(self.auto_measure_range.get())
-        control = getattr(self, "_current_range_control", None)
-        if control is not None:
-            control.request_autorange(enabled)
-        self._refresh_live_measurement_status()
-
-    def _front_panel_fixed_range_selected(self, _event=None) -> None:
-        combo = getattr(self, "_front_panel_range_combo", None)
-        value = parse_current_range_label(combo.get() if combo is not None else "")
-        if value is None:
-            return
-        self.auto_measure_range.set(False)
-        self.measure_range.set(value)
-        control = getattr(self, "_current_range_control", None)
-        if control is not None:
-            control.request_fixed_range(value)
-        self._refresh_live_measurement_status()
-
-    def _front_panel_lock_current_range(self) -> None:
-        state = self._current_range_snapshot()
-        if state is not None and state.actual_range_A is not None:
-            self.measure_range.set(state.actual_range_A)
-        self.auto_measure_range.set(False)
-        control = getattr(self, "_current_range_control", None)
-        if control is not None:
-            control.request_lock_current()
-        self._refresh_live_measurement_status()
 
     def _open_front_panel_popup(self, *, auto_open: bool = False) -> None:
         existing_window = getattr(self, "_front_panel_window", None)

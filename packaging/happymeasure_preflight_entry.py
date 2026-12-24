@@ -1,4 +1,4 @@
-"""PyInstaller entry point for the HappyMeasure hardware preflight tool."""
+"""Compatibility entry for standalone preflight builds. Both desktop packages use other entries."""
 
 from happymeasure.hardware_preflight import main
 

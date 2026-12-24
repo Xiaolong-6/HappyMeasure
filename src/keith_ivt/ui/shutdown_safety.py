@@ -9,28 +9,11 @@ from keith_ivt.ui.mixin_typing import UiMixinTyping
 
 
 class ShutdownSafetyMixin(UiMixinTyping):
-    """Own cooperative Stop and safe main-window shutdown semantics."""
+    """Coordinate safe window closure with cooperative Stop and recovery."""
 
     def _bind_variables(self) -> None:
         super()._bind_variables()
         self.root.protocol("WM_DELETE_WINDOW", self._request_safe_close)
-
-    def abort_sweep(self) -> None:
-        if self._run_state not in {"running", "paused"}:
-            self._update_run_button_states()
-            return
-        try:
-            self._stop_event.set()
-            self._pause_event.clear()
-            self.app_state.request_stop()
-        except Exception:
-            pass
-        self._set_run_state("stopping")
-        # Keep the last reading and pending status visible until cleanup returns.
-        self._refresh_live_measurement_status()
-        self.log_event(
-            "Stop requested. Active instrument I/O must return before OUTPUT OFF cleanup can complete."
-        )
 
     def _save_before_close(self) -> bool:
         outstanding = list(pending_backups(self).values())

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+
+from keith_ivt.drivers.base import SUPPORTED_2400_MODELS
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -132,3 +135,8 @@ def test_readme_references_all_release_screenshots() -> None:
         assert f"docs/screenshots/{name}" in readme
         assert (screenshot_dir / name).is_file(), name
     assert not list(screenshot_dir.glob("map-reconstruction-*.png"))
+
+
+def test_first_connection_guide_matches_recognized_models() -> None:
+    guide = _read(DOCS / "HARDWARE_DRY_RUN_GUIDE.md")
+    assert set(re.findall(r"\b24\d{2}\b", guide)) == SUPPORTED_2400_MODELS

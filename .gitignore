@@ -17,9 +17,6 @@ htmlcov/
 venv/
 env/
 
-/build/
-/dist/
-
 logs/*
 !logs/.gitkeep
 backups/

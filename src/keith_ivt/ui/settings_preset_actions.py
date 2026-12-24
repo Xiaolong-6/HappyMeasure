@@ -14,8 +14,7 @@ from keith_ivt.data.presets import (
     normalize_preset,
     save_preset,
 )
-from keith_ivt.data.settings import AppSettings, load_settings, save_settings
-from keith_ivt.instrument.simulator import debug_model_names
+from keith_ivt.data.settings import AppSettings
 
 
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -298,7 +297,7 @@ class SettingsPresetMixin(UiMixinTyping):
     def _categorize_settings(self, fields: dict) -> dict[str, dict]:
         """Group settings into logical categories (excluding sweep presets)."""
         categories: dict[str, dict[str, object]] = {
-            "Logging & Cache": {},
+            "Logging & Backup": {},
             "Hardware Connection": {},
             "Plot & Display": {},
             "UI Appearance": {},
@@ -307,8 +306,8 @@ class SettingsPresetMixin(UiMixinTyping):
 
         # Categorize each field
         for key, value in fields.items():
-            if key in ("log_max_kb", "cache_enabled", "cache_interval_points"):
-                categories["Logging & Cache"][key] = value
+            if key in ("log_max_kb", "record_log", "auto_save_backup"):
+                categories["Logging & Backup"][key] = value
             elif key in (
                 "default_port",
                 "default_baud_rate",
@@ -316,15 +315,14 @@ class SettingsPresetMixin(UiMixinTyping):
                 "default_sense_mode",
             ):
                 categories["Hardware Connection"][key] = value
-            elif key in ("default_plot_layout",):
+            elif key == "default_plot_layout" or key.startswith("time_plot_"):
                 categories["Plot & Display"][key] = value
             elif key in ("ui_font_family", "ui_font_size", "ui_theme", "show_front_panel_on_start"):
                 categories["UI Appearance"][key] = value
             elif key in ("default_debug", "default_debug_model"):
                 categories["Debug Settings"][key] = value
             else:
-                # Put uncategorized in Logging & Cache as fallback
-                categories["Logging & Cache"][key] = value
+                categories.setdefault("Application", {})[key] = value
 
         # Remove empty categories
         return {k: v for k, v in categories.items() if v}
@@ -333,8 +331,8 @@ class SettingsPresetMixin(UiMixinTyping):
         """Convert internal setting keys to user-friendly labels."""
         label_map = {
             "log_max_kb": "Log Max KB",
-            "cache_enabled": "Enable Cache",
-            "cache_interval_points": "Cache Interval",
+            "record_log": "Record Event Log",
+            "auto_save_backup": "Automatic Backup",
             "default_debug": "Debug Mode",
             "default_debug_model": "Debug Model",
             "default_port": "COM Port",
@@ -366,71 +364,6 @@ class SettingsPresetMixin(UiMixinTyping):
             "default_adaptive_remove_duplicates": "Remove Duplicate Values",
         }
         return label_map.get(key, key.replace("_", " ").title())
-
-    def review_and_save_settings(self):
-        """Open a categorized dialog to review and save default settings (excluding sweep presets)."""
-        settings = self._current_settings()
-
-        # Only include non-sweep settings (sweep settings are managed by Presets)
-        fields = {
-            # Logging & Cache
-            "log_max_kb": max(10, int((settings.log_max_bytes + 1023) // 1024)),
-            "cache_enabled": settings.cache_enabled,
-            "cache_interval_points": settings.cache_interval_points,
-            # Hardware Connection Defaults
-            "default_port": settings.default_port,
-            "default_baud_rate": settings.default_baud_rate,
-            "default_terminal": settings.default_terminal,
-            "default_sense_mode": settings.default_sense_mode,
-            # Plot & Display
-            "default_plot_layout": settings.default_plot_layout,
-            "time_plot_marker_mode": settings.time_plot_marker_mode,
-            "time_plot_history_mode": settings.time_plot_history_mode,
-            "time_plot_history_points": settings.time_plot_history_points,
-            "time_plot_refresh_ms": settings.time_plot_refresh_ms,
-            # UI Appearance
-            "ui_font_family": settings.ui_font_family,
-            "ui_font_size": settings.ui_font_size,
-            "ui_theme": settings.ui_theme,
-            "show_front_panel_on_start": settings.show_front_panel_on_start,
-            "check_updates_on_startup": settings.check_updates_on_startup,
-            # Debug Settings
-            "default_debug": settings.default_debug,
-            "default_debug_model": settings.default_debug_model,
-        }
-
-        chosen = self._review_dict_dialog(
-            "Default Settings",
-            fields,
-            choices={
-                "default_terminal": ["FRON", "REAR"],
-                "default_sense_mode": ["2W", "4W"],
-                "default_plot_layout": ["Auto", "Horizontal", "Vertical"],
-                "time_plot_marker_mode": ["Auto", "On", "Off"],
-                "time_plot_history_mode": ["All data", "Last N points"],
-                "time_plot_refresh_ms": [100, 250, 500, 1000],
-                "ui_font_family": (
-                    self._available_ui_fonts()
-                    if hasattr(self, "_available_ui_fonts")
-                    else ["Verdana"]
-                ),
-                "ui_theme": ["Light", "Dark", "Debug"],
-                "default_debug_model": debug_model_names(),
-            },
-        )
-        if chosen is None:
-            return
-        current = load_settings()
-        data = current.__dict__.copy()
-        chosen = dict(chosen)
-        if "log_max_kb" in chosen:
-            try:
-                chosen["log_max_bytes"] = int(float(chosen.pop("log_max_kb"))) * 1024
-            except Exception:
-                chosen.pop("log_max_kb", None)
-        data.update(chosen)
-        path = save_settings(AppSettings(**data))
-        self._apply_saved_settings_feedback(data, chosen, path)
 
     def _apply_saved_settings_feedback(self, data: dict, chosen: dict, path: Path) -> None:
         """Apply non-destructive settings feedback after a review-save action.

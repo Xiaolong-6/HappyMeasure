@@ -1,10 +1,25 @@
 """Tests for SQLite-backed persistent dataset store."""
 
-import pytest
+from contextlib import closing
+from dataclasses import fields, replace
 from datetime import datetime
+import json
+import sqlite3
+
+import pytest
+
+from keith_ivt.data.exporters import result_metadata
 
 from keith_ivt.data.persistent_store import PersistentDatasetStore, create_persistent_store
-from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, SweepResult
+from keith_ivt.models import (
+    SenseMode,
+    SweepConfig,
+    SweepKind,
+    SweepMode,
+    SweepPoint,
+    SweepResult,
+    Terminal,
+)
 
 
 def create_test_result(name: str = "TestDevice", num_points: int = 10) -> SweepResult:
@@ -139,6 +154,186 @@ class TestPersistentDatasetStore:
         store2 = PersistentDatasetStore(db_path=db_path)
         loaded = store2.get(trace.trace_id)
         assert loaded.color == "#ff0000"
+
+
+class TestTraceMetadata:
+    def test_interrupted_hysteresis_retains_plan_and_events(self, tmp_path):
+        db = tmp_path / "stopped.db"
+        config = SweepConfig(
+            SweepMode.VOLTAGE_SOURCE,
+            0,
+            0.2,
+            0.1,
+            0.001,
+            debug=True,
+            hysteresis=True,
+            port="COM8",
+            baud_rate=19200,
+            terminal=Terminal.FRONT,
+            sense_mode=SenseMode.FOUR_WIRE,
+            operator="check ΔV",
+            custom_acquisition=True,
+            zero_refresh_before_run=False,
+            autozero_during_run=True,
+            digital_filter=True,
+            digital_filter_count=7,
+            concurrent_measurement=True,
+            display_during_run=False,
+            measurement_only_read=False,
+            range_telemetry=True,
+            source_write_each_sample=True,
+            trigger_delay_s=0.005,
+        )
+        result = SweepResult(
+            config,
+            [SweepPoint(0.0, 0.0, 0.0, "stamp"), SweepPoint(0.1, 1e-5, 0.1)],
+            warnings=["synthetic warning"],
+            state="stopped",
+            planned_total=5,
+            start_time="2026-01-02T03:04:05.000",
+            range_events=[
+                {"after_points": 1, "action": "fixed", "range_A": 0.001, "provenance": "configured"}
+            ],
+            pause_events=[{"start_s": 0.01, "end_s": 0.02}],
+        )
+        store = PersistentDatasetStore(db)
+        store.add_result(result)
+        loaded = PersistentDatasetStore(db).all()[0].result
+        assert loaded == result
+        assert loaded.config.mode is SweepMode.VOLTAGE_SOURCE
+        assert loaded.config.sense_mode is SenseMode.FOUR_WIRE
+        assert loaded.config.terminal is Terminal.FRONT
+        assert loaded.config.sweep_kind is SweepKind.STEP
+        assert set(store._config_to_dict(config)) == {field.name for field in fields(SweepConfig)}
+
+    def test_zero_point_error_preserves_partial_setup(self, tmp_path):
+        db = tmp_path / "partial.db"
+        result = replace(
+            create_test_result(num_points=0),
+            state="error",
+            error="Stopped before first reading",
+            elapsed_basis="unknown",
+            known_settings=("mode", "fast_acquisition"),
+            invalid_settings=("terminal",),
+            config_issue="Incomplete historical setup",
+        )
+        result = replace(
+            result,
+            config=replace(
+                result.config,
+                sweep_kind=SweepKind.CONSTANT_TIME,
+                fast_acquisition=True,
+            ),
+        )
+        PersistentDatasetStore(db).add_result(result)
+        loaded = PersistentDatasetStore(db).all()[0].result
+        assert loaded == result
+        assert loaded.config.sweep_kind is SweepKind.CONSTANT_TIME
+        assert result_metadata(loaded)["terminal"] is None
+
+    def test_old_archive_has_unknown_history_and_can_be_read_without_writes(self, tmp_path):
+        db = tmp_path / "legacy #1.db"
+        # A minimal pre-metadata archive. No sessions, indices or schema table.
+        config = {
+            "mode": "VOLT",
+            "start": 0,
+            "stop": 0.2,
+            "step": 0.1,
+            "compliance": 0.001,
+            "nplc": 1,
+            "terminal": "REAR",
+            "sense_mode": "2W",
+            "debug": True,
+        }
+        with closing(sqlite3.connect(db)) as conn:
+            conn.executescript("""
+                CREATE TABLE traces (trace_id INTEGER PRIMARY KEY, name, color,
+                    visible, created_at, config_json, session_id);
+                CREATE TABLE sweep_points (id INTEGER PRIMARY KEY, trace_id, point_index,
+                    source_value, measured_value, elapsed_s, timestamp);
+                INSERT INTO sweep_points VALUES (1, 1, 0, 0.1, 1e-5, 0.1, 'sample');
+            """)
+            conn.execute(
+                "INSERT INTO traces VALUES(1, 'old', '#abcdef', 1, '2022-01-01', ?, NULL)",
+                (json.dumps(config),),
+            )
+            conn.commit()
+        original = db.read_bytes()
+        result = PersistentDatasetStore.read_archive(db)[0].result
+        assert db.read_bytes() == original
+        assert result.points == [SweepPoint(0.1, 1e-5, 0.1, "sample")]
+        assert result.state == result.elapsed_basis == "unknown"
+        assert result.planned_total is None
+        assert result.config_issue
+        assert set(result.known_settings) == set(config)
+        assert result_metadata(result)["hysteresis"] is None
+        assert result_metadata(result)["port"] is None
+        # A normal open may add indices, but must leave the old row intact.
+        store = PersistentDatasetStore(db)
+        assert store.all()[0].result == result
+        store.add_result(result)
+        assert [trace.result for trace in PersistentDatasetStore(db).all()] == [result, result]
+
+    def test_failed_insert_leaves_no_phantom_trace(self, tmp_path):
+        store = PersistentDatasetStore(tmp_path / "broken.db")
+        point = SweepPoint(0.1, float("nan"))
+        original = create_test_result()
+        with pytest.raises(sqlite3.IntegrityError):
+            store.add_result(replace(original, points=[*original.points, point]))
+        assert not store.all()
+        assert not store.get_trace_count()
+        store.add_result(original)
+        assert PersistentDatasetStore(store.db_path).all()[0].result == original
+
+    def test_legacy_orphans_cannot_attach_to_new_measurements(self, tmp_path, monkeypatch):
+        from itertools import count
+        from keith_ivt.data import dataset_store
+
+        monkeypatch.setattr(dataset_store, "_id_counter", count(1))
+        db = tmp_path / "old.db"
+        first = create_test_result(num_points=3)
+        second = create_test_result(num_points=7)
+        store = PersistentDatasetStore(db)
+        trace = store.add_result(first)
+        # Model a legacy deletion with SQLite foreign key enforcement disabled.
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("PRAGMA foreign_keys=OFF")
+            conn.execute("DELETE FROM traces")
+            conn.commit()
+        monkeypatch.setattr(dataset_store, "_id_counter", count(trace.trace_id))
+        opened = PersistentDatasetStore(db)
+        new = opened.add_result(second)
+        assert PersistentDatasetStore(db).all()[0].result == second
+        opened.remove(new.trace_id)
+        with closing(sqlite3.connect(db)) as conn:
+            assert (
+                conn.execute(
+                    "SELECT COUNT(*) FROM sweep_points WHERE trace_id = ?", (new.trace_id,)
+                ).fetchone()[0]
+                == 0
+            )
+
+    @pytest.mark.parametrize(("missing_index", "reason"), [(0, "index"), (9, "count")])
+    def test_loss_of_points_does_not_report_complete_trace(self, tmp_path, missing_index, reason):
+        db = tmp_path / "damaged.db"
+        PersistentDatasetStore(db).add_result(replace(create_test_result(), state="completed"))
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("DELETE FROM sweep_points WHERE point_index=?", (missing_index,))
+            conn.commit()
+        with pytest.raises(ValueError, match=reason):
+            PersistentDatasetStore(db)
+
+    @pytest.mark.parametrize("key", ["version", "state"])
+    def test_incomplete_metadata_cannot_silently_restore_defaults(self, tmp_path, key):
+        db = tmp_path / "incomplete.db"
+        PersistentDatasetStore(db).add_result(create_test_result())
+        with closing(sqlite3.connect(db)) as conn:
+            data = json.loads(conn.execute("SELECT config_json FROM traces").fetchone()[0])
+            del data["_result"][key]
+            conn.execute("UPDATE traces SET config_json=?", (json.dumps(data),))
+            conn.commit()
+        with pytest.raises(ValueError, match="metadata"):
+            PersistentDatasetStore.read_archive(db)
 
 
 class TestSessionManagement:

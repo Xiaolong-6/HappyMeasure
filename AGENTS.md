@@ -28,9 +28,12 @@ Do not create chronological agent diaries. Put stable contracts in owner documen
 
 Keep these ownership boundaries intact unless the task explicitly requires an architectural change:
 
-- `src/keith_ivt/ui/simple_app.py`: composition root; keep feature logic out.
+- `desktop/src/` owns React drafts, controls, plots and bounded polling. Display state cannot replace acquired data.
+- `desktop/src-tauri/src/` owns native windows, engine lifetime and transport, file dialogs and signed update checks.
+- `src/happymeasure/engine/` owns the React desktop session, request validation, worker, full-resolution results and recovery.
+- `src/keith_ivt/ui/simple_app.py` is the classic Tk composition root. Keep feature logic out.
 - `src/keith_ivt/ui/sweep_controller.py`: Start/Pause/Stop, worker lifecycle, queue and completion/error orchestration.
-- `src/keith_ivt/ui/app_state.py`: authoritative run/connection state machine.
+- `src/keith_ivt/ui/app_state.py` owns the classic run and connection state machine.
 - `src/keith_ivt/core/sweep_runner.py`: measurement execution/timing.
 - `src/keith_ivt/services/measurement_service.py`: driver/service boundary.
 - `src/keith_ivt/models.py`: sweep configuration/value generation/validation.
@@ -67,7 +70,7 @@ Never commit workstation-specific absolute home paths, local usernames, private 
 
 ## Version discipline
 
-Every commit increments the internal beta serial by exactly one relative to its first parent and keeps `src/keith_ivt/version.py` and `pyproject.toml` consistent. This applies to code, tests and documentation-only commits. CI enforces the sequence across the whole pushed/PR commit range.
+Every normal development commit increments the internal beta serial by exactly one relative to its first parent. Keep `src/keith_ivt/version.py`, `pyproject.toml`, both desktop manifests and both locks consistent. Follow `docs/VERSIONING.md` for the explicit human release freeze exception. This applies to code, tests and documentation-only commits. CI enforces the sequence across the whole pushed/PR commit range.
 
 The final public release version/tag is selected by a human after the release audit. Internal build numbering is not itself the public release decision.
 

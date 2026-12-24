@@ -49,9 +49,13 @@ This override is a deliberate boundary transition, not permission to skip versio
 - Build artifacts only from the exact commit selected for release.
 - Record the selected tag/version and artifact hashes in the final GitHub Release record.
 
-## Source of truth
+## Version files and checks
 
-- runtime identity: `src/keith_ivt/version.py`
-- package identity: `pyproject.toml`
-- active release freeze, when present: `tools/release/RELEASE_FREEZE_MARKER`
-- policy enforcement: `tools/release/check_version_sequence.py` and CI
+| Source | Required identity |
+| --- | --- |
+| `src/keith_ivt/version.py`, `pyproject.toml` | Python runtime and package, e.g. `1.2b25` |
+| `desktop/package.json`, `desktop/package-lock.json` | Desktop SemVer, e.g. `1.2.0-beta.25`, including both the lock header and root package |
+| `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/Cargo.lock` | Same SemVer for `happymeasure-desktop` |
+| `tools/release/RELEASE_FREEZE_MARKER` | Explicit Python identity when a release freeze is active |
+
+`tools/release/check_version_sequence.py` checks each commit's Python identity against its first parent and any freeze marker. The source suite checks desktop version consistency. The packaging and signing paths use `packaging/windows/version.mjs` to convert SemVer to the runtime label. A historical unnumbered beta such as `1.2b` has no mapping in the current desktop updater. Use a representable public identity for a signed update.

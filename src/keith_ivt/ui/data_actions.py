@@ -117,8 +117,6 @@ class DataActionMixin(UiMixinTyping):
         return count > 0
 
     def clear_plot_only(self):
-        self._x_data.clear()
-        self._y_data.clear()
         self._live_points.clear()
         self._redraw_all_plots()
         self.log_event("Live plot cleared.")
@@ -129,8 +127,6 @@ class DataActionMixin(UiMixinTyping):
         ):
             return
         self._datasets.clear()
-        self._x_data.clear()
-        self._y_data.clear()
         self._live_points.clear()
         self._live_config = None
         self._refresh_and_redraw()

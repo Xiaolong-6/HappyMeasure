@@ -35,3 +35,19 @@ for (const file of [
 ])
   assert.ok(files.includes(file), `Missing ${file}`);
 console.log("Verified simulator evidence", version, files.length, "files");
+
+if (process.argv.includes("--readme")) {
+  const { copyFileSync, mkdirSync } = await import("node:fs");
+  const dest = new URL("../readme/", root);
+  mkdirSync(dest, { recursive: true });
+  for (const [scene, image] of [
+    ["Instrument-Setup", "hardware"],
+    ["Cursor", "sweep-result"],
+    ["Front-Panel", "front-panel-popup"],
+  ]) {
+    copyFileSync(
+      new URL(scene + ".png", root),
+      new URL("happymeasure-" + image + ".png", dest),
+    );
+  }
+}

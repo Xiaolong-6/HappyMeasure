@@ -141,8 +141,7 @@ class PanelBuilderMixin(UiMixinTyping):
 
     def _build_about_panel(self, parent) -> None:
         self._set_update_check_message(self.update_notice_text.get())
-        if not self._show_cached_update_check_result():
-            self._check_for_updates_async()
+        self._check_for_updates()
         body = ttk.Frame(parent, padding=(8, 6, 8, 12))
         body.pack(fill="x")
         ttk.Label(
@@ -181,8 +180,3 @@ class PanelBuilderMixin(UiMixinTyping):
         status.bind(
             "<Configure>", lambda event: status.configure(wraplength=max(200, event.width - 5))
         )
-
-    def _check_for_updates(self) -> None:
-        """Compatibility hook for app classes that provide async update checks."""
-        if hasattr(self, "_check_for_updates_async"):
-            self._check_for_updates_async()

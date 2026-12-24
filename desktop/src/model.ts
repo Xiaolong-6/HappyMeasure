@@ -324,7 +324,7 @@ export function normalizePreferences(raw: unknown): Prefs {
   return result;
 }
 
-export type Preset = { name: string; config: Config };
+type Preset = { name: string; config: Config };
 
 // Never fill in missing source or protection values from defaults. The
 // engine still validates units, limits and plan consistency before Start.

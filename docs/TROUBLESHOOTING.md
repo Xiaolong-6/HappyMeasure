@@ -1,57 +1,30 @@
 # Troubleshooting
 
-Start with the repository diagnostics runner:
+If a run freezes or communication fails, check physical output immediately. Use the instrument's OUTPUT control when necessary. Leave the wiring alone until output is confirmed off. See [error recovery](ERROR_RECOVERY.md) for Stop, incomplete traces and blocked shutdown.
 
-```powershell
-tools\diagnostics\Run_Diagnostics.bat
-```
+## React installed or portable
 
-It writes `logs/diagnostics_report.txt`. Useful runtime logs are:
+| Symptom | Check |
+| --- | --- |
+| No window, or it disappears | Start the installed copy from the Start menu. For a portable copy, extract the full archive to a new folder. Run `HappyMeasure.exe` with `HappyMeasure.Engine.exe` and `_internal` beside it. Check the Microsoft Edge WebView2 Runtime and whether Windows blocked a file. Verify the source before opening it. |
+| Browser tab opens during development | `npm run dev` serves the interface. Use the Windows desktop for the native engine, file dialogs and update checks. |
+| No update or update failure | Check **About → Check for updates** when idle. Only an installed copy with a trusted key can install in-app. A push to main does not update the public feed. Follow [installer recovery](WINDOWS_INSTALLER.md) for locks, failed replacement and rollback. |
+| Missing readings or an unsaved run | Check the active run and **Log**. Once stopped, use **Recovery** before restarting. Inspect **Restore** and `%LOCALAPPDATA%\HappyMeasure\backups` or the `backups` folder under `HAPPYMEASURE_DATA_DIR`. Save important traces to CSV. |
 
-```text
-logs/log.txt
-logs/error.log
-logs/console_last_run.log
-```
+A display window such as **Last N** can hide earlier samples. Compare the full trace and exported rows. For timing, inspect successive `Elapsed_s` values. Fast has no fixed sample period. A long interval alone cannot establish missing data.
 
-## Launch/import problems
+## Classic Tk
 
-If the app cannot import `keith_ivt`, use `Run_HappyMeasure.bat` or `Run_HappyMeasure.ps1` from the repository root. The maintained launchers set the source path correctly and handle project paths containing spaces. Avoid hand-written unquoted Windows paths.
+Use `Run_HappyMeasure.bat` or `Run_HappyMeasure.ps1` from the repository root for source-path and import problems. The source runner `tools\diagnostics\Run_Diagnostics.bat` writes `logs/diagnostics_report.txt`. The diagnostics check classic `backups/auto`, `config/settings.json`, `config/presets.json`, `logs` and the React user backup directory. Review `logs/log.txt`, `logs/error.log` and `logs/console_last_run.log` where present. Remove private paths and serial numbers before sharing diagnostics.
 
-## Flickering live Time plot
+If a rendering error pauses the Time plot, check run state separately. Change the Time history length and press Enter to retry. Check Auto and Off markers on a long trace. Export the readings before restarting.
 
-Older builds could alternate between the waveform and `Unrecognized marker style None` when Auto hid markers above 1,500 visible readings or when Markers was Off. The live renderer now clears markers explicitly on the existing curve. Keep the default 5,000-point history for a repeat test. The status bar and front panel show the latest reading in each UI batch. All acquired points still go into the trace.
+Use **Settings → Restart UI** only while idle with all work saved. It starts a replacement process with current arguments, using the current interpreter for a source script or the packaged entry point otherwise. Unsaved edits are lost. If launch fails, read the error and restart manually once the session is safe.
 
-If a different rendering error pauses the plot, check the measurement status separately. Change the Time history length and press Enter to retry the display. A new measurement also resets the plot. For timing checks compare differences between consecutive `Elapsed_s` values in the saved CSV. Fast mode has no fixed sample interval.
+## Building the intended edition
 
-## Restart UI
+The default PowerShell launcher builds React. The BAT launchers and `-Classic` build Tk. If the shell blocks the default script, use an approved PowerShell environment. See the [Windows build guide](WINDOWS_PORTABLE_BUILD.md), including the [Classic Python 3.14 appendix](WINDOWS_PORTABLE_BUILD.md#classic-with-python-314).
 
-**Settings → Restart UI** asks for confirmation, starts a detached replacement process, then closes the current UI.
+## Hardware connection
 
-Current behavior:
-
-- source/development launch (`sys.argv[0]` ends in `.py`): restart with the current Python interpreter and script;
-- packaged executable/launcher path: restart the current executable/entry path;
-- current command-line arguments are preserved;
-- unsaved UI changes are not preserved;
-- on failure, the existing process stays responsible for showing a restart error and the user should restart manually.
-
-The restart action is convenience only; it is not a project-save mechanism and must not be used as an error-recovery substitute while a measurement is active.
-
-## Windows portable build
-
-The normal portable build uses Python 3.12, 3.11, or 3.13. Python 3.14 has a separate maintained packaging path because some Windows/Python 3.14 environments have shown temporary-directory and pytest-cleanup issues.
-
-Use:
-
-```text
-tools\build\Build_Portable_Windows_App_Python314.bat
-```
-
-or the matching PowerShell script when building specifically with Python 3.14. See `WINDOWS_PORTABLE_BUILD.md` for the common packaging contract and `WINDOWS_PYTHON314_BUILD.md` only for the 3.14-specific differences/workaround.
-
-If PowerShell execution policy blocks a `.ps1` build launcher, use the corresponding `.bat` launcher.
-
-## Hardware connection problems
-
-Do not troubleshoot a first connection by starting a sweep. Run the output-off-only preflight described in `HARDWARE_PREFLIGHT.md`, then follow `HARDWARE_VALIDATION_PROTOCOL.md`. A simulator pass is not evidence of real-hardware safety.
+Use the [first-connection guide](HARDWARE_DRY_RUN_GUIDE.md) and [serial preflight](HARDWARE_PREFLIGHT.md) with a known port and baud. Recheck the device, framing, terminal selection and sensing if verification fails. Follow the [hardware validation protocol](HARDWARE_VALIDATION_PROTOCOL.md) before sourcing.

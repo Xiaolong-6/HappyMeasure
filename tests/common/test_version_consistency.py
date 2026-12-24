@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -35,8 +36,26 @@ def test_docs_describe_development_and_release_freeze_policy() -> None:
     assert "release freeze" in versioning.lower()
     assert "human release owner" in versioning.lower()
 
-    naming = (ROOT / "docs" / "NAMING.md").read_text(encoding="utf-8")
+    naming = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    redirect = (ROOT / "docs" / "NAMING.md").read_text(encoding="utf-8")
+    assert "../CONTRIBUTING.md#naming-and-compatibility" in redirect
     assert "Public Python package/CLI namespace: `happymeasure`" in naming
     assert "Legacy implementation namespace: `keith_ivt`" in naming
     assert version.PACKAGE_NAME == "happymeasure"
     assert version.LEGACY_PACKAGE_NAME == "keith_ivt"
+
+
+def test_desktop_manifest_and_lock_versions_match_runtime() -> None:
+    desktop = ROOT / "desktop"
+    rust = desktop / "src-tauri"
+    package = json.loads((desktop / "package.json").read_text(encoding="utf-8"))
+    npm_lock = json.loads((desktop / "package-lock.json").read_text(encoding="utf-8"))
+    manifest = tomllib.loads((rust / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    cargo_lock = tomllib.loads((rust / "Cargo.lock").read_text(encoding="utf-8"))
+    [app] = [item for item in cargo_lock["package"] if item["name"] == manifest["name"]]
+    assert manifest["name"] == package["name"] == "happymeasure-desktop"
+    assert package["version"] == npm_lock["version"] == npm_lock["packages"][""]["version"]
+    assert package["version"] == manifest["version"] == app["version"]
+    numbered = re.fullmatch(r"(\d+\.\d+)b(\d+)", version.VERSION)
+    if numbered:
+        assert package["version"] == f"{numbered[1]}.0-beta.{numbered[2]}"

@@ -53,3 +53,11 @@ The shared reader rejects non-finite readings, inconsistent row widths, conflict
 A new `settings_fingerprint` covers the serialized settings, including inactive Adaptive drafts. The existing `config_fingerprint` covers execution settings for complete records. Older files may lack the additional check. The checks detect accidental inconsistencies and do not authenticate the file. An empty Logic field stays empty. Missing settings remain unknown and are written as null in JSON and blank in the summary table. A missing, incomplete or inconsistent setup can be inspected and exported. Its `config_issue` survives re-export. The desktop blocks setup reuse and the engine rejects the resulting `record_only` configuration.
 
 The desktop recalculates identity from the parsed record. In addition to settings and samples it compares the recorded start time, outcome, error, warnings, planned count, elapsed basis and range and pause histories. Identical samples from different recorded experiments can therefore coexist. Import and Restore compare against existing session traces. Cancel discards the pending import, Skip duplicates keeps new records, and Keep copies registers all incoming records. A new import attempt replaces the pending review.
+
+## Historical SQLite archives
+
+`keith_ivt.data.persistent_store.PersistentDatasetStore` is a compatibility API. Both desktop editions use the trace registry and CSV for normal work. To inspect an existing database, call `PersistentDatasetStore.read_archive(path)`. It opens the archive read-only and returns `DeviceTrace` records in ascending time order without creating tables or migrating the file.
+
+Older rows cannot establish completion, elapsed-time basis, planned count or event history. The reader reports `state` and `elapsed_basis` as `unknown`, `planned_total` as `None` and limits `known_settings` to fields actually recorded. Treat `config_issue` as a warning against reusing an incomplete program. An empty event list in a legacy record does not establish that no events occurred.
+
+New rows keep the original SQL v1 configuration keys in `config_json` and add a `_result` member for the outcome, counts and events. This leaves the HappyMeasure CSV v2 format unchanged.

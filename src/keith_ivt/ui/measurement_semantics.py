@@ -1,4 +1,4 @@
-"""Cross-cutting measurement UI guards for range and capability semantics.
+"""Cross-cutting measurement UI guards for live range and readout semantics.
 
 This mixin intentionally sits before the established UI/workflow mixins in the
 application MRO. It hardens measurement-facing contracts without moving
@@ -13,12 +13,6 @@ from typing import Any
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import parse_current_range_label
-from keith_ivt.drivers.base import (
-    SUPPORTED_2400_MODELS,
-    DriverCapabilities,
-    instrument_model_from_idn,
-    is_keithley_vendor,
-)
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode
 from keith_ivt.ui.app_state import ConnectionState
 from keith_ivt.ui.mixin_typing import UiMixinTyping
@@ -69,7 +63,7 @@ def _output_status(
 
 
 class MeasurementSemanticsMixin(UiMixinTyping):
-    """Enforce range-control, telemetry, and model-detection semantics."""
+    """Enforce range-control, telemetry, and live readout semantics."""
 
     def _is_current_measurement(self) -> bool:
         live_config = getattr(self, "_live_config", None)
@@ -325,32 +319,3 @@ class MeasurementSemanticsMixin(UiMixinTyping):
             self._clear_live_readout()
         else:
             self._refresh_live_measurement_status()
-
-    def _detect_capabilities_from_idn(self, idn: str) -> DriverCapabilities:
-        text = str(idn or "").upper()
-        if text.startswith(("SIMULATED ", "SIMULATED,")):
-            return self._full_cap(
-                "Debug simulator / Keithley 2400 profile",
-                "simulator",
-                "smu-iv",
-                fast_acquisition=True,
-            )
-
-        model = instrument_model_from_idn(idn)
-        if is_keithley_vendor(idn) and model == "2401":
-            return self._full_cap(
-                "Keithley 2401 SMU",
-                "Keithley",
-                "2400-series-smu",
-                fast_acquisition=True,
-            )
-        if is_keithley_vendor(idn) and model in SUPPORTED_2400_MODELS:
-            return self._full_cap("Keithley 2400-series SMU", "Keithley", "2400-series-smu")
-        if is_keithley_vendor(idn) and model == "2450":
-            return self._full_cap("Keithley 2450 SMU", "Keithley", "2450-smu")
-        return DriverCapabilities(
-            name="Generic IV instrument",
-            vendor="unknown",
-            model_family="generic-iv",
-            supports_cv=False,
-        )

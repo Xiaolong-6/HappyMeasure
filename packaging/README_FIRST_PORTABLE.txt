@@ -1,41 +1,38 @@
-HappyMeasure portable Windows build
-===================================
+HappyMeasure on Windows
+=======================
 
-Run:
-    HappyMeasure.exe
+Extract the entire portable ZIP before starting HappyMeasure.exe. Keep the
+_internal directory and the other files together. If Windows warns about
+the file, verify its origin before opening it.
 
-Before real hardware:
-    1. Start in Debug/simulator mode and run a short simulator sweep.
-    2. Exercise Start/Pause/Resume/STOP and confirm the UI can start another run.
-    3. Check CSV export/import and logs.
-    4. With no DUT or analog test leads connected, run the built-in Hardware
-       Diagnostics communication/output-off check if available for the instrument.
-    5. Connect/disconnect the real Keithley with no DUT and verify Output OFF on
-       the instrument front panel.
-    6. Use the repository hardware preflight/no-DUT smoke tools when validating a
-       release from a source checkout.
-    7. Test a known resistor/dummy load with conservative source/compliance before
-       any real device.
+React desktop
+-------------
+Keep HappyMeasure.Engine.exe next to HappyMeasure.exe. The app starts the
+engine for you. This edition requires the Microsoft Edge WebView2 Runtime.
+Choose Use simulator in Instrument setup. See REACT_DESKTOP.md for the
+measurement controls and ERROR_RECOVERY.md for blocked shutdown or saving.
+Run-8h-Simulator.cmd runs an optional simulator-only endurance check.
+See ENGINE_ENDURANCE.md. Portable updates require a manual download.
+For signed in-app upgrades use the per-user installer in WINDOWS_INSTALLER.md.
 
-For a first dummy-load sweep:
-    - COM port: the detected serial resource.
-    - Baud/terminal: match the actual instrument configuration.
-    - Sense wiring: 2-wire unless the fixture is intentionally wired for 4-wire.
-    - Use conservative source values and compliance appropriate to the resistor.
-    - Confirm the expected current (approximately V/R) remains comfortably below
-      compliance before starting.
+Classic Tk desktop
+------------------
+This edition has no separate engine. In Hardware select the debug simulator
+and Connect. Hardware Diagnostics is under Settings > Show developer tools.
 
-Pause may leave the current source state active; it is not an output-off action.
-Use STOP when you need HappyMeasure to request output off, and physically confirm
-Output OFF on the instrument front panel after completion, STOP, error, disconnect,
-and close during release validation.
+Before real hardware
+--------------------
+1. Exercise Start, Pause, Resume, Stop and restart with the simulator.
+   Export and reimport a short trace. Review the log and sample count.
+2. Follow HARDWARE_DRY_RUN_GUIDE.md. Verify output OFF on the instrument
+   and keep the DUT and analog leads disconnected for the initial checks.
+3. Match the COM port, baud, terminals and sense wiring to the instrument.
+   Detect COM only lists ports. Verify identity and OFF before any run.
+   Stop on a failed check. Do not rely on a software indication of safety.
+4. Follow HARDWARE_VALIDATION_PROTOCOL.md for no-DUT release checks and a
+   known passive load before a real device. Choose conservative limits for
+   the actual load. A simulator pass gives no physical hardware evidence.
 
-Do not move only HappyMeasure.exe out of this folder. The _internal folder and
-bundled DLL/resources are part of the portable app.
-
-The bundled HARDWARE_VALIDATION_PROTOCOL.md and HARDWARE_DRY_RUN_GUIDE.md describe
-the staged safety gate. Simulator/CI success is not real-hardware verification.
-
-If Windows SmartScreen appears, proceed only when you trust and can verify the
-origin of the build; do not bypass a warning merely because the file is named
-HappyMeasure.exe.
+Pause may hold bias. Stop requests output off but can be delayed by I/O.
+For immediate physical shutdown use the instrument's OUTPUT control.
+Verify OFF at the meter after completion, Stop, errors, disconnect and close.

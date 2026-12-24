@@ -1,9 +1,13 @@
+"""Compatibility API for nested configuration. Classic settings use data.settings."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import json
 import os
+
+from keith_ivt.paths import AppPaths as AppPaths
 
 
 @dataclass(frozen=True)
@@ -39,32 +43,6 @@ class UiConfig:
     theme: str = "light"
     font_scale: float = 1.0
     font_family: str = "Segoe UI Variable"
-
-
-@dataclass(frozen=True)
-class AppPaths:
-    root: Path
-    logs: Path
-    exports: Path
-    autosaves: Path
-    presets: Path
-    settings: Path
-
-    @classmethod
-    def from_root(cls, root: str | os.PathLike[str] | None = None) -> "AppPaths":
-        project_root = Path(root) if root is not None else Path.cwd()
-        return cls(
-            root=project_root,
-            logs=project_root / "logs",
-            exports=project_root / "exports",
-            autosaves=project_root / "autosaves",
-            presets=project_root / "presets",
-            settings=project_root / "config",
-        )
-
-    def ensure(self) -> None:
-        for path in (self.logs, self.exports, self.autosaves, self.presets, self.settings):
-            path.mkdir(parents=True, exist_ok=True)
 
 
 @dataclass(frozen=True)

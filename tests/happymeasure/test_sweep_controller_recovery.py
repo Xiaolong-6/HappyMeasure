@@ -10,14 +10,6 @@ from keith_ivt.ui.app_state import AppAction, AppState, RunState
 from keith_ivt.ui.sweep_controller import SweepControllerMixin
 
 
-class _ClearableBuffer:
-    def __init__(self) -> None:
-        self.cleared = False
-
-    def clear(self) -> None:
-        self.cleared = True
-
-
 class _ControllerHarness(SweepControllerMixin):
     def __init__(self, config: SweepConfig) -> None:
         self.config = config
@@ -25,11 +17,8 @@ class _ControllerHarness(SweepControllerMixin):
         self.app_state.dispatch(AppAction.CONNECT_SIMULATED, device_id="sim")
         self._stop_event = threading.Event()
         self._pause_event = threading.Event()
-        self._x_data = [1.0]
-        self._y_data = [2.0]
         self._live_points = [SweepPoint(1.0, 0.0007)]
         self._live_config = config
-        self._measurement_xy = _ClearableBuffer()
         self._current_range_control = CurrentRangeControl(
             CurrentRangeState(autorange=True, actual_range_A=1e-6)
         )
@@ -229,9 +218,6 @@ def test_runtime_error_is_transient_and_recovers_connected_ui_to_idle(monkeypatc
     assert app._readout_config is app.config
     assert app._last_measured_value == 0.0007
     assert app._live_points == []
-    assert app._x_data == []
-    assert app._y_data == []
-    assert app._measurement_xy.cleared is True
     assert not app._stop_event.is_set()
     assert not app._pause_event.is_set()
     assert app._current_range_control.snapshot() == CurrentRangeState()

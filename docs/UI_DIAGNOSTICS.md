@@ -1,4 +1,6 @@
-# Built-in Diagnostics
+# Classic Tk diagnostics
+
+For React, open **Instrument setup → Hardware diagnostics** and follow [the desktop guide](REACT_DESKTOP.md#connection-and-tools). Classic UI Diagnostics tests Tk widgets only.
 
 HappyMeasure keeps both **Run UI Diagnostics...** and **Run Hardware Diagnostics...**
 behind **Settings > Show developer tools**. The developer-tools visibility switch
@@ -35,10 +37,10 @@ Choose **Run Hardware Diagnostics...** for a deliberately narrower Level-0
 real-instrument check. Before the Run button is enabled, all of the following
 must be true:
 
-- **Use debug simulator** is off;
-- no HappyMeasure measurement is active;
-- the normal Hardware-page connection is disconnected;
-- a COM port is selected; and
+- **Use debug simulator** is off
+- no HappyMeasure measurement is active
+- the normal Hardware-page connection is disconnected
+- a COM port is selected
 - the operator explicitly confirms that no DUT or analog test leads are
   connected.
 
@@ -48,17 +50,17 @@ variables or touches Tk widgets.
 
 Its hardware contract is intentionally conservative:
 
-1. send `OUTPUT OFF` before other instrument actions;
-2. query `*IDN?` and accept only the validated Keithley 2400-family identity;
-3. query `:OUTP?` and require the instrument to report output off;
-4. use the driver's state-preserving short-beep helper;
-5. close and reopen the serial connection;
-6. verify the same instrument is present and output remains off; and
-7. send `OUTPUT OFF` again before releasing each serial session.
+1. query `*IDN?` and check for a recognized Keithley identity
+2. send `OUTPUT OFF` only after successful identification
+3. query `:OUTP?` and require the instrument to report output off
+4. use the driver's state-preserving short-beep helper
+5. close and reopen the serial connection
+6. identify the same instrument before sending OFF and checking its state again
+7. attempt `OUTPUT OFF` again before releasing each recognized serial session.
 
 It does **not** reset or configure the source meter, issue `READ?`, set a source
 value, start a measurement, or enable source output. Software can verify that
-the beep command completed, but it cannot hear the instrument; the operator must
+the beep command completed, but it cannot hear the instrument. The operator must
 manually confirm that exactly one short beep was audible.
 
 The built-in Hardware Diagnostics is a quick communication/output-safety gate.

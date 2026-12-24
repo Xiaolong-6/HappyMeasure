@@ -8,6 +8,7 @@ from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.services.hardware_preflight import run_keithley_preflight
 from keith_ivt.services.serial_safety import SerialRetryPolicy
 from keith_ivt.ui.shutdown_safety import ShutdownSafetyMixin
+from keith_ivt.ui.sweep_controller import SweepControllerMixin
 
 
 def test_output_off_write_failure_propagates() -> None:
@@ -114,7 +115,7 @@ class _Base:
         self.errored = True
 
 
-class _Harness(ShutdownSafetyMixin, _Base):
+class _Harness(ShutdownSafetyMixin, _Base, SweepControllerMixin):
     def __init__(self) -> None:
         self.root = _Root()
         self.app_state = _State()
@@ -156,3 +157,23 @@ def test_abort_is_cooperative_and_sets_stop_event() -> None:
     assert app.display_state == "stopping"
     assert app.app_state.stop_requested is True
     assert "must return" in app.logs[-1]
+
+
+def test_close_while_paused_defers_destruction_and_cancels_on_io_failure(monkeypatch) -> None:
+    from keith_ivt.ui import shutdown_safety
+
+    app = _Harness()
+    app._run_state = "paused"
+    app._pause_event.set()
+    warnings = []
+    monkeypatch.setattr(shutdown_safety.messagebox, "askyesno", lambda *a, **kw: True)
+    monkeypatch.setattr(
+        shutdown_safety.messagebox, "showwarning", lambda title, msg, **kw: warnings.append(msg)
+    )
+    app._request_safe_close()
+    assert app._close_after_sweep and not app.root.destroyed
+    assert app._stop_event.is_set() and not app._pause_event.is_set()
+    assert app._run_state == "stopping"
+    app._handle_error(RuntimeError("output off failed"))
+    assert app.errored and not app._close_after_sweep and not app.root.destroyed
+    assert "Verify OUTPUT OFF" in warnings[-1]

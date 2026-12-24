@@ -29,7 +29,6 @@ from keith_ivt.ui.plot_views import PlotView
 from keith_ivt.ui.workbench.unit_input import init_quantities
 from keith_ivt.ui.app_mixins import AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin
 from keith_ivt.ui.app_state import AppState
-from keith_ivt.utils.thread_safe import ThreadSafeXYBuffer
 from keith_ivt.version import APP_NAME, __version__
 
 
@@ -58,7 +57,6 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         self._init_style()
         self.app_log = AppLog(max_bytes=self.settings.log_max_bytes)
         self.app_state = AppState()
-        self._measurement_xy = ThreadSafeXYBuffer(maxsize=10000)
         self._queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._datasets = DatasetStore()
         self._last_result: SweepResult | None = None
@@ -76,8 +74,6 @@ class SimpleKeithIVtApp(AppChromeMixin, AppWorkflowMixin, AppPlotTraceMixin):
         )
         self._axes = []
         self._swapped_views = set()
-        self._x_data: list[float] = []
-        self._y_data: list[float] = []
         self._live_points: list[SweepPoint] = []
         self._live_config: SweepConfig | None = None
         self._last_live_plot_refresh_at: float | None = None

@@ -21,11 +21,11 @@ The diagnostic is intentionally narrow. It verifies communication/identity and o
 
 ## Level 0B — Repository preflight and no-DUT smoke
 
-With analog terminals disconnected, run explicit serial preflight using the actual operator-selected COM and baud. See `HARDWARE_PREFLIGHT.md`.
+With analog terminals disconnected, run explicit serial preflight using the actual operator-selected COM and baud. See [Hardware preflight](HARDWARE_PREFLIGHT.md).
 
 For the React startup check, keep the DUT disconnected and verify output off at the meter. Confirm that **Detect COM** only lists ports. Verify the selected instrument, then test an opted-in restart on the same connection. Check the model, port, terminals and sensing. Output must remain off and no run may start. Check that **Disconnect** disables automatic verification. Use a fake serial target to test changed identities, missing ports and unexpected output states.
 
-The no-DUT smoke runner exercises communication, 0 V measurement/timing, pause/resume, Stop/restart and cleanup. Release mode on MODEL 2401 additionally exercises the validated Standard/Fast paths.
+The no-DUT smoke runner **can enable output**. Keep the leads disconnected. It exercises communication, 0 V measurement/timing, pause/resume, Stop/restart and cleanup. Release mode on MODEL 2401 additionally exercises the validated Standard/Fast paths.
 
 Example:
 
@@ -65,7 +65,7 @@ Use only after the preceding safety/communication checks appropriate to the meas
 
 ## Current release-line evidence
 
-The published v1.2b baseline completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification. The React startup verification path remains unqualified on physical hardware.
+The published v1.2b baseline completed a real Keithley **MODEL 2401** no-DUT preflight and release-mode smoke. The retained evidence covers communication/control/timing/cleanup, including Standard, Fast fixed range, Fast Auto range, pause/resume, Stop/restart, SCPI ordering and output-off verification. That result applies to the historical baseline. The current serial changes and React startup verification path need a fresh no-DUT check on the intended instrument.
 
 No passive-load quantitative test was performed in that session. Therefore the release claim must remain **2401 no-DUT communication/control verified**, not quantitative analog accuracy or arbitrary-DUT verified.
 

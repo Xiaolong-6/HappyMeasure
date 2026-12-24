@@ -109,10 +109,6 @@ class PlotInteractionMixin(UiMixinTyping):
         ax.autoscale_view(scalex=True, scaley=True)
         self.canvas.draw_idle()
 
-    def _on_plot_double_click(self, event) -> None:
-        # Tk-level fallback: if Matplotlib did not receive a hit-tested event, open a large copy.
-        self.open_plot_fullscreen()
-
     def open_plot_fullscreen(self, ax=None) -> None:
         win = Toplevel(self.root)
         win.title("Plot fullscreen")

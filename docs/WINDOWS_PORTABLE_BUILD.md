@@ -34,7 +34,7 @@ Python 3.11
 Python 3.13
 ```
 
-For a Python 3.14-specific classic build, use the dedicated `Build_Portable_Windows_App_Python314` launcher and read `WINDOWS_PYTHON314_BUILD.md`.
+For a [Classic Python 3.14 build](#classic-with-python-314), use the dedicated launcher.
 
 Source release gates must already be green before packaging. Packaging is not a substitute for CI/source validation. Build scripts use dedicated `.venv-build*` environments and never touch the developer `.venv`.
 
@@ -59,7 +59,10 @@ config\
 examples\
 HARDWARE_VALIDATION_PROTOCOL.md
 HARDWARE_DRY_RUN_GUIDE.md
+HARDWARE_PREFLIGHT.md
 ```
+
+`tools/release/assemble_portable.py` supplies the common file list and checks offline Markdown links. React also ships the desktop and recovery guides. The generated simulator evidence in the package is separate from the three manually reviewed README images in source.
 
 `build\` is PyInstaller working state, not a deliverable. Local `.build-deps`, `.pip-cache`, `.tmp-build`, `build`, and `dist` are build/runtime artifacts and must not be committed.
 
@@ -88,7 +91,7 @@ The audit checks:
 Pushes to `main` and `test/windows/**` run the version check, Python matrix, React/Tauri build and two simulator suites concurrently on separate Windows runners. The local build still performs all phases on one machine. Pull requests retain the source checks.
 
 - The shell job rebuilds the UI, checks every desktop unit test, compiles the embedded application and prepares the Rust test executable. The cache key covers the toolchain, dependency versions and Cargo configuration. The application version alone does not invalidate the cache. Cargo removes the application and its tests from the build directory before the dependency cache is saved.
-- The two simulator runners use independent sessions. One exercises the workflows and the other runs the acquisition tests, including the complete visible, hidden and stalled timing windows. The packaging runner checks the merged screenshots and timing results against this version.
+- The simulator and package jobs use the engine dependencies in `requirements-engine.txt` and import from `src/`. The source matrix keeps the full developer installation and verifies both requirements files against `pyproject.toml`. The two simulator runners use independent sessions. One exercises the workflows and the other runs the acquisition tests, including the complete visible, hidden and stalled timing windows. The packaging runner checks the merged screenshots and timing results against this version.
 - Only after every required job succeeds does **Windows portable package smoke (Python 3.12)** consume this run’s shell and evidence. It freezes the engine, runs native recovery and data checks, audits the ZIP, exercises installation and verifies a disposable signature using the compiled Rust tests. Only the application and evidence enter the ZIP. CI records the installer name, size and SHA-256 in `release-artifacts.json` alongside the portable audit before uploading either candidate.
 
 Intermediate artifacts expire after two days. The two candidate artifacts are retained for 14 days. Rerun all jobs if an intermediate artifact has expired. See [manual signing](WINDOWS_INSTALLER.md#prepare-a-signed-update) for reusing an approved build.
@@ -103,7 +106,7 @@ Before public release, visually inspect the final packaged UI once and refresh s
 
 ## Hardware evidence after packaging
 
-A package rebuild does not invalidate already-recorded real-hardware evidence when the intervening source changes do not alter serial I/O, output safety, acquisition sequencing or hardware cleanup. The current retained MODEL 2401 no-DUT evidence is defined in `VALIDATION_STATUS.md`.
+A package rebuild does not invalidate already-recorded real-hardware evidence when the intervening source changes do not alter serial I/O, output safety, acquisition sequencing or hardware cleanup. See [validation status](VALIDATION_STATUS.md) for historical MODEL 2401 no-DUT evidence and outstanding checks.
 
 If a later commit materially changes those hardware paths, rerun only the relevant staged hardware checks. Do not require a resistor/DUT session merely because the Windows artifact was rebuilt.
 
@@ -111,4 +114,28 @@ If a later commit materially changes those hardware paths, rerun only the releva
 
 If PowerShell execution policy blocks a `.ps1` launcher, use an approved PowerShell environment for the React build. The `.bat` launcher builds the classic UI.
 
-For Python 3.14 temp-directory/`ensurepip` problems or the repository-local dependency-target fallback, use `WINDOWS_PYTHON314_BUILD.md` rather than duplicating a second packaging recipe here.
+## Classic with Python 3.14
+
+For Classic only, use `tools\build\Build_Portable_Windows_App_Python314.bat` or `.\tools\build\Build_Portable_Windows_App_Python314.ps1`. The launcher requires 3.14. Check `py -3.14 --version` and `python --version` if detection fails. The script uses `.venv-build-314`, installs the project dependencies and runs its own import smoke test. Keep the Python 3.14 source tests and coverage gate in CI.
+
+For a temporary-directory permission error during virtual environment setup or `ensurepip`, open a fresh PowerShell session in a writable checkout and retry with local temporary folders.
+
+```powershell
+$root = (Resolve-Path .).Path
+$env:TEMP = Join-Path $root ".tmp-build"
+$env:TMP = $env:TEMP
+$env:PIP_CACHE_DIR = Join-Path $root ".pip-cache"
+New-Item -ItemType Directory -Force $env:TEMP, $env:PIP_CACHE_DIR | Out-Null
+.\tools\build\Build_Portable_Windows_App_Python314.ps1
+```
+
+If creating the virtual environment still fails but Python 3.14 and pip work, use a fresh checkout with empty build and output directories. Set the same local temporary folders and run each step only after the previous one succeeds.
+
+```powershell
+py -3.14 -m pip install --target .build-deps matplotlib Pillow pyserial pyinstaller
+$env:PYTHONPATH = (Join-Path $root ".build-deps") + ";" + (Join-Path $root "src")
+py -3.14 -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging\HappyMeasure.spec
+py -3.14 tools\release\assemble_portable.py --classic
+```
+
+Use the same audit and [Classic smoke checks](MANUAL_SMOKE_TESTS.md#classic-tk) after either path. Confirm launch, clean close, simulated acquisition, Stop, CSV export and logging before any hardware preflight. Keep the local dependency and temporary directories out of version control.

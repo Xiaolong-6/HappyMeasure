@@ -56,12 +56,10 @@ class SettingsRoundTripMixin(UiMixinTyping):
             messagebox.showerror("Check run setup", str(exc))
             return
         fields = {
-            # Logging, cache, and automatic data protection
+            # Legacy cache keys survive the merge from disk but do not protect live data.
             "record_log": settings.record_log,
             "auto_save_backup": settings.auto_save_backup,
             "log_max_kb": max(10, int((settings.log_max_bytes + 1023) // 1024)),
-            "cache_enabled": settings.cache_enabled,
-            "cache_interval_points": settings.cache_interval_points,
             # Hardware connection defaults
             "default_port": settings.default_port,
             "default_baud_rate": settings.default_baud_rate,

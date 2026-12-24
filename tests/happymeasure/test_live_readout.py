@@ -11,7 +11,6 @@ import pytest
 from keith_ivt.models import SweepConfig, SweepKind, SweepMode, SweepPoint, SweepResult
 from keith_ivt.ui.app_state import AppAction, AppState
 from keith_ivt.ui.app_state_bridge import AppStateBridgeMixin
-from keith_ivt.ui.backup_preference import AutoBackupPreferenceMixin
 from keith_ivt.ui.measurement_semantics import MeasurementSemanticsMixin
 from keith_ivt.ui.shutdown_safety import ShutdownSafetyMixin
 from keith_ivt.ui.status_bar import StatusBarMixin
@@ -28,7 +27,6 @@ class _Monitor(
     StatusBarMixin,
     AppStateBridgeMixin,
     ShutdownSafetyMixin,
-    AutoBackupPreferenceMixin,
     SweepControllerMixin,
     _Base,
 ):
@@ -38,10 +36,7 @@ class _Monitor(
         self.mode.get.return_value = "VOLT"
         self._live_config = None
         self._live_points = []
-        self._x_data = []
-        self._y_data = []
         self._queue = Queue()
-        self._measurement_xy = Mock()
         self.root = Mock()
         self.settings = SimpleNamespace(auto_save_backup=False)
         self._front_panel_window = None

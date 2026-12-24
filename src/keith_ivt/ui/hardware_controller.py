@@ -2,15 +2,11 @@ from __future__ import annotations
 
 from tkinter import messagebox
 
-from keith_ivt.drivers.base import (
-    SUPPORTED_2400_MODELS,
-    DriverCapabilities,
-    instrument_model_from_idn,
-    is_keithley_vendor,
-)
+from keith_ivt.drivers.base import DriverCapabilities, supports_fast_acquisition_for_idn
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.instrument.simulator import SimulatedKeithley
 from keith_ivt.models import SweepKind, SweepMode
+from keith_ivt.services.serial_discovery import supported_2400_identity
 from keith_ivt.ui.app_state import AppAction
 
 
@@ -83,7 +79,7 @@ class HardwareControllerMixin(UiMixinTyping):
         )
 
     def _detect_capabilities_from_idn(self, idn: str) -> DriverCapabilities:
-        text = idn.upper()
+        text = str(idn or "").upper()
         if text.startswith(("SIMULATED ", "SIMULATED,")):
             return self._full_cap(
                 "Debug simulator / Keithley 2400 profile",
@@ -91,26 +87,14 @@ class HardwareControllerMixin(UiMixinTyping):
                 "smu-iv",
                 fast_acquisition=True,
             )
-        # Only MODEL 2401 is validated for Fast today; other 2400-series
-        # remain Standard-only until re-validated.
-        model = instrument_model_from_idn(idn)
-        if is_keithley_vendor(idn) and model == "2401":
-            return self._full_cap(
-                "Keithley 2401 SMU",
-                "Keithley",
-                "2400-series-smu",
-                fast_acquisition=True,
-            )
-        if is_keithley_vendor(idn) and model in SUPPORTED_2400_MODELS:
-            return self._full_cap("Keithley 2400-series SMU", "Keithley", "2400-series-smu")
-        if is_keithley_vendor(idn) and model == "2450":
-            return self._full_cap("Keithley 2450 SMU", "Keithley", "2450-smu")
-        # Conservative fallback: IV only until a real driver advertises more.
-        return DriverCapabilities(
-            name="Generic IV instrument",
-            vendor="unknown",
-            model_family="generic-iv",
-            supports_cv=False,
+        supported, model = supported_2400_identity(idn)
+        if not supported:
+            raise ValueError("Expected a supported Keithley 2400-series instrument.")
+        return self._full_cap(
+            f"Keithley {model} SMU",
+            "Keithley",
+            "2400-series-smu",
+            fast_acquisition=supports_fast_acquisition_for_idn(idn),
         )
 
     def _available_modes(self) -> list[str]:

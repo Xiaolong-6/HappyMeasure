@@ -1,15 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 import queue
 import threading
 import time
 import traceback
-from pathlib import Path
 from tkinter import messagebox, simpledialog
 
 from keith_ivt.core.current_range import CurrentRangeState
-from keith_ivt.data.backup import autosave_result
 from keith_ivt.models import (
     SweepConfig,
     SweepKind,
@@ -20,16 +19,13 @@ from keith_ivt.models import (
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
 from keith_ivt.ui.app_state import AppAction
+from keith_ivt.ui.backup_preference import AutoBackupPreferenceMixin
 from keith_ivt.ui.workbench.plan_size import confirm_large_plan
 
 
-from keith_ivt.ui.mixin_typing import UiMixinTyping
-
-
-class SweepControllerMixin(UiMixinTyping):
+class SweepControllerMixin(AutoBackupPreferenceMixin):
     _readout_config: SweepConfig | None
     _last_result: SweepResult | None
-    _last_backup_path: Path | None
     _last_live_plot_refresh_at: float | None
 
     def start_sweep(self) -> None:
@@ -65,8 +61,6 @@ class SweepControllerMixin(UiMixinTyping):
             self._pause_event.clear()
         except Exception:
             pass
-        self._x_data.clear()
-        self._y_data.clear()
         self._live_points.clear()
         self._live_config = config
         self._last_live_plot_refresh_at = None
@@ -86,12 +80,8 @@ class SweepControllerMixin(UiMixinTyping):
                     ),
                 )
             )
-        try:
-            self._measurement_xy.clear()
-            self.app_state.point_count = 0
-            self.app_state.estimated_total = 0
-        except Exception:
-            pass
+        self.app_state.point_count = 0
+        self.app_state.estimated_total = 0
         self._set_run_state("running")
         self._clear_live_readout()
         self._open_front_panel_for_sweep_start()
@@ -236,14 +226,8 @@ class SweepControllerMixin(UiMixinTyping):
                 if kind == "point":
                     point, index, total = payload
                     self._live_points.append(point)
-                    self._x_data.append(point.source_value)
-                    self._y_data.append(point.measured_value)
-                    try:
-                        self._measurement_xy.append(point.source_value, point.measured_value)
-                        self.app_state.point_count = index
-                        self.app_state.estimated_total = max(0, int(total))
-                    except Exception:
-                        pass
+                    self.app_state.point_count = index
+                    self.app_state.estimated_total = max(0, int(total))
                     redraw_live = True
                 elif kind == "complete":
                     self._handle_complete(payload)
@@ -281,24 +265,19 @@ class SweepControllerMixin(UiMixinTyping):
 
     def _handle_complete(self, result: SweepResult) -> None:
         was_stopping = self._run_state == "stopping" or self._stop_requested
-        self._set_run_state("stopped" if was_stopping else "completed")
+        state = "stopped" if was_stopping or result.state == "stopped" else "completed"
+        result = replace(result, state=state)
+        self._set_run_state(state)
         self._last_result = result
         self._retain_last_reading(result.config, result.points)
         trace = self._datasets.add_result(result, result.config.device_name)
         self._selected_trace_id = trace.trace_id
         self._live_points.clear()
-        self._x_data.clear()
-        self._y_data.clear()
         self._live_config = None
         self._refresh_trace_list()
         self._redraw_all_plots()
-        try:
-            self._last_backup_path = autosave_result(result)
-            self.backup_text.set(f"Backup: {self._last_backup_path.name}")
-            self._mark_last_save("auto-backup")
-            self.log_event(f"Sweep completed. Auto-backup saved: {self._last_backup_path}")
-        except Exception as exc:
-            self.log_event(f"Sweep completed, backup failed: {exc}")
+
+        self._backup_completed_sweep(result)
         self._refresh_live_measurement_status()
         self._close_auto_front_panel_popup()
 
@@ -312,13 +291,7 @@ class SweepControllerMixin(UiMixinTyping):
 
             self._retain_last_reading(self._live_config, self._live_points)
             self._live_points.clear()
-            self._x_data.clear()
-            self._y_data.clear()
             self._live_config = None
-            try:
-                self._measurement_xy.clear()
-            except Exception:
-                pass
             try:
                 self._stop_event.clear()
                 self._pause_event.clear()

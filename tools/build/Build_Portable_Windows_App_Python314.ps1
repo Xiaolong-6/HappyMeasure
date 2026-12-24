@@ -56,7 +56,7 @@ function Invoke-PythonCommand([string[]]$PythonCmd, [string[]]$InvocationArgs) {
 }
 
 Write-Step "=========================================="
-Write-Step "Building HappyMeasure portable Windows app with Python 3.14"
+Write-Step "Building HappyMeasure portable Windows app (Classic Tk) with Python 3.14"
 Write-Step "Working directory: $ProjectRoot"
 Write-Step "=========================================="
 
@@ -113,19 +113,8 @@ if (-not (Test-Path -LiteralPath "dist\HappyMeasure\HappyMeasure.exe")) {
     throw "dist\HappyMeasure\HappyMeasure.exe was not created."
 }
 
-New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\logs" | Out-Null
-New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\examples" | Out-Null
-New-Item -ItemType Directory -Force -Path "dist\HappyMeasure\config" | Out-Null
-Copy-Item -Force "packaging\README_FIRST_PORTABLE.txt" "dist\HappyMeasure\README_FIRST.txt" -ErrorAction SilentlyContinue
-Copy-Item -Force "docs\HARDWARE_VALIDATION_PROTOCOL.md" "dist\HappyMeasure\HARDWARE_VALIDATION_PROTOCOL.md" -ErrorAction SilentlyContinue
-Copy-Item -Force "docs\HARDWARE_DRY_RUN_GUIDE.md" "dist\HappyMeasure\HARDWARE_DRY_RUN_GUIDE.md" -ErrorAction SilentlyContinue
-Copy-Item -Force "config\*.json" "dist\HappyMeasure\config\" -ErrorAction SilentlyContinue
-Copy-Item -Recurse -Force "examples\*" "dist\HappyMeasure\examples\" -ErrorAction SilentlyContinue
-
-$Version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
-$ZipPath = Join-Path $ProjectRoot "dist\HappyMeasure-$Version-windows-portable.zip"
-Remove-Item -Force -LiteralPath $ZipPath -ErrorAction SilentlyContinue
-Compress-Archive -Path "dist\HappyMeasure" -DestinationPath $ZipPath -CompressionLevel Optimal
+$ZipPath = python tools\release\assemble_portable.py --classic
+Assert-LastCommand "Portable assembly and offline documentation verification"
 Remove-Item -Recurse -Force -LiteralPath "build" -ErrorAction SilentlyContinue
 
 Write-Step "=========================================="

@@ -11,7 +11,7 @@ import traceback
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from keith_ivt.app_config import AppPaths
+from keith_ivt.paths import AppPaths
 from keith_ivt.models import SweepKind, SweepMode
 from keith_ivt.version import VERSION
 

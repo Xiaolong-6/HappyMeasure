@@ -73,6 +73,10 @@ jobs:
       - name: Run core test suite
         if: matrix.python-version != '3.12' && matrix.python-version != '3.14'
         run: python -m pytest -q tests/common tests/happymeasure
+      - name: Exercise the isolated classic simulator and backup policy
+        if: matrix.python-version == '3.11'
+        timeout-minutes: 3
+        run: python tests/run_ui_user_flow.py
       - name: Run core tests with desktop branch coverage
         if: matrix.python-version == '3.12'
         run: .\desktop\test-coverage.ps1
@@ -141,8 +145,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -e ".[dev]"
+          cache-dependency-path: requirements-engine.txt
+      - run: python -m pip install -r requirements-engine.txt
       - run: npm.cmd ci --no-fund --no-audit
         working-directory: desktop
       - run: npx.cmd --no-install playwright-core install --only-shell chromium
@@ -175,7 +179,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: requirements-engine.txt
       - uses: actions/download-artifact@v7
         with:
           name: desktop-native

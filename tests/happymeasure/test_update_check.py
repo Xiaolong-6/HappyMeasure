@@ -169,17 +169,31 @@ def test_invalid_version_rejected() -> None:
         parse_version("latest")
 
 
-def test_ui_update_check_cache_contract() -> None:
-    ui_source = (SRC / "keith_ivt" / "ui" / "simple_app.py").read_text(encoding="utf-8")
-    update_source = (SRC / "keith_ivt" / "ui" / "update_controller.py").read_text(encoding="utf-8")
-    panel_source = (SRC / "keith_ivt" / "ui" / "panels.py").read_text(encoding="utf-8")
+def test_ui_update_cache_expires_once_and_coalesces_repeated_checks(monkeypatch) -> None:
+    from unittest.mock import Mock
 
-    assert "_update_check_in_progress" in ui_source
-    assert "_last_update_check_result" in ui_source
-    assert "_last_update_check_timestamp" in ui_source
-    assert "UPDATE_CHECK_CACHE_SECONDS = 30 * 60" in update_source
-    assert "_has_fresh_update_check_result" in update_source
-    assert "_show_cached_update_check_result()" in panel_source
+    from keith_ivt.ui import update_controller
+    from keith_ivt.ui.simple_app import SimpleKeithIVtApp
+
+    app = SimpleKeithIVtApp.__new__(SimpleKeithIVtApp)
+    app._set_update_check_message = Mock()
+    worker = Mock()
+    monkeypatch.setattr(update_controller.threading, "Thread", worker)
+    clock = Mock(return_value=100)
+    monkeypatch.setattr(update_controller.time, "monotonic", clock)
+    app._handle_update_check_result({"status": "current", "latest_version": "fixture"})
+    app._set_update_check_message.reset_mock()
+    clock.return_value += 30 * 60 - 1
+    app._check_for_updates()
+    app._set_update_check_message.assert_called_once_with("You are up to date (fixture).")
+    worker.assert_not_called()
+    clock.return_value += 1
+    app._check_for_updates()
+    app._check_for_updates()
+    worker.return_value.start.assert_called_once()
+    assert app._update_check_in_progress
+    app._handle_update_check_result({"status": "offline"})
+    assert not app._update_check_in_progress
 
 
 def test_select_portable_zip_asset_ignores_source_archives() -> None:

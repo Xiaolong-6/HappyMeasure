@@ -21,7 +21,6 @@ def _result(value=1e-6):
 
 class _Window(
     shutdown_safety.ShutdownSafetyMixin,
-    backup_preference.AutoBackupPreferenceMixin,
     sweep_controller.SweepControllerMixin,
     trace_panel.TracePanelMixin,
 ):
@@ -31,8 +30,6 @@ class _Window(
         self._close_after_sweep = True
         self._datasets = DatasetStore()
         self._live_points = []
-        self._x_data = []
-        self._y_data = []
         self.settings = SimpleNamespace(auto_save_backup=True)
         self.root = Mock()
         self.backup_text = Mock()

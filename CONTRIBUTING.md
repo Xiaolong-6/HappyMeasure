@@ -10,16 +10,23 @@ Do not create date-by-date handoff/test diary documents. Remove superseded instr
 
 Browser Map Reconstruction and IV Fitter are maintained in separate repositories; HappyMeasure owns only the project-hub links to those tools.
 
+## Naming and compatibility
+
+Use **HappyMeasure** in product labels and documentation. Keep attribution to upstream projects in the appropriate credits. Do not revive SMU-IVCV Studio, Keith-IVt Python or Keith-IVt as product labels.
+
+- Public Python package/CLI namespace: `happymeasure`
+- Legacy implementation namespace: `keith_ivt`
+- Console scripts include `HappyMeasure`, `happymeasure` and `happymeasure-preflight`.
+
+Use `python -m happymeasure` for the classic shell, `python -m happymeasure.diagnostics` for local checks and [preflight](docs/HARDWARE_PREFLIGHT.md) for controlled no-DUT sessions. Keep existing imports and compatibility entry points working. Document any deliberate change to that policy here and in the release notes.
+
+## Application boundaries
+
+React edits the draft and displays readings. Tauri owns native windows, file access and the child process. The Python engine validates programs, owns the session and retains complete readings. Classic Tk uses a separate state machine over the same measurement service. Keep instrument commands and safety cleanup in the shared backend. See [architecture](docs/ARCHITECTURE_CURRENT.md).
+
 ## Version rule
 
-During normal development, every commit increments the internal beta serial by exactly one and keeps these two files consistent:
-
-- `src/keith_ivt/version.py`
-- `pyproject.toml`
-
-Example: `1.2b1` → `1.2b2` on the very next normal-development commit, even when the commit only changes docs/tests. CI checks commit-by-commit history, not just final HEAD.
-
-An explicit release freeze is the exception. While `tools/release/RELEASE_FREEZE_MARKER` exists, release-only fixes, documentation, screenshots and packaging commits preserve the marker's frozen runtime/package identity instead of incrementing the beta serial. After publication, the first post-release transition removes the marker and, when necessary, uses `[release-version]` once to bridge a non-serial public identity back to a numbered development identity. See `docs/VERSIONING.md`.
+Increment the beta serial exactly once per normal commit, including docs and tests. Update the Python runtime and package, plus both desktop manifests and both lock files. Follow [versioning and release freezes](docs/VERSIONING.md) for the mapping and the human-approved release exception. The [release checklist](docs/RELEASE_CHECKLIST.md) covers local and CI checks.
 
 ## Privacy/repository hygiene
 

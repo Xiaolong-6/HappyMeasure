@@ -116,3 +116,58 @@ def test_restore_needs_explicit_sample_action_and_opens_import(desktop):
     assert app._active_nav == "Plot"
     assert len(app._datasets.all()) == 1
     assert app._datasets.all()[0].result.config.debug
+
+
+def test_classic_settings_review_preserves_hidden_legacy_cache_keys(desktop, monkeypatch):
+    from keith_ivt.data.settings import AppSettings, load_settings, save_settings
+    from keith_ivt.ui import settings_preset_actions
+
+    save_settings(AppSettings(cache_enabled=True, cache_interval_points=37))
+    desktop._show_nav("Settings")
+    desktop.root.update()
+    assert not hasattr(desktop, "settings_cache_interval_row")
+
+    def review(title, fields, **kwargs):
+        assert title == "Default Settings"
+        assert not fields.keys() & {"cache_enabled", "cache_interval_points"}
+        assert fields["auto_save_backup"] and fields["record_log"]
+        return {"auto_save_backup": False}
+
+    monkeypatch.setattr(desktop, "_review_dict_dialog", review)
+    monkeypatch.setattr(settings_preset_actions.messagebox, "showinfo", lambda *args: None)
+    desktop.review_and_save_settings()
+    for current in (load_settings(), desktop._current_settings()):
+        assert current.cache_enabled and current.cache_interval_points == 37
+        assert not current.auto_save_backup
+
+
+def test_plot_mouse_gestures_open_fullscreen_and_axis_editors(desktop):
+    from tkinter import Toplevel
+    from matplotlib.backend_bases import MouseEvent
+    from keith_ivt.models import SweepConfig, SweepMode, SweepPoint, SweepResult
+
+    desktop._show_nav("Plot")
+    cfg = SweepConfig(SweepMode.VOLTAGE_SOURCE, 0, 1, 1, 1e-3, debug=True)
+    desktop._datasets.add_result(SweepResult(cfg, [SweepPoint(0, 0), SweepPoint(1, 1e-6)]), "Test")
+    desktop._refresh_and_redraw()
+    desktop.root.update()
+    canvas = desktop.canvas
+    ax = desktop._axes[0]
+    bounds = ax.get_window_extent()
+    x, y = bounds.x0 + bounds.width / 2, bounds.y0 + bounds.height / 2
+    for px, py, title in (
+        (x, y, "Plot fullscreen"),
+        (x, bounds.y0 + 5, "Set axis range"),
+        (bounds.x0 + 5, y, "Set axis range"),
+    ):
+        event = MouseEvent("button_press_event", canvas, px, py, button=1, dblclick=True)
+        assert event.inaxes is ax
+        canvas.callbacks.process(event.name, event)
+        desktop.root.update_idletasks()
+        (dialog,) = [
+            win
+            for win in desktop.root.winfo_children()
+            if isinstance(win, Toplevel) and win.title() == title
+        ]
+        assert dialog.winfo_ismapped()
+        dialog.destroy()

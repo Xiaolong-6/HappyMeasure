@@ -144,7 +144,8 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry |
 | `export`, `export_stream`, `export_saved`, `backup`, `backups` | Encode data, confirm successful saves and manage recovery files |
 | `recovery_state`, `discard_unsaved`, `verified_by_operator` | Inspect pending recovery and acknowledge a physical check |
-| `migrate`, `updates`, `diagnostic` | Validate classic settings, check releases or run disconnected diagnostics |
+| `migrate`, `diagnostic` | Validate classic settings or run disconnected diagnostics |
+| `updates` | Legacy release status for protocol clients. React uses the native Rust `check_update` command for its signed update feed. |
 | `update_ready` | Read-only check for an active worker, output uncertainty, pending import or unsaved data before an installer handoff |
 | `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
 
@@ -152,7 +153,7 @@ The WebView sends files larger than 768 KiB in byte blocks. Import needs tempora
 
 Native `export_stream` is available only through Save As. It sends zero or more frames containing the same request ID, a UTF-8 byte offset and a CSV chunk. The terminal reply contains either the total byte count or an error. Cancellation or an incomplete stream never counts as a saved file. The legacy single-reply export remains available for test clients.
 
-A poll returns up to 2,048 `[source, measured, elapsed]` triples in acquisition order, offset, count, planned total and state. Accept only contiguous slices and drain through the terminal count. Replaying a poll does not consume readings. Polling continues during pause and when the plot is hidden. The worker never writes to the UI pipe in a sample callback. The buffer and simulated serial timing build on [the reference branch](https://github.com/Xiaolong-6/HappyMeasure/tree/codex/time-fast-simulator-handoff).
+A poll returns up to 2,048 `[source, measured, elapsed]` triples in acquisition order, offset, count, planned total and state. Accept only contiguous slices and drain through the terminal count. Replaying a poll does not consume readings. Polling continues during pause and when the plot is hidden. The worker never writes to the UI pipe in a sample callback. The timing simulator exercises this path with the plot visible, hidden and temporarily stalled.
 
 The engine checks for a missing desktop heartbeat after about ten seconds. A timeout or EOF triggers cooperative cleanup. This is separate from the panel's link to the main view. Neither timeout can guarantee physical shutoff by a deadline.
 
@@ -170,13 +171,9 @@ npm test
 
 The supported test target is the TIME Fast timing (simulated serial) model. Compare 90 seconds of visible and hidden plotting with Last N at 5,000. Force a two-second UI stall during a separate ten-second run. Check strictly increasing times, finite readings, exported rows at CSV precision and counts across the engine and UI. Report median, P99, maximum and counts over 25, 50 and 100 ms separately from missing rows. Exercise pause, resume, stop, restart and close. Fast is best effort. A large time gap alone cannot establish CSV loss.
 
-The short workflow pass also drops three poll replies, tests a second outage with three failed Stop attempts and verifies complete CSV contents after recovery. It covers empty current-source Logic on restore, unknown metadata, reversed timestamps, hidden traces, invalid SI input, a known 21-point plan, reimport, recovery, preset recall, current-source mode, custom timing and command layout at nine window widths. Run it in isolation with `node tests/desktop.mjs --workflows`.
+Run `node tests/desktop.mjs --workflows` to isolate the workflow checks or `node tests/desktop.mjs` for the acquisition checks. The [validation guide](VALIDATION_STATUS.md#what-the-tests-cover) describes lost replies, recovery, exports and interaction coverage.
 
-Screenshots and timing.json under desktop/test-results/screenshots are included in docs/screenshots inside the Windows candidate. These are React in Chromium with the Python simulator. The frozen engine handshake and native startup smoke are separate checks. The packaged `--ui-self-test` uses an isolated temporary directory and a simulator. It must mount the main WebView, preview a plan, run a continuous Time acquisition and display a live reading in a second WebView. A file blocks backup directory creation. The native close request must leave the app alive with a stopped trace and a recovery prompt. After removing the obstruction, the test retries the backup, invokes the production CSV export with a fixed destination inside the isolated directory, checks both files and closes within one minute. Real hardware and native file-picker behavior require separate validation.
-
-The packaged WebView2 self-test imports a synthetic million-row File through the normal React and Tauri path, waits for the chart to mount and paint, checks every sample and verifies the row count in an atomic CSV export. The timing in `docs/screenshots/native-scale.json` excludes fixture generation, sample verification and export. It does not time the native file chooser. The [endurance tool](ENGINE_ENDURANCE.md) runs separately from the UI.
-
-The instrument workflow also checks split preview, divider controls, export isolation, trace search, Adaptive spreadsheet paste and row edits, draft origin, pinned comparison, legend selection, cursor deltas, retained zoom, Time window controls, keyboard trace selection, export scopes and locked setup while running. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
+`desktop/test-results/screenshots/` contains Chromium simulator captures and `timing.json`. The [Windows build](WINDOWS_PORTABLE_BUILD.md) packages this evidence under `docs/screenshots/` and exercises the native WebView separately. Its million-row timing record, `native-scale.json`, excludes data generation, verification, export and file selection. See [engine endurance checks](ENGINE_ENDURANCE.md) for repeat runs, large imports and longer simulated acquisitions.
 
 ## Migration and limits
 

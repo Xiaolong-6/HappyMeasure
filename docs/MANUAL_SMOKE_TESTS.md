@@ -1,27 +1,35 @@
-# Manual Smoke Tests
+# Manual smoke tests
 
-Run these checks after the automated source gates and before release packaging/hardware verification. Real hardware is required only where explicitly stated.
+Use a disposable Windows profile and synthetic data. Follow the [release checklist](RELEASE_CHECKLIST.md) for automated gates. Use the simulator except for the separate hardware protocol.
 
-## Simulator state flow
+## Layout and keyboard
 
-1. Start `Run_HappyMeasure.bat`.
-2. Connect the debug simulator.
-3. Start a sweep.
-4. Pause/Resume on a supported active sweep.
-5. Stop the sweep.
-6. Start again.
-7. Abort/error a run using a safe simulator path if available.
-8. Start again.
-9. Disconnect and reconnect.
+1. Test both themes at normal and large Windows scaling. Start wide at 1360 × 820 and narrow to 800 × 600 for React or 760 × 500 for Classic. Keep the connection, both signed values and units, and Stop reachable. Check scroll access to setup, settings and log actions at low height.
+2. Open **More** only when commands overflow. Check that each command appears once. Use arrows, Escape and an outside click, then widen again. Test keyboard focus in dialogs and partially edited fields across a resize. In the running React main view, Escape can request Stop once overlays have closed.
+3. Edit Step and compliance beside a recorded trace and check draft changes. Resize the plot and retain edits and selection. Check both axes and the cursor across Linear and Log at a shared sample. Verify that table columns leave the plot unchanged.
+4. Switch Time profiles. In Custom, associate each checkbox with its label and confirm disabled controls such as filter count look inactive. Check the history field in dark mode, range provenance and Details for the displayed result.
+5. During a long simulated Time run, check for flicker or unstable axes, test a short rolling window, then review the whole trace and count exported rows. Verify that both Pause/Resume and Stop remain accessible.
 
-Expected:
+## React installed and portable
 
-- status does not remain stuck in an active state after Stop/Abort/completion;
-- Start works again from documented ready states;
-- stop/pause flags do not leak into the next run;
-- partial/aborted data are not presented as a normal completed run.
+1. Launch the installed copy from Start or extract the entire portable ZIP and open `HappyMeasure.exe`. In **Instrument setup** select **Use simulator**. Check **Verify automatically on startup** is initially off for serial targets.
+2. Run a Step sweep. Verify **Device** above **Comment**, the separate-window command beside Enlarge and terminals and sensing in Instrument setup. Inspect a disabled action and the NPLC hint by pointer or keyboard. Open About and check the fixed project destinations.
+3. Select a recorded trace and edit the next program. Open **Next run vs Trace**, switch plots and check recorded data remain unchanged. Hide one trace and compare selected, visible and all CSV exports. Cancel Save As and check the save status stays unchanged, then save and reimport the file.
+4. Start continuous simulated Time. Open the separate meter. Check that F5, Ctrl+R and context-menu actions cannot reload either window. Confirm that dismissing a staged range sends no change. Close the separate meter and verify acquisition continues. Stop and start again.
+5. Close the native main window during simulated acquisition. Verify recovery and clean exit with the engine stopped. With automatic backup off, finish a second trace and cancel the close review. Save it, then close. Use the [recovery guide](ERROR_RECOVERY.md) for blocked writes or unresolved shutdown alerts.
 
-## Toolbar and meter with the simulator
+### Update checks
+
+- **Installed React.** From a trusted previous build, choose **About → Check for updates**. Test deferral and explicit acceptance of a signed candidate. Confirm a busy or unresolved session prevents installation. Verify the restarted version, preferences and a sample backup with the [installer procedure](WINDOWS_INSTALLER.md). Check offline handling and failed verification separately.
+- **Portable React.** Verify that an offered update opens the release page for a manual download. No in-place installation should occur.
+
+## Classic Tk
+
+Launch `Run_HappyMeasure.bat` from source or the packaged classic executable. Connect the debug simulator. Start a sweep, pause, resume, stop and start again. Repeat after a simulated failure, then disconnect and reconnect. Verify that flags clear, partial outcomes stay visible and the UI returns to a usable state.
+
+Check the eight right-side commands at wide width, developer tools in a short window and the scrollable log. In Classic, right-click the Time plot for display options. Verify the following controls with the simulator.
+
+### Toolbar and meter
 
 1. Confirm Hardware stays visible when resizing and shows the connected simulator. Navigate to Plot and Setup from the right. Verify a second click on Setup leaves a partially typed step intact.
 2. On a narrow window, open More and use the arrow keys to visit a hidden command. Press Escape, reopen More and select About. Widen the window and check that all commands return and More closes.
@@ -29,7 +37,7 @@ Expected:
 4. During acquisition check that Presets, Restore and Settings stay locked both on the toolbar and in More. Verify that STOP remains reachable and the chart, command status and measured values still update.
 5. Toggle Preview in each mode. Verify the small and full preview agree and the selected mode, setpoints, count and draft survive.
 
-## Setup and review with the simulator
+### Setup and review with the simulator
 
 1. Choose Simulator in Hardware. Change sense between two and four wires, confirm the diagram follows, then Connect.
 2. Open Edit setup. Run Step, then repeat with a second device name and the same source coordinates. Confirm the last source and measured value match the last CSV row for each selected trace.
@@ -39,7 +47,7 @@ Expected:
 6. Open Time, change the acquisition profile, then Discard. Reopen and verify the earlier kind, timing and draft fields. An explicitly cleared trace stays cleared.
 7. Run Time and open View setup. Check fields are locked, STOP stays accessible and Hide setup preserves the live run. After Stop check the draft is editable again. A wide window restores the previously open setup dock. A compact window shows the completed result. Confirm a fresh start clears stale live readings.
 
-## Editor boundaries
+### Editor boundaries
 
 1. While editing Step, enter `1 mA` for current compliance and `10 mV` for voltage step. Resize from a wide to a compact window and back, then Expand and Dock. Check all values and trace selections survive.
 2. Paste a voltage into the current compliance field. Immediately press Start. Check for an error, no new run, and the original invalid text still available for repair. Correct it and verify a valid simulator measurement. Cancel a large finite plan before allocation.
@@ -47,7 +55,7 @@ Expected:
 4. Save a Custom preset with known delay and trigger delay. Change both, switch to Fast, load the preset and verify the saved values reach the next configuration.
 5. Collapse Traces, fit the axes and export the plot. Reopen Traces, inspect View data and verify the full CSV count. Check compact Actions still exposes the same commands.
 
-## Constant-Time / Time plot
+### Constant-Time / Time plot
 
 1. Select Constant Time with Standard acquisition and run a short trace.
 2. Switch among Standard, Fast and Custom. Check the Custom tab and dependent fields are available only for supported configurations.
@@ -63,7 +71,7 @@ Expected:
 - large completed traces do not re-enable a dense marker cloud under Auto;
 - acquisition remains responsive when render refresh is slower than sample arrival.
 
-## Trace/export smoke test
+### Trace/export smoke test
 
 1. Run a simulator trace for device A.
 2. Rename the trace to a name containing underscores.
@@ -81,7 +89,7 @@ Expected:
 - Clear All resets the workspace save/export state coherently;
 - imported traces restore plot/list metadata without modifying source data.
 
-## Settings and diagnostics
+### Settings and diagnostics
 
 1. Back up `config/settings.json` and `config/presets.json`.
 2. Disable **Check Updates on Startup** and save/review settings.
@@ -96,35 +104,16 @@ Expected:
 - string booleans such as `"False"` are interpreted correctly;
 - corrupt settings do not prevent startup;
 - review/save does not silently reset unrelated preferences;
-- diagnostics do not invoke hardware actions.
+- UI Diagnostics sends no hardware commands.
+
+### Classic updater only
+
+Use a disposable copy. The source launcher should offer the release page for manual upgrades. Only the classic packaged updater uses the older portable ZIP workflow. Verify asynchronous metadata checks, refusal during an active run, digest verification before replacement, explicit confirmation and a manual fallback when the package lacks a usable hash. Canceling, network errors or rate limits must leave the program usable. Check the edition of the offered ZIP before accepting.
 
 ## Project hub
 
-Open the deployed HappyMeasure Pages site and confirm the HappyMeasure release link, Map Reconstruction Web link and IV Fitter Web link resolve to their intended destinations.
+At desktop and mobile widths, open the deployed HappyMeasure Pages hub. Verify that cards fit and that the release, Map Reconstruction and IV Fitter links resolve to the intended destinations.
 
-## Update flow
+## Real hardware
 
-Use a disposable portable/source test environment; never test updater replacement against the only copy of user data.
-
-Expected:
-
-- update metadata checking is asynchronous/non-blocking;
-- a release with a valid portable asset plus SHA-256 digest may offer **Download and install** only after explicit user confirmation;
-- a release without a usable digest falls back to opening/manual download rather than installing unverified bytes;
-- cancelling the prompt does not replace files;
-- offline/rate-limit/error paths remain non-blocking and readable.
-
-## Real hardware preflight
-
-Only after source/desktop gates pass, and with a known safe setup, run:
-
-```bat
-python -m happymeasure.hardware_preflight COM3 --baud 9600
-```
-
-Expected:
-
-- it queries identity and sends output off only;
-- it does not source voltage/current or run a sweep;
-- failures produce a readable preflight failure;
-- the instrument front panel is physically confirmed OFF before proceeding to the staged hardware protocol.
+After the software gates, follow the [no-DUT guide](HARDWARE_DRY_RUN_GUIDE.md), [preflight](HARDWARE_PREFLIGHT.md) and [staged hardware protocol](HARDWARE_VALIDATION_PROTOCOL.md). Stop after a failed check and verify physical output off at the meter.

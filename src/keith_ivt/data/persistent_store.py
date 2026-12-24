@@ -1,12 +1,8 @@
-"""SQLite-backed persistent dataset store.
+"""Optional SQLite archive for historical callers. Desktop acquisition uses DatasetStore.
 
-This module extends the in-memory DatasetStore with SQLite persistence,
-providing:
-- Automatic save/load of measurement traces
-- Session management (save/restore UI state)
-- Query and filtering capabilities
-- Backup and recovery
-- Efficient storage of large datasets
+The SQL schema and top-level config_json keys stay compatible with version 1.
+New rows also carry a versioned _result object in that JSON column. Reading a
+legacy trace never fills in an outcome or promotes defaults to known settings.
 """
 
 from __future__ import annotations
@@ -14,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -33,6 +30,10 @@ logger = logging.getLogger("keith_ivt.data.persistent_store")
 
 # Database schema version
 DB_VERSION = 1
+_CONFIG_FIELDS = tuple(field.name for field in fields(SweepConfig))
+_RESULT_FIELDS = tuple(
+    field.name for field in fields(SweepResult) if field.name not in {"config", "points"}
+)
 
 
 class PersistentDatasetStore(DatasetStore):
@@ -67,11 +68,12 @@ class PersistentDatasetStore(DatasetStore):
 
         # Load existing data if requested
         if auto_load:
-            self._load_from_database()
+            self._traces = self.read_archive(self.db_path)
 
     def _get_connection(self) -> sqlite3.Connection:
         """Get database connection with row factory."""
         conn = sqlite3.connect(str(self.db_path))
+        conn.execute("PRAGMA foreign_keys=ON")
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -150,55 +152,43 @@ class PersistentDatasetStore(DatasetStore):
         finally:
             conn.close()
 
-    def _load_from_database(self) -> None:
-        """Load all traces from database into memory."""
-        conn = self._get_connection()
+    @classmethod
+    def read_archive(cls, db_path: str | Path) -> list[DeviceTrace]:
+        """Read an existing archive oldest first, without creating or migrating any tables."""
+        conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
         try:
-            cursor = conn.cursor()
-
-            # Load traces
-            cursor.execute("SELECT * FROM traces ORDER BY created_at")
-            trace_rows = cursor.fetchall()
-
-            for trace_row in trace_rows:
-                # Parse config
-                config_data = json.loads(trace_row["config_json"])
-                config = self._dict_to_config(config_data)
-
-                # Load points
-                cursor.execute(
+            # Keep metadata and samples in the same read snapshot.
+            conn.execute("BEGIN")
+            traces = []
+            for row in conn.execute("SELECT * FROM traces ORDER BY created_at, trace_id"):
+                samples = conn.execute(
                     "SELECT * FROM sweep_points WHERE trace_id = ? ORDER BY point_index",
-                    (trace_row["trace_id"],),
+                    (row["trace_id"],),
                 )
-                point_rows = cursor.fetchall()
-
-                points = [
-                    SweepPoint(
-                        source_value=row["source_value"],
-                        measured_value=row["measured_value"],
-                        elapsed_s=row["elapsed_s"],
-                        timestamp=row["timestamp"] or "",
+                points = []
+                for index, sample in enumerate(samples):
+                    if sample["point_index"] != index:
+                        raise ValueError("Missing or repeated SQLite sample index.")
+                    points.append(
+                        SweepPoint(
+                            sample["source_value"],
+                            sample["measured_value"],
+                            sample["elapsed_s"],
+                            sample["timestamp"] or "",
+                        )
                     )
-                    for row in point_rows
-                ]
-
-                # Create result
-                result = SweepResult(config=config, points=points)
-
-                # Create trace
-                trace = DeviceTrace(
-                    result=result,
-                    name=trace_row["name"],
-                    trace_id=trace_row["trace_id"],
-                    visible=bool(trace_row["visible"]),
-                    color=trace_row["color"],
-                    created_at=datetime.fromisoformat(trace_row["created_at"]),
+                traces.append(
+                    DeviceTrace(
+                        result=cls._restore_result(json.loads(row["config_json"]), points),
+                        name=row["name"],
+                        trace_id=row["trace_id"],
+                        visible=bool(row["visible"]),
+                        color=row["color"],
+                        created_at=datetime.fromisoformat(row["created_at"]),
+                    )
                 )
-
-                self._traces.append(trace)
-
-            logger.info(f"Loaded {len(self._traces)} traces from database")
-
+            return traces
         finally:
             conn.close()
 
@@ -215,8 +205,13 @@ class PersistentDatasetStore(DatasetStore):
         # Add to in-memory store
         trace = super().add_result(result, name)
 
-        # Persist to database
-        self._save_trace_to_db(trace)
+        try:
+            self._save_trace_to_db(trace)
+        except Exception:
+            # The tentative ID may already belong to a row from a previous process.
+            # Undo only the just-appended item on transaction or encoding failure.
+            self._traces.pop()
+            raise
 
         return trace
 
@@ -226,14 +221,25 @@ class PersistentDatasetStore(DatasetStore):
         try:
             cursor = conn.cursor()
 
-            # Serialize config
-            config_json = json.dumps(self._config_to_dict(trace.result.config))
+            # Keep samples normalized. asdict(result) would copy every point.
+            result = trace.result
+            payload = self._config_to_dict(result.config)
+            payload["_result"] = {
+                "version": 1,
+                "point_count": len(result.points),
+                **{name: getattr(result, name) for name in _RESULT_FIELDS},
+            }
+            config_json = json.dumps(payload, allow_nan=False)
 
-            # Insert trace
+            # A process-local ID can collide after restart. Older writers also
+            # left orphan points when foreign-key enforcement was disabled.
+            # Allocate above both tables within the same insert, preserving orphans.
             cursor.execute(
                 """
                 INSERT INTO traces (trace_id, name, color, visible, created_at, config_json, session_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (MAX(?, COALESCE((SELECT MAX(trace_id) + 1 FROM traces), 1),
+                               COALESCE((SELECT MAX(trace_id) + 1 FROM sweep_points), 1)),
+                        ?, ?, ?, ?, ?, ?)
             """,
                 (
                     trace.trace_id,
@@ -245,6 +251,9 @@ class PersistentDatasetStore(DatasetStore):
                     self._session_id,
                 ),
             )
+
+            assert cursor.lastrowid is not None
+            trace.trace_id = cursor.lastrowid
 
             # Insert points
             for idx, point in enumerate(trace.result.points):
@@ -545,72 +554,52 @@ class PersistentDatasetStore(DatasetStore):
     @staticmethod
     def _config_to_dict(config: SweepConfig) -> dict[str, Any]:
         """Convert SweepConfig to JSON-serializable dict."""
-        return {
-            "mode": config.mode.value,
-            "start": config.start,
-            "stop": config.stop,
-            "step": config.step,
-            "compliance": config.compliance,
-            "nplc": config.nplc,
-            "delay_s": config.delay_s,
-            "terminal": config.terminal.value,
-            "sense_mode": config.sense_mode.value,
-            "device_name": config.device_name,
-            "operator": config.operator,
-            "debug": config.debug,
-            "output_off_after_run": config.output_off_after_run,
-            "sweep_kind": config.sweep_kind.value,
-            "constant_value": config.constant_value,
-            "duration_s": config.duration_s,
-            "continuous_time": config.continuous_time,
-            "interval_s": config.interval_s,
-            "autorange": config.autorange,
-            "auto_source_range": config.auto_source_range,
-            "auto_measure_range": config.auto_measure_range,
-            "source_range": config.source_range,
-            "measure_range": config.measure_range,
-            "range_settle_delay_ms": config.range_settle_delay_ms,
-            "discard_after_range_change": config.discard_after_range_change,
-            "adaptive_logic": config.adaptive_logic,
-            "adaptive_segments": config.adaptive_segments,
-            "adaptive_remove_duplicates": config.adaptive_remove_duplicates,
-            "debug_model": config.debug_model,
-        }
+        # All configuration enums are string enums.
+        return asdict(config)
 
     @staticmethod
     def _dict_to_config(data: dict[str, Any]) -> SweepConfig:
-        """Convert dict back to SweepConfig."""
-        return SweepConfig(
-            mode=SweepMode(data["mode"]),
-            start=data["start"],
-            stop=data["stop"],
-            step=data["step"],
-            compliance=data["compliance"],
-            nplc=data["nplc"],
-            delay_s=data.get("delay_s", 0.0),
-            terminal=Terminal(data["terminal"]),
-            sense_mode=SenseMode(data["sense_mode"]),
-            device_name=data.get("device_name", ""),
-            operator=data.get("operator", ""),
-            debug=data.get("debug", False),
-            output_off_after_run=data.get("output_off_after_run", True),
-            sweep_kind=SweepKind(data.get("sweep_kind", "STEP")),
-            constant_value=data.get("constant_value", 0.0),
-            duration_s=data.get("duration_s", 10.0),
-            continuous_time=data.get("continuous_time", False),
-            interval_s=data.get("interval_s", 0.5),
-            autorange=data.get("autorange", True),
-            auto_source_range=data.get("auto_source_range", True),
-            auto_measure_range=data.get("auto_measure_range", True),
-            source_range=data.get("source_range", 0.0),
-            measure_range=data.get("measure_range", 0.0),
-            range_settle_delay_ms=data.get("range_settle_delay_ms", 300),
-            discard_after_range_change=data.get("discard_after_range_change", 2),
-            adaptive_logic=data.get("adaptive_logic", ""),
-            adaptive_segments=data.get("adaptive_segments", ""),
-            adaptive_remove_duplicates=data.get("adaptive_remove_duplicates", True),
-            debug_model=data.get("debug_model", ""),
-        )
+        """Restore enum identity and let SweepConfig supply missing legacy defaults."""
+        settings = {key: data[key] for key in _CONFIG_FIELDS if key in data}
+        settings["mode"] = SweepMode(settings["mode"])
+        if "terminal" in settings:
+            settings["terminal"] = Terminal(settings["terminal"])
+        if "sense_mode" in settings:
+            settings["sense_mode"] = SenseMode(settings["sense_mode"])
+        if "sweep_kind" in settings:
+            settings["sweep_kind"] = SweepKind(settings["sweep_kind"])
+        return SweepConfig(**settings)
+
+    @classmethod
+    def _restore_result(cls, data: dict[str, Any], points: list[SweepPoint]) -> SweepResult:
+        if "_result" not in data:
+            # Legacy rows have neither an outcome nor a reliable acquisition profile.
+            # Mark them record-only using the same provenance fields as CSV imports.
+            return SweepResult(
+                cls._dict_to_config(data),
+                points,
+                state="unknown",
+                elapsed_basis="unknown",
+                known_settings=tuple(key for key in _CONFIG_FIELDS if key in data),
+                config_issue=(
+                    "Legacy SQLite record. Original setup, outcome and event history are incomplete."
+                ),
+            )
+
+        record = data["_result"]
+        if not isinstance(record, dict) or record.get("version") != 1:
+            raise ValueError("Unsupported SQLite trace metadata version.")
+        if record.get("point_count") != len(points):
+            raise ValueError("SQLite point count differs from the stored trace.")
+        if not all(key in data for key in _CONFIG_FIELDS) or not all(
+            key in record for key in _RESULT_FIELDS
+        ):
+            raise ValueError("Incomplete SQLite trace metadata.")
+        metadata = {key: record[key] for key in _RESULT_FIELDS}
+        for key in ("known_settings", "invalid_settings"):
+            if metadata[key] is not None:
+                metadata[key] = tuple(metadata[key])
+        return SweepResult(cls._dict_to_config(data), points, **metadata)
 
 
 # Convenience function for easy import

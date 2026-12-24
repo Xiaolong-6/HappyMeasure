@@ -2,6 +2,12 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
+## [1.2b25 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b25)
+
+- The React desktop blocks accidental reloads, puts the separate meter beside Enlarge and exposes range controls under the live reading. Wiring stays in Instrument setup. Device and Comment use separate rows, preserving earlier Operator data.
+- About opens the project repository, IV Fitter and Map Reconstruction. The two analysis tools now run in their own browser applications.
+- This release line adds a per-user Windows installer and signed upgrades, a separate measurement engine, contextual hints, Adaptive editing, trace comparison and CSV recovery. The [validation record](VALIDATION_STATUS.md) distinguishes software checks from historical hardware evidence.
+
 ## 1.2b — released 2026-09-15
 
 - Made serial detection COM-focused and removed automatic baud scanning from the GUI workflow.

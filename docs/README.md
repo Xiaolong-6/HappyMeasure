@@ -1,67 +1,33 @@
-# HappyMeasure Documentation
+# HappyMeasure documentation
 
-The [React desktop guide](REACT_DESKTOP.md) covers the Tauri preview, engine protocol, UI workflows, parity limits and TIME Fast test procedure.
+## Use the application
 
-This index is the documentation source of truth. Current behavior belongs in an owner document; obsolete migration diaries and stale version-specific instructions should be removed rather than preserved as active documentation.
+| Task | Guide |
+| --- | --- |
+| Choose an edition or launch from source | [Product overview](../README.md) |
+| Install, upgrade or remove the Windows app | [Windows installer](WINDOWS_INSTALLER.md) |
+| Set up, run and compare measurements | [React desktop, installed and portable](REACT_DESKTOP.md) |
+| Resolve startup or saving problems | [Troubleshooting](TROUBLESHOOTING.md) and [error recovery](ERROR_RECOVERY.md) |
+| Connect a real instrument | [First connection](HARDWARE_DRY_RUN_GUIDE.md), [serial preflight](HARDWARE_PREFLIGHT.md) and [staged hardware validation](HARDWARE_VALIDATION_PROTOCOL.md) |
+| Understand exported readings | [CSV and trace schema](TRACE_SCHEMA.md) |
+| Manage classic settings and diagnostics | [Classic settings and React import](SETTINGS_COMPATIBILITY.md) and [classic Tk self-tests](UI_DIAGNOSTICS.md) |
 
-## Start here
+## Develop and test
 
-- `../README.md` — product overview, launch instructions, project-hub links and release screenshots
-- `../AGENTS.md` — machine/developer change discipline and safety invariants
-- `../CONTRIBUTING.md` — contribution, versioning and validation rules
-- [Engine endurance checks](ENGINE_ENDURANCE.md) — simulated repeat runs, large imports and timed acquisition
-- `VALIDATION_STATUS.md` — current validation scope and release readiness definitions
-- `TROUBLESHOOTING.md` — operator troubleshooting
+- [Contribution and naming rules](../CONTRIBUTING.md) and [safety invariants](../AGENTS.md)
+- [Architecture](ARCHITECTURE_CURRENT.md), [state machines](STATE_MACHINE.md) and [driver and sweep extensions](DRIVER_SWEEP_EXTENSION_GUIDE.md)
+- [Desktop design](UI_STYLE_GUIDE.md) and [manual smoke and visual checks](MANUAL_SMOKE_TESTS.md)
+- [Test suite](../tests/README.md), [engine endurance](ENGINE_ENDURANCE.md) and [validation scope and limits](VALIDATION_STATUS.md)
 
-## Measurement and application contracts
+## Build and release
 
-- `ARCHITECTURE_CURRENT.md` — current component boundaries
-- `STATE_MACHINE.md` — run and connection state semantics
-- `ERROR_RECOVERY.md` — recoverable/fatal error behavior
-- `TRACE_SCHEMA.md` — CSV/import/export metadata contract
-- `SETTINGS_COMPATIBILITY.md` — flat-settings persistence and compatibility rules
-- `DRIVER_SWEEP_EXTENSION_GUIDE.md` — measurement/driver extension guidance
-- `NAMING.md` — product and Python namespace rules
+- [Version policy](VERSIONING.md) and [release checklist](RELEASE_CHECKLIST.md)
+- [Windows portable build](WINDOWS_PORTABLE_BUILD.md), including [classic Python 3.14](WINDOWS_PORTABLE_BUILD.md#classic-with-python-314)
+- [Signing and publishing an update](WINDOWS_INSTALLER.md#prepare-a-signed-update)
+- [Next release draft](RELEASE_NOTES_NEXT.md) and [release history](CHANGELOG.md)
 
-## Hardware and safety
+The three reviewed React PNGs in the source `docs/screenshots/` illustrate the root README. The Windows build generates separate simulator captures and timing records at the same relative path inside the package. Review changes before replacing the README images. Classic captures stay in a separate output directory.
 
-- `HARDWARE_PREFLIGHT.md` — safe serial preflight and COM/baud behavior
-- `HARDWARE_DRY_RUN_GUIDE.md` — disconnected/no-DUT dry-run guidance
-- `HARDWARE_VALIDATION_PROTOCOL.md` — staged real-hardware validation and evidence scope
+The [project hub](https://xiaolong-6.github.io/HappyMeasure/) links to Map Reconstruction and IV Fitter. Each browser app owns its documentation and tests in its own repository.
 
-Simulator/CI success is not proof of real-hardware compatibility. Existing MODEL 2401 no-DUT evidence is recorded in `VALIDATION_STATUS.md` without publishing the instrument serial number.
-
-## Release and build
-
-- `VERSIONING.md` — internal per-commit build numbering and human release-version policy
-- `RELEASE_CHECKLIST.md` — release procedure, automated package gate and screenshot refresh gate
-- `RELEASE_NOTES_NEXT.md` — next public release draft
-- `CHANGELOG.md` — concise historical release record
-- [Windows installer and updates](WINDOWS_INSTALLER.md) — installation, signing, update verification and removal
-- `WINDOWS_PORTABLE_BUILD.md` — Windows portable build/audit contract
-- `WINDOWS_PYTHON314_BUILD.md` — Python 3.14 packaging exception
-- `MANUAL_SMOKE_TESTS.md` — optional desktop/operator smoke checks
-- `UI_VISUAL_CHECKLIST.md` — visual/responsive checks
-- `UI_DIAGNOSTICS.md` — built-in diagnostics scope
-- `UI_STYLE_GUIDE.md` — UI styling conventions
-
-The automated `main` package job builds the HappyMeasure portable ZIP, audits package contents/privacy, smoke-launches the frozen executable, generates SHA-256 metadata, and uploads the audited candidate for the exact commit.
-
-## Browser analysis tools
-
-The HappyMeasure Pages hub links to the independently maintained **HM-Map-Reconstruction** and **HM-IV-Fitter** repositories. Their implementation documentation and deployment status belong in those repositories, not here.
-
-## Release screenshots
-
-The three PNG files under `screenshots/` referenced by the root README are the active HappyMeasure desktop release screenshots. Refresh stale captures from the exact final source candidate whenever visible desktop UI changes before a future release.
-
-Historical desktop Map Reconstruction documentation and screenshots remain available in Git history and published release records, but are not part of the current source tree.
-
-## Documentation policy
-
-- Keep one current owner document per contract.
-- Delete superseded implementation notes after preserving any still-valid contract in its owner document.
-- Do not add chronological agent/test diaries.
-- Do not commit workstation usernames, home-directory paths, private local paths, or physical instrument serial numbers.
-- Release notes must use portable relative paths and sanitized hardware identifiers.
-- Do not publish a release with README screenshots that visibly contradict the final packaged UI.
+Keep a single owner for each current procedure. Preserve release evidence separately. Exclude usernames, absolute local paths and physical instrument serial numbers. Simulator results never establish real-hardware compatibility.
