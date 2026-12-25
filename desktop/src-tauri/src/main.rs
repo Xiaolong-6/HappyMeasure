@@ -132,10 +132,21 @@ async fn scale_report(
     window: tauri::Window,
     state: tauri::State<'_, Arc<Session>>,
     import_ms: u64,
+    web_scale: f64,
+    css_width: u32,
+    css_height: u32,
 ) -> Result<String, String> {
     let dir = state.probe.as_ref().ok_or("Outside package probe")?;
     if window.label() != "main" || import_ms == 0 {
         return Err("Invalid package measurement.".into());
+    }
+    let native_scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let size = window.inner_size().map_err(|e| e.to_string())?;
+    if !web_scale.is_finite() || web_scale <= 0.0 || (web_scale - native_scale).abs() > 0.01
+        || css_width == 0 || css_height == 0
+        || (css_width as f64 * web_scale - size.width as f64).abs() > 2.0
+        || (css_height as f64 * web_scale - size.height as f64).abs() > 2.0 {
+        return Err("WebView and native window scaling disagree.".into());
     }
     let path = dir.path().join("scale.csv");
     spawn_blocking(move || -> Result<String, String> {
@@ -166,7 +177,12 @@ async fn scale_report(
         let contents = std::fs::read_to_string(workspace).map_err(|e| e.to_string())?;
         if let Some(report) = std::env::var_os("HAPPYMEASURE_PROBE_RESULT") {
             let mut out = std::fs::File::create_new(report).map_err(|e| e.to_string())?;
-            let result = serde_json::json!({"rows":rows,"import_to_draw_ms":import_ms,"vector_exports":["svg","pdf"]});
+            let result = serde_json::json!({
+                "version": env!("CARGO_PKG_VERSION"), "rows": rows,
+                "import_to_draw_ms": import_ms, "vector_exports": ["svg", "pdf"],
+                "native_scale": native_scale, "web_scale": web_scale,
+                "css_size": [css_width, css_height], "window_pixels": [size.width, size.height]
+            });
             out.write_all(result.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
         Ok(contents)

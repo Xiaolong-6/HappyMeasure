@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { updateNotes } from "./update-notes.mjs";
 import { runtimeLabel } from "./version.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -35,6 +36,11 @@ const { version } = JSON.parse(
   readFileSync(join(desktop, "package.json"), "utf8"),
 );
 const label = runtimeLabel(version);
+const notes = updateNotes(
+  readFileSync(join(root, "docs/RELEASE_NOTES_NEXT.md"), "utf8"),
+  label,
+  process.env.HAPPYMEASURE_UPDATE_NOTES,
+);
 const dist = join(root, "dist");
 const audit = JSON.parse(
   readFileSync(join(dist, "release-artifacts.json"), "utf8").replace(
@@ -83,18 +89,13 @@ try {
     smoke ? { TAURI_SIGNING_PRIVATE_KEY_PATH: testKey } : process.env,
   );
   const signature = readFileSync(setup + ".sig", "utf8").trim();
-  const [heading, summary] = readFileSync(
-    join(root, "docs/RELEASE_NOTES_NEXT.md"),
-    "utf8",
-  ).split(/\r?\n\r?\n/);
-  const notes = heading === `# HappyMeasure ${label}` ? summary : "";
   const url = `https://github.com/Xiaolong-6/HappyMeasure/releases/download/v${label}/${name}`;
   writeFileSync(
     feed,
     JSON.stringify(
       {
         version,
-        notes: process.env.HAPPYMEASURE_UPDATE_NOTES || notes || "",
+        notes,
         pub_date: new Date().toISOString(),
         platforms: { "windows-x86_64": { url, signature } },
       },

@@ -2,6 +2,19 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
+## 1.2b38 (development)
+
+- Compare complete forward and reverse sweeps, including matching cycles. Copy all rows or export SI values and sample indices as CSV. Keep unmatched readings visible.
+- Count pause events separately from intervals that contain them. Exclude affected intervals from timing statistics without changing the trace or the original Locate positions.
+- Improve compact menus, tool dialogs and table alignment. Test both themes at more sizes and record the actual Windows scale in the packaged probe.
+- Validate the version and summary before preparing a signed update. Add a paired Fast checkpoint benchmark and bind hardware smoke tests to the first instrument identity.
+
+## [1.2b37 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b37)
+
+- Includes the b36 fixes for stale meter readings, skipped readings in interrupted Time files, delayed backups, shutdown warnings and trace identity after engine replacement.
+- Corrected SMU import, interval statistics and plot selection. Checked updates through the compact menu.
+- The [signed upgrade from 1.2b35](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51804721699) preserved a test backup. Fresh physical checks remain outstanding.
+
 ## 1.2b35
 
 - Recover complete Time batches after an interruption. Save and reopen full experiment workspaces and import mapped SMU tables for offline analysis.

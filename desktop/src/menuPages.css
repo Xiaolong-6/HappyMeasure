@@ -40,6 +40,37 @@ dialog[data-page] .content p,
 dialog[data-page] .content small {
   font-size: max(var(--text-caption), 0.93em);
 }
+/* Auxiliary tools share the same fixed header and live Stop row as menu
+   pages. Preserve the narrower reading width for single-column forms. */
+dialog:is(
+  [data-page="Columns"],
+  [data-page="Plot options"],
+  [data-page="Details"],
+  [data-page="Output & wiring"],
+  [data-page="Trace actions"],
+  [data-page="Review output"],
+  [data-page="Recovery"],
+  [data-page="Import review"]
+) {
+  --sheet-width: 490px;
+}
+dialog:is([data-page="Review output"], [data-page="Recovery"])
+  .dialogHead
+  h2
+  svg {
+  color: var(--error);
+}
+dialog[data-page="View data"] {
+  --sheet-width: 720px;
+}
+dialog[data-page="View data"] .content > .between {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+dialog[data-page="View data"] .content > .dataTable {
+  min-height: calc(3 * var(--control-default));
+  flex-shrink: 1;
+}
 dialog[data-page="Classic import"] {
   --sheet-width: 640px;
 }
@@ -144,5 +175,22 @@ dialog[data-page="Classic import"] {
 @media (max-width: 720px) {
   .deskSplit {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Keep the warning, reviewed settings and decision together on short displays.
+   Extra-long values still wrap and use the dialog's normal scroll region. */
+@media (max-height: 820px) {
+  dialog[data-page="Review output"] {
+    --sheet-width: 720px;
+  }
+  dialog[data-page="Review output"] .detailList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-24);
+  }
+  dialog[data-page="Review output"] .detailList > div {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    padding-block: var(--space-6);
+    overflow-wrap: anywhere;
   }
 }

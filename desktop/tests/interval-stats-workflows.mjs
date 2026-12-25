@@ -42,6 +42,13 @@ export async function checkIntervalStats(page, theme, resize, snapshot) {
     [800, 600, 1],
   ]) {
     await resize(size);
+    const stats = await page.locator(".intervalPanel").boundingBox();
+    const plot = await page.locator(".plotArea").first().boundingBox();
+    assert.ok(
+      stats.x + stats.width <= plot.x,
+      "Statistics cover the measured plot",
+    );
+    assert.equal(await page.locator(".toast[role=status]").count(), 0);
     await snapshot(theme + "-Statistics-" + size[0], [
       closeIcon,
       ".intervalResponse",

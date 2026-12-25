@@ -139,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflows, acquisition]
+        suite: [workflows, acquisition, visual]
     env:
       PYTHONUTF8: '1'
     steps:
@@ -162,7 +162,21 @@ jobs:
         if: matrix.suite == 'acquisition'
         working-directory: desktop
         run: node tests/desktop.mjs
+      - name: Inspect compact and wide layouts in both themes
+        if: matrix.suite == 'visual'
+        working-directory: desktop
+        run: npm.cmd run visual
       - uses: actions/upload-artifact@v6
+        if: always() && matrix.suite == 'visual'
+        with:
+          name: visual-review
+          path: desktop/test-results/visual/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+          compression-level: 0
+      - uses: actions/upload-artifact@v6
+        if: matrix.suite != 'visual'
         with:
           name: evidence-${{ matrix.suite }}
           path: desktop/test-results/screenshots/

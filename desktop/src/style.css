@@ -515,9 +515,6 @@ dialog {
   box-shadow: var(--shadow-dialog);
   padding: 0;
 }
-dialog[aria-label="View data"] {
-  width: min(720px, 92vw);
-}
 dialog::backdrop {
   background: #0b233857;
 }
@@ -636,7 +633,7 @@ dialog::backdrop {
 }
 .detailList > div {
   display: grid;
-  grid-template-columns: 145px 1fr;
+  grid-template-columns: 145px minmax(0, 1fr);
   border-bottom: 1px solid var(--edge);
   gap: var(--space-8);
   padding: var(--space-8) 0;
@@ -656,8 +653,15 @@ dialog::backdrop {
 .dataTable {
   max-height: 54vh;
 }
+.dataTable :is(th, td) {
+  text-align: right;
+}
 .dataTable td {
   font: var(--text-caption) var(--mono);
+  user-select: text;
+}
+.dataTable tbody tr:hover {
+  background: var(--tint);
 }
 @media (max-width: 1150px) {
   .commands button {
@@ -716,7 +720,7 @@ header:has(.menu) {
   top: 100%;
   right: 0;
   left: 0;
-  padding-inline: var(--space-12);
+  padding-inline: var(--bench-inset);
   height: var(--more-height, 45px);
   border: 0;
   border-bottom: 1px solid var(--edge);

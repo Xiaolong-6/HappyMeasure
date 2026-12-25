@@ -37,7 +37,8 @@ import { openPanel } from "./panel";
 import "./instrument.css";
 import { actions, needsIdle } from "./menuPages";
 function Commands({ b }: { b: Bench }) {
-  const host = useRef<HTMLDivElement>(null),
+  const overflow = useRef<HTMLButtonElement>(null),
+    host = useRef<HTMLDivElement>(null),
     probe = useRef<HTMLDivElement>(null);
   const [n, setN] = useState(actions.length as number),
     [more, show] = useState(false);
@@ -71,6 +72,8 @@ function Commands({ b }: { b: Bench }) {
       if (more && event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        if (host.current?.contains(document.activeElement))
+          overflow.current?.focus({ preventScroll: true });
         show(false);
       }
     };
@@ -86,6 +89,9 @@ function Commands({ b }: { b: Bench }) {
   }, [b.modal]);
   const setupVisible = b.setup && !b.plotFocus;
   function act(k: string) {
+    // Give native dialog focus restoration a stable target. A command in
+    // More is removed from the DOM as the dialog opens.
+    if (more) overflow.current?.focus({ preventScroll: true });
     show(false);
     if (k === "Plot") {
       b.setPlot(true);
@@ -127,8 +133,9 @@ function Commands({ b }: { b: Bench }) {
       </button>
     );
   });
-  const trigger = (
+  const trigger = (measuring = false) => (
     <button
+      ref={measuring ? undefined : overflow}
       {...tip(headerHelp.more)}
       aria-expanded={more}
       onClick={() => show(!more)}
@@ -141,15 +148,35 @@ function Commands({ b }: { b: Bench }) {
       ref={host}
       className="commands"
       onKeyDown={(e) => {
-        if (e.key === "Escape") show(false);
+        if (!more || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const buttons = Array.from(
+          e.currentTarget.querySelectorAll<HTMLButtonElement>(
+            ".menu button:enabled",
+          ),
+        );
+        if (!buttons.length) return;
+        const index = buttons.findIndex((button) => button === e.target);
+        if (index < 0 && e.target !== overflow.current) return;
+        const last = buttons.length - 1;
+        const next = new Map([
+          ["ArrowDown", index === last ? 0 : index + 1],
+          ["ArrowRight", index === last ? 0 : index + 1],
+          ["ArrowUp", index <= 0 ? last : index - 1],
+          ["ArrowLeft", index <= 0 ? last : index - 1],
+          ["Home", 0],
+          ["End", last],
+        ]).get(e.key);
+        if (next === undefined) return;
+        e.preventDefault();
+        buttons[next].focus({ preventScroll: true });
       }}
     >
       <div ref={probe} aria-hidden="true" inert className="measureNav">
         {list}
-        {trigger}
+        {trigger(true)}
       </div>
       {list.slice(0, n)}
-      {n < list.length && trigger}
+      {n < list.length && trigger()}
       {more && <div className="menu">{list.slice(n)}</div>}
     </div>
   );

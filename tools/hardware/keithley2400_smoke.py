@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import ctypes
+from functools import partial
 import json
 import math
 import statistics
@@ -21,6 +22,9 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeControl
+from keith_ivt.drivers.base import instrument_model_from_idn, is_keithley_vendor
+from keith_ivt.version import VERSION
+from keith_ivt.services.serial_safety import output_is_off
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.models import SenseMode, SweepConfig, SweepKind, SweepMode, Terminal
 from keith_ivt.services.measurement_service import MeasurementService
@@ -362,20 +366,39 @@ def run_in_measurement_worker(fn: Callable[[], Any], log: Callable[[str], None])
     return box.get("result")
 
 
+def require_off(inst: Keithley2400Serial) -> None:
+    try:
+        if output_is_off(inst.query(":OUTP?")):
+            return
+    except Exception as exc:
+        raise RuntimeError("Cannot confirm OFF. Check the instrument before continuing.") from exc
+    raise RuntimeError("Output OFF not confirmed. Check the instrument before continuing.")
+
+
+def require_fast_target(idn: str) -> None:
+    if not is_keithley_vendor(idn) or instrument_model_from_idn(idn) != "2401":
+        raise RuntimeError("These Fast checks require an identified Keithley MODEL 2401.")
+
+
 def run_case(
     port: str,
     baud: int,
     cfg: SweepConfig,
     log: Callable[[str], None],
     *,
+    expected_idn: str,
     on_point=None,
     should_stop=None,
     should_pause=None,
     control: CurrentRangeControl | None = None,
 ) -> dict[str, Any]:
     def body() -> dict[str, Any]:
-        with TracedKeithley(port=port, baud_rate=baud) as inst:
-            idn = inst.identify()
+        if not expected_idn:
+            raise RuntimeError("Missing initial instrument identity.")
+        if cfg.fast_acquisition:
+            require_fast_target(expected_idn)
+        with TracedKeithley(port=port, baud_rate=baud, expected_idn=expected_idn) as inst:
+            idn = inst.context_idn
             result = MeasurementService.run_source_meter(
                 inst,
                 cfg,
@@ -384,10 +407,7 @@ def run_case(
                 should_pause=should_pause,
                 current_range_control=control,
             )
-            try:
-                output_off = parse_on_off(inst.query(":OUTP?")) is False
-            except Exception:
-                output_off = None
+            require_off(inst)
             # Convert to seconds only at the reporting boundary; all
             # deltas below derive from integer-nanosecond stamps.
             return {
@@ -399,7 +419,7 @@ def run_case(
                 "commands": [
                     (stamp_ns * 1e-9, command) for stamp_ns, command in inst.commands_ns
                 ],
-                "output_off": output_off,
+                "output_off": True,
             }
 
     return run_in_measurement_worker(body, log)
@@ -484,7 +504,7 @@ def main() -> int:
     ap.add_argument(
         "--release",
         action="store_true",
-        help="add the 1.1b6 Fast release block: Standard, Fast fixed-range, "
+        help="add the MODEL 2401 Fast release block: Standard, Fast fixed-range, "
         "Fast Auto-range, pause/resume, stop/restart, SCPI order and artifact bundle",
     )
     ap.add_argument(
@@ -509,6 +529,7 @@ def main() -> int:
 
     checks: list[dict[str, str]] = []
     report: dict[str, Any] = {
+        "version": VERSION,
         "started": datetime.now().isoformat(),
         "port": args.port,
         "baud": args.baud,
@@ -523,7 +544,9 @@ def main() -> int:
             f.write(line + "\n")
 
     print("\nHappyMeasure Keithley 2400/2401 NO-DUT hardware smoke")
-    print("SAFETY: leave ALL analog terminals/test leads open. Script sources 0 V only.")
+    print("SAFETY: leave ALL analog terminals/test leads open for the 0 V tests.")
+    if args.resistor_ohms is not None:
+        print("A separate optional resistor check will request approval to apply 0.1 V.")
     if input("Type OPEN to confirm all analog terminals are unconnected: ").strip().upper() != "OPEN":
         print("Cancelled before any output test.")
         return 2
@@ -531,16 +554,17 @@ def main() -> int:
     try:
         # A. IDN + audible link check. Preserve original beeper state.
         with Keithley2400Serial(args.port, args.baud) as inst:
-            inst.output_off()
-            idn = inst.identify()
+            # The serial context verifies the vendor and model on entry.
+            idn = inst.context_idn
+            if not idn:
+                raise RuntimeError("Missing instrument identity.")
             report["idn"] = idn
-            idn_ok = "KEITHLEY" in idn.upper() and any(
-                model in idn.upper()
-                for model in ("2400", "2401", "2410", "2420", "2430", "2440")
-            )
-            add(checks, "IDN", "PASS" if idn_ok else "FAIL", idn)
-            if not idn_ok:
-                raise RuntimeError("Unexpected instrument; measurement tests refused")
+            if args.release or args.resistor_ohms is not None:
+                require_fast_target(idn)
+            inst.output_off()
+            require_off(inst)
+            add(checks, "IDN", "PASS", idn)
+            measure = partial(run_case, expected_idn=idn)
 
             try:
                 beeper_initial = parse_on_off(inst.query(":SYST:BEEP:STAT?"))
@@ -571,17 +595,18 @@ def main() -> int:
 
         # B. Verify real source-delay state after configuration.
         cfg0 = make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 3)
-        with Keithley2400Serial(args.port, args.baud) as inst:
+        with Keithley2400Serial(args.port, args.baud, expected_idn=idn) as inst:
             inst.reset()
             inst.configure_for_sweep(cfg0)
             auto_raw = inst.query(":SOUR:DEL:AUTO?")
             delay_raw = inst.query(":SOUR:DEL?")
             inst.output_off()
+            require_off(inst)
         delay_ok = parse_on_off(auto_raw) is False and abs(float(delay_raw)) <= 1e-9
         add(checks, "Source delay ownership", "PASS" if delay_ok else "FAIL", f"AUTO={auto_raw}, DEL={delay_raw}")
 
         # C. Basic 0 V finite read + output-off confirmation.
-        zero = run_case(
+        zero = measure(
             args.port, args.baud,
             make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 5),
             log,
@@ -620,7 +645,7 @@ def main() -> int:
         for nplc, interval, points in cases:
             label = f"nplc{nplc:g}_dt{interval:g}"
             print(f"\n[TIMING] {label}: {points} points")
-            data = run_case(
+            data = measure(
                 args.port, args.baud,
                 make_cfg(args.port, args.baud, terminal, nplc, interval, points),
                 log,
@@ -646,7 +671,7 @@ def main() -> int:
                 pause_event.set()
                 threading.Timer(3.0, pause_event.clear).start()
 
-        paused = run_case(
+        paused = measure(
             args.port, args.baud,
             make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 22),
             log,
@@ -668,7 +693,7 @@ def main() -> int:
             if index >= 20:
                 stop_event.set()
 
-        stopped = run_case(
+        stopped = measure(
             args.port, args.baud,
             make_cfg(args.port, args.baud, terminal, 0.1, 0.1, 100, continuous=True),
             log,
@@ -676,7 +701,7 @@ def main() -> int:
             should_stop=stop_event.is_set,
             control=CurrentRangeControl(),
         )
-        restarted = run_case(
+        restarted = measure(
             args.port, args.baud,
             make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 10),
             log,
@@ -711,7 +736,7 @@ def main() -> int:
             }
             report["release_metadata"] = release_meta
 
-            std_release = run_case(
+            std_release = measure(
                 args.port, args.baud,
                 make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 10),
                 log,
@@ -726,6 +751,7 @@ def main() -> int:
             )
             std_ok = (
                 len(std_release["points"]) == 10
+                and std_summary["strictly_increasing"]
                 and std_summary["overflow_count"] == 0
                 and std_summary["invalid_nonfinite_count"] == 0
                 and std_release["output_off"]
@@ -739,7 +765,7 @@ def main() -> int:
             for auto in (False, True):
                 name = "fast_auto" if auto else "fast_fixed"
                 cfg = make_fast_cfg(args.port, args.baud, terminal, auto_measure_range=auto)
-                data = run_case(
+                data = measure(
                     args.port, args.baud, cfg, log, control=CurrentRangeControl()
                 )
                 write_points(out / f"{name}.csv", data)
@@ -753,7 +779,8 @@ def main() -> int:
                     data["commands"], auto_measure_range=auto
                 )
                 data_ok = (
-                    summary["point_count"] > 0
+                    summary["strictly_increasing"]
+                    and summary["point_count"] > 1
                     and summary["overflow_count"] == 0
                     and summary["invalid_nonfinite_count"] == 0
                     and summary["duplicate_elapsed_count"] == 0
@@ -786,7 +813,12 @@ def main() -> int:
             # expected current, so the comparison stays scientifically valid.
             resistor_range = choose_measure_range(expected_a)
             tolerance = float(args.resistor_tolerance)
-            std_r = run_case(
+            if not ask_yes_no(
+                f"Verify output OFF and connect only the {resistor_ohms:g} ohm resistor. "
+                "Apply 0.1 V for this separate test?"
+            ):
+                raise RuntimeError("Resistor test cancelled.")
+            std_r = measure(
                 args.port, args.baud,
                 make_cfg(
                     args.port, args.baud, terminal, 0.1, 0.2, 10,
@@ -795,7 +827,7 @@ def main() -> int:
                 log,
                 control=CurrentRangeControl(),
             )
-            fast_r = run_case(
+            fast_r = measure(
                 args.port, args.baud,
                 make_fast_cfg(
                     args.port, args.baud, terminal, duration_s=1.0,
@@ -832,6 +864,7 @@ def main() -> int:
             resistor_ok = (
                 resistor_results["standard_relative_error"] <= tolerance
                 and resistor_results["fast_relative_error"] <= tolerance
+                and fast_r["output_off"]
                 and std_r["output_off"]
                 and len(std_r["points"]) == 10
                 and len(fast_r["points"]) > 0
@@ -842,12 +875,17 @@ def main() -> int:
                 json.dumps(resistor_results, default=str),
             )
 
+            if (args.full or args.power_test) and not ask_yes_no(
+                "Verify output OFF and disconnect the resistor. Are all analog terminals open?"
+            ):
+                raise RuntimeError("Further no-DUT tests cancelled.")
+
         # G. Full mode: confirm fixed-range fast path removes repeated range queries.
         if args.full:
             rr: dict[str, Any] = {}
             for auto in (False, True):
                 name = "auto" if auto else "fixed"
-                data = run_case(
+                data = measure(
                     args.port, args.baud,
                     make_cfg(args.port, args.baud, terminal, 0.1, 0.01, 30, autorange=auto),
                     log,
@@ -882,7 +920,7 @@ def main() -> int:
                 timer = threading.Timer(max(6.0, args.power_minutes * 60.0), power_stop.set)
                 timer.start()
                 try:
-                    pdata = run_case(
+                    pdata = measure(
                         args.port, args.baud,
                         make_cfg(args.port, args.baud, terminal, 0.1, 0.5, 10, continuous=True),
                         log,

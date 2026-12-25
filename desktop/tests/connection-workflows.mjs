@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 
 // Isolate the serial UI from the engine completely. This fixture has no
 // transport and cannot contact a port, enable output or acquire a reading.
-export async function inspectConnections(browser, url, capture) {
+export async function inspectConnections(browser, url, capture, visual) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
+  if (visual) {
+    await page.addInitScript(
+      (dark) => localStorage.setItem("hm:prefs", JSON.stringify({ dark })),
+      visual.dark,
+    );
+  }
   const model = "Linear resistor 10 kΩ";
   const identity = "ab".repeat(32);
   const mismatch =
@@ -164,6 +170,7 @@ export async function inspectConnections(browser, url, capture) {
     await button("Enable output and start").waitFor();
     assert.match(await dialog.innerText(), /COM3.*38400/);
     assert.match(await dialog.innerText(), /Front.*4-wire/);
+    if (visual) await capture(page, "Review-output");
     await button("Cancel").click();
     assert.deepEqual(unexpected, []);
 
@@ -188,6 +195,7 @@ export async function inspectConnections(browser, url, capture) {
     await start.click();
     await button("Enable output and start").click();
     await page.locator('dialog[aria-label="Recovery"][open]').waitFor();
+    if (visual) await capture(page, "Output-alert");
     await button("Done").click();
     await page.locator("footer .reviewAction").waitFor();
     assert.equal(await start.count(), 0);

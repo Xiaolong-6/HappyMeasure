@@ -28,6 +28,12 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 4. Choose **Time → Run until stopped** in the simulator. Confirm Duration is disabled and the plan reads **Until stopped**. Start the run. Open the separate meter. Check that F5, Ctrl+R and context-menu actions cannot reload either window. Confirm that dismissing a staged range sends no change. Close the separate meter and verify acquisition continues. Stop and start again.
 5. Close the native main window during simulated acquisition. Verify recovery and clean exit with the engine stopped. With automatic backup off, finish a second trace and cancel the close review. Save it, then close. Use the [recovery guide](ERROR_RECOVERY.md) for blocked writes or unresolved shutdown alerts.
 
+### Windows display scale
+
+For each of 100%, 125% and 150%, select that scale in Windows on the launch display, close the app and run the matching check against the extracted build. For example, at 125% use `./desktop/test-native-scale.ps1 -App ./dist/HappyMeasure/HappyMeasure.exe -Percent 125` in PowerShell from the matching checkout. The command starts the isolated simulator probe. It does not change Windows settings or use an instrument. It verifies control bounds, canvas density, physical client dimensions, native scale and WebView scale. A successful probe also completes import, export, the separate panel and recovery. Retain the three versioned reports under `desktop/test-results/native-dpi/` for review. A failed or mismatched scale needs a new check.
+
+Also inspect the native UI on each display. Check More, the connection and output indicators, the readings, Stop and keyboard focus at minimum and maximized sizes. Drag the running simulator between monitors, reopen the meter, review hints and verify both themes. Browser device factors cover layout only.
+
 ### Interrupted Time runs
 
 Run `npm run visual` from the desktop folder. It uses a dedicated synthetic process, verifies two synced batches and terminates that process. Confirm that Review backups lists the interrupted measurement, that its preview shows a point count and that restoring leaves Start idle. Check pending and saved counts on a new simulated run. Inspect warning behavior and reachability of Stop in Focus. Never terminate a hardware session to test recovery.

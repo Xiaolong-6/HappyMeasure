@@ -45,6 +45,34 @@ export async function inspectImport(trace: Trace, started: number) {
     trace.points.length !== rows
   )
     throw Error("Incomplete large trace display.");
+  // Check real WebView2 layout at the current monitor DPI before export.
+  // Never infer a native DPI pass from browser emulation.
+  const ratio = window.devicePixelRatio;
+  if (
+    Math.abs(canvas.width - canvas.clientWidth * ratio) > 1 ||
+    Math.abs(canvas.height - canvas.clientHeight * ratio) > 1
+  )
+    throw Error("Incorrect canvas pixel density.");
+  for (const selector of [
+    "footer .start",
+    "footer .pause",
+    "footer .stop",
+    "header .output",
+  ]) {
+    const element = document.querySelector(selector);
+    const rect = element?.getBoundingClientRect();
+    if (
+      !element ||
+      !rect ||
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      rect.left < -1 ||
+      rect.top < -1 ||
+      rect.right > innerWidth + 1 ||
+      rect.bottom > innerHeight + 1
+    )
+      throw Error("Unavailable control at current display scale: " + selector);
+  }
   const { source, measured, elapsed } = trace.points;
   for (let k = 0; k < rows; k++) {
     const i = k - rows / 2;
@@ -91,7 +119,12 @@ async function inspectWorkspace(importMs: number) {
   const name = "HappyMeasure-scale.hmwork";
   if (!(await saveExperiment(name, [original.runId], layout)))
     throw Error("Missing experiment workspace export.");
-  const text = await invoke<string>("scale_report", { importMs });
+  const text = await invoke<string>("scale_report", {
+    importMs,
+    webScale: window.devicePixelRatio,
+    cssWidth: window.innerWidth,
+    cssHeight: window.innerHeight,
+  });
   const { file, layout: saved } = await inspectExperiment(
     new File([text], name),
   );

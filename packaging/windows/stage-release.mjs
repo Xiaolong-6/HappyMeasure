@@ -1,6 +1,7 @@
 // Download immutable CI artifacts for the read-only Windows upgrade job.
 // No signing credentials, arbitrary asset URLs or publication in this step.
 import assert from "node:assert/strict";
+import { checkNotes } from "./update-notes.mjs";
 import { verifyInstaller } from "./ci-artifacts.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -53,6 +54,7 @@ const audit = json("candidate/release-artifacts.json");
 const manifest = json("candidate/latest.json");
 assert.equal(audit.version, version);
 assert.equal(audit.commit, commit);
+checkNotes(manifest.notes);
 assert.equal(manifest.version, json("desktop/package.json").version);
 const setup = `HappyMeasure-${version}-windows-x64-setup.exe`;
 const portable = `HappyMeasure-${version}-windows-portable.zip`;

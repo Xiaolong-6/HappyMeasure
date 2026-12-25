@@ -110,3 +110,39 @@
 .intervalPanel .intervalPause {
   color: var(--green);
 }
+
+/* While the idle editor is visible, use its footprint so that the trace,
+   cursor labels and the action row are still readable with Stats open. */
+main[data-plot-focus="false"]:has(> .setupSlot:not([hidden])) .intervalPanel {
+  inset-inline: var(--space-6) auto;
+  width: min(460px, var(--panel) - var(--space-12));
+  padding: var(--space-8) var(--space-10);
+  font-size: var(--text-caption);
+
+  & .intervalHeading {
+    padding-bottom: var(--space-4);
+  }
+  & .intervalSummary {
+    margin-block: var(--space-6);
+  }
+  & dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  & .intervalMarks {
+    margin-top: var(--space-6);
+    padding-top: var(--space-4);
+  }
+  & .intervalMark {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-6);
+    margin-block: var(--space-4);
+  }
+  & .intervalMark span {
+    overflow-wrap: anywhere;
+  }
+  & .intervalResponse {
+    margin-top: var(--space-6);
+    padding: var(--space-6);
+  }
+}

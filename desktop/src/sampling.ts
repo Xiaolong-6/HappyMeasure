@@ -5,23 +5,43 @@ export function sampling(
   times: Float64Array,
   pauses: ReadonlySet<number>,
   list = true,
+  excludePauses = false,
 ) {
-  const count = times.length - 1;
-  if (count < 1 || !(times[0] >= 0)) return;
-  const duration = times[count] - times[0];
-  const rate = count / duration;
-  if (!Number.isFinite(rate) || rate <= 0) return;
-  const gaps = new Float64Array(count);
-  let longest = 1,
-    paused = 0;
-  for (let i = 1; i <= count; i++) {
+  const last = times.length - 1;
+  if (last < 1 || !(times[0] >= 0)) return;
+  const values = new Float64Array(last);
+  let longest = 0,
+    max = 0,
+    paused = 0,
+    count = 0,
+    first = 0,
+    latest = 0,
+    duration = 0;
+  for (let i = 1; i <= last; i++) {
     const gap = times[i] - times[i - 1];
+    // Validate even excluded intervals. A pause cannot repair an invalid clock.
     if (!Number.isFinite(gap) || gap <= 0) return;
-    gaps[i - 1] = gap;
-    if (gap > gaps[longest - 1]) longest = i;
-    if (pauses.has(i)) paused++;
+    if (pauses.has(i)) {
+      if (excludePauses) {
+        // Sum contiguous spans. Subtracting a long pause from the total
+        // could round a short retained interval down to zero.
+        duration += times[i - 1] - times[first];
+        first = i;
+        continue;
+      }
+      paused++;
+    }
+    latest = times[i];
+    values[count++] = gap;
+    if (gap > max) {
+      max = gap;
+      longest = i;
+    }
   }
-  gaps.sort();
+  duration += times[last] - times[first];
+  const rate = count / duration;
+  if (!count || !Number.isFinite(rate) || rate <= 0) return;
+  const gaps = values.subarray(0, count).sort();
   function percentile(p: number) {
     const x = (count - 1) * p,
       lo = Math.floor(x);
@@ -32,7 +52,7 @@ export function sampling(
     over5 = 0;
   // Subtracting elapsed times perturbs both a gap and its median threshold.
   // Allow a few timestamp ulps, capped for unusually large time offsets.
-  const resolution = Math.min(Number.EPSILON * times[count], 1e-8 * median);
+  const resolution = Math.min(Number.EPSILON * latest, 1e-8 * median);
   const twice = 2 * median + 4 * resolution;
   const fivefold = 5 * median + 8 * resolution;
   for (const gap of gaps) {
@@ -47,8 +67,10 @@ export function sampling(
   );
   let n = 0;
   if (list) {
-    for (let i = 1; i <= count; i++)
-      if (gap(i) > twice || pauses.has(i) || i === longest) indices[n++] = i;
+    for (let i = 1; i <= last; i++) {
+      if (pauses.has(i) ? !excludePauses : gap(i) > twice || i === longest)
+        indices[n++] = i;
+    }
   }
   const rights = indices.subarray(0, n);
   rights.sort((a, b) => gap(b) - gap(a) || a - b);
@@ -60,7 +82,7 @@ export function sampling(
     median,
     p95: percentile(0.95),
     p99: percentile(0.99),
-    max: gaps[count - 1],
+    max,
     longest,
     over2,
     over5,
@@ -99,9 +121,24 @@ export function analyze({ elapsed, measured, pauses }: Snapshot) {
       throw Error("Statistics outside numeric range.");
     signal = { min, max, mean, sigma };
   }
-  return { readings, signal, timing };
+  // Only the interactive report needs a second set of statistics. Batch
+  // exports always describe the complete, unfiltered trace.
+  const unpaused =
+    !measured && timing?.paused && timing.paused < timing.count
+      ? sampling(elapsed, pauses, true, true)
+      : undefined;
+  return { readings, signal, timing, unpaused };
 }
 export type Summary = ReturnType<typeof analyze>;
+
+// One gap may contain multiple pauses. Events outside the sampled span or
+// with an unknown clock still count, even when they cannot be located.
+export function recordedPauses(t: Pick<Trace, "pauseEvents" | "pauseEnds">) {
+  let events = 0;
+  for (const { start_s, end_s } of t.pauseEvents ?? [])
+    if (start_s >= 0 && end_s > start_s && Number.isFinite(end_s)) events++;
+  return { events, intervals: t.pauseEnds?.size ?? (events ? undefined : 0) };
+}
 
 function cell(value: string | number | undefined) {
   if (typeof value !== "string") return value ?? "";
@@ -112,13 +149,14 @@ function cell(value: string | number | undefined) {
 
 export function summaryCsv(rows: Trace[], stats: Map<string, Summary>) {
   const header =
-    "Trace,Name,Device,Comment,Program,State,Unit,Readings,Mean,Population_SD,Min,Max,Elapsed_basis,Span_s,Mean_rate_Sa_s,Mean_gap_s,Median_gap_s,P95_s,P99_s,Max_gap_s,Above_2x,Above_5x,Pause_intervals,Warning,Error";
+    "Trace,Name,Device,Comment,Program,State,Unit,Readings,Mean,Population_SD,Min,Max,Elapsed_basis,Span_s,Mean_rate_Sa_s,Mean_gap_s,Median_gap_s,P95_s,P99_s,Max_gap_s,Above_2x,Above_5x,Pause_intervals,Pause_events,Warning,Error";
   const lines = rows.map((t) => {
     const report = stats.get(t.id);
     if (!report?.signal || report.readings !== t.points.length)
       throw Error("Incomplete batch.");
     const { signal: s, timing: g } = report;
     const c = t.config;
+    const pauses = recordedPauses(t);
     return [
       t.no,
       t.name,
@@ -142,7 +180,8 @@ export function summaryCsv(rows: Trace[], stats: Map<string, Summary>) {
       g?.max,
       g?.over2,
       g?.over5,
-      g?.paused,
+      g && pauses.intervals !== undefined ? g.paused : undefined,
+      pauses.events,
       t.warning,
       t.error,
     ]

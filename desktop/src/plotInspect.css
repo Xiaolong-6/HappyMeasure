@@ -230,10 +230,15 @@
 .probeLine small {
   overflow-wrap: anywhere;
 }
-.sharedReading[data-compact="true"][data-sweep] {
-  max-height: calc(100% - 69px);
-}
 .sharedReading[data-compact="true"][data-sweep] .probeLine {
   line-height: 14px;
   padding-block: 1px;
+}
+.sharedReading[data-sweep] .probeLine.delta span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.sharedReading[data-compact="true"][data-sweep] {
+  /* Keep the scrollable reading list above the horizontal tick labels. */
+  max-height: calc(100% - 80px);
 }

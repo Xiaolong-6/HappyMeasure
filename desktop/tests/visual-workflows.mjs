@@ -1,3 +1,5 @@
+import { inspectConnections } from "./connection-workflows.mjs";
+import { reviewTools } from "./visual-tools.mjs";
 import { checkAnalysis } from "./analysis-workflows.mjs";
 import { checkIntervalStats } from "./interval-stats-workflows.mjs";
 import { inspectSweeps } from "./sweep-workflows.mjs";
@@ -61,10 +63,24 @@ export async function reviewDesktop({
       [width, height, deviceScaleFactor],
     );
   }
-  async function snapshot(name, selectors) {
-    await page.mouse.move(1, 1);
+  const captures = [];
+  async function snapshot(
+    name,
+    selectors,
+    { hint = false, stable = false } = {},
+  ) {
+    if (!hint) await page.mouse.move(1, 1);
     await page.evaluate(() => document.fonts.ready.then(() => true));
-    await page.waitForTimeout(300);
+    if (stable && !hint) {
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => resolve(true)),
+            ),
+          ),
+      );
+    } else await page.waitForTimeout(300);
     const [w, h, dpr] = await page.evaluate(() => [
       innerWidth,
       innerHeight,
@@ -80,6 +96,7 @@ export async function reviewDesktop({
       name + " image size",
     );
     await writeFile(join(dir, name + ".png"), png);
+    captures.push({ name, width: w, height: h, deviceScaleFactor: dpr });
     for (const selector of selectors) {
       const ok = await page
         .locator(selector)
@@ -144,15 +161,7 @@ export async function reviewDesktop({
         ...controls,
         "footer .start",
       ]);
-      if (size[0] === 800 || size[0] === 1920) {
-        for (const name of ["Presets", "Restore", "Log", "Settings", "About"]) {
-          await open(name);
-          await snapshot(theme + "-" + name + "-" + size[0], [
-            'dialog[open] [aria-label="Close"]',
-          ]);
-          await close();
-        }
-      }
+      await reviewTools({ page, theme, width: size[0], open, close, snapshot });
     }
   }
   // Starting a Step sweep automatically hides the recovered Time trace.
@@ -171,6 +180,24 @@ export async function reviewDesktop({
         await applyTheme(theme);
         for (const size of [sizes[0], sizes[3]]) {
           await resize(size);
+          if (name === "Sweep-Both") {
+            assert.ok(
+              await page.locator(".probeLine.delta span").evaluateAll(
+                (spans) =>
+                  spans.length === 2 &&
+                  spans.every((span) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(span);
+                    return (
+                      range.getClientRects().length === 1 &&
+                      span.parentElement.scrollWidth <=
+                        span.parentElement.clientWidth + 1
+                    );
+                  }),
+              ),
+              "A signed difference or its unit wrapped or overflowed",
+            );
+          }
           await snapshot(theme + "-" + name + "-" + size[0], [
             ".probeHead",
             "footer .start",
@@ -197,7 +224,7 @@ export async function reviewDesktop({
       .first()
       .filter({ hasText: /[1-9]/ })
       .waitFor();
-    for (const size of [sizes[0], sizes[3], sizes[5]]) {
+    for (const size of sizes) {
       await resize(size);
       await snapshot(theme + "-Time-" + size[0], [
         ...controls,
@@ -205,6 +232,35 @@ export async function reviewDesktop({
         "footer .stop",
       ]);
     }
+    // Scrolling long recorded settings must leave live Stop accessible.
+    await page.locator('.meter [aria-label="Details"]').click();
+    await dialog.locator(".detailList").waitFor();
+    for (const size of [sizes[0], sizes.at(-1)]) {
+      await resize(size);
+      await dialog.locator(".content").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await snapshot(theme + "-Live-details-" + size[0], [
+        ".dialogStop button",
+        '.dialogHead [aria-label="Close"]',
+      ]);
+      assert.ok(await dialog.locator(".dialogStop button").isEnabled());
+    }
+    await close();
+    // Exercise a confirmed pause between two original samples. Wait for
+    // both acknowledgement and a post-resume reading before stopping.
+    await page.locator("footer .pause").click();
+    const resume = page
+      .locator("footer")
+      .getByRole("button", { name: "Resume" });
+    await resume.waitFor();
+    const count = await page.locator(".sampleSummary b").first().innerText();
+    await resume.click();
+    await page.waitForFunction(
+      (previous) =>
+        document.querySelector(".sampleSummary b")?.innerText !== previous,
+      count,
+    );
     await checkQuickCommands(page, true);
     await page.locator("footer .stop").click();
     await finished("stopped");
@@ -216,7 +272,76 @@ export async function reviewDesktop({
     await applyTheme(theme);
     await checkExperiment(page, resize, snapshot, theme);
   }
+  // Use only the isolated fake transport for serial review and failure states.
+  // Never send a physical Start request through the simulator test engine.
+  for (const theme of ["Light", "Dark"]) {
+    const dark = theme === "Dark";
+    async function capture(view, state) {
+      const previous = view.viewportSize();
+      await view.mouse.move(1, 1);
+      await view.evaluate(() => document.fonts.ready.then(() => true));
+      assert.equal(
+        await view
+          .locator(".app")
+          .evaluate((el) => el.classList.contains("dark")),
+        dark,
+      );
+      for (const [width, height] of [sizes[0], sizes.at(-1)]) {
+        await view.setViewportSize({ width, height });
+        // Wait for the responsive header's ResizeObserver and React commit.
+        await view.waitForFunction(() => {
+          const commands = document.querySelector("header .commands");
+          if (!commands) return false;
+          const rect = commands.getBoundingClientRect();
+          return Array.from(commands.querySelectorAll(":scope > button")).every(
+            (button) => {
+              const bounds = button.getBoundingClientRect();
+              return (
+                bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
+              );
+            },
+          );
+        });
+        if (state === "Review-output") {
+          const area = await view
+            .locator("dialog[open] .content")
+            .boundingBox();
+          const action = await view
+            .getByRole("button", { name: "Enable output and start" })
+            .boundingBox();
+          assert.ok(
+            action.y >= area.y &&
+              action.y + action.height <= area.y + area.height + 1,
+            "Output review does not fit the fixture at " + width,
+          );
+        }
+        const name = `${theme}-Fixture-${state}-${width}`;
+        await view.screenshot({
+          path: join(dir, name + ".png"),
+          animations: "disabled",
+        });
+        captures.push({ name, width, height, deviceScaleFactor: 1 });
+      }
+      await view.setViewportSize(previous);
+    }
+    await inspectConnections(page.context().browser(), page.url(), capture, {
+      dark,
+    });
+  }
+  await writeFile(
+    join(dir, "visual-matrix.json"),
+    JSON.stringify(
+      {
+        renderer: "Playwright Chromium, emulated DPR only",
+        captures,
+      },
+      null,
+      2,
+    ),
+  );
   console.log(
     "HM_VISUAL_OK interrupted recovery, both themes, stop access, 6 viewport sizes",
+    captures.length,
+    "captures",
   );
 }

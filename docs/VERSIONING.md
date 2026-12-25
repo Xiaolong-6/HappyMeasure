@@ -14,6 +14,8 @@ Outside a release freeze, the runtime/package version uses a PEP 440 beta serial
 
 Every normal development commit increments the beta serial by exactly one relative to its first parent. `src/keith_ivt/version.py` and `pyproject.toml` must match in the same commit.
 
+Keep the [update summary](WINDOWS_INSTALLER.md#prepare-a-signed-update) in sync with the runtime version. The desktop tests check the title and first paragraph.
+
 The CI version-policy gate checks the whole pushed/PR commit range, not just final HEAD, so multiple unnumbered commits cannot be hidden behind one final bump.
 
 ## Release freeze

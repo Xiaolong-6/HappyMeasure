@@ -209,3 +209,44 @@ def test_diagnostic_clock_is_monotonic_integer_nanoseconds() -> None:
     assert isinstance(first, int)
     assert isinstance(second, int)
     assert second >= first
+
+
+def test_release_smoke_uses_the_model_field_only() -> None:
+    smoke.require_fast_target("Keithley Instruments Inc.,MODEL 2401,DEMO,1")
+    for identity in ("OTHER,MODEL 2401,KEITHLEY,1", "KEITHLEY,MODEL 2400,2401,1", ""):
+        with pytest.raises(RuntimeError, match="2401"):
+            smoke.require_fast_target(identity)
+
+
+@pytest.mark.parametrize("reply", ["1", "0.0", "?", ""])
+def test_no_dut_stops_after_unconfirmed_output(reply: str) -> None:
+    class Peer:
+        def query(self, command):
+            assert command == ":OUTP?"
+            return reply
+
+    with pytest.raises(RuntimeError, match="OFF"):
+        smoke.require_off(Peer())
+
+
+def test_no_dut_reconnect_is_bound_to_the_initial_instrument(monkeypatch) -> None:
+    commands = []
+
+    class Peer(smoke.TracedKeithley):
+        def connect(self):
+            pass
+
+        def query(self, command):
+            commands.append(command)
+            return "KEITHLEY,MODEL 2401,OTHER,1"
+
+        def write(self, command):
+            pytest.fail(f"Unexpected write to a different target: {command}")
+
+    monkeypatch.setattr(smoke, "TracedKeithley", Peer)
+    cfg = smoke.make_fast_cfg("COM3", 57600, smoke.Terminal.REAR)
+    with pytest.raises(ValueError, match="identity changed"):
+        smoke.run_case(
+            "COM3", 57600, cfg, lambda _: None, expected_idn="KEITHLEY,MODEL 2401,DEMO,1"
+        )
+    assert commands == ["*IDN?"]

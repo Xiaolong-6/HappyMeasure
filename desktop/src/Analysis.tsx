@@ -1,12 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  Activity,
-  TriangleAlert,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  LocateFixed,
-} from "lucide-react";
+import { Activity, TriangleAlert, Download, LocateFixed } from "lucide-react";
 import { hint, tip } from "./help/tip";
 import { gapText } from "./intervals";
 import {
@@ -18,48 +11,27 @@ import {
   type Trace,
 } from "./model";
 import { rateText, timingIssue, valueText } from "./plotMath";
-import { summaryCsv, type Summary } from "./sampling";
+import { recordedPauses, summaryCsv, type Summary } from "./sampling";
 import { Seg } from "./Setup";
 import { useAnalysis } from "./useAnalysis";
 import type { Bench } from "./useBench";
+import { Pager, pageSize } from "./AnalysisPager";
+import { SweepTable } from "./SweepTable";
 import "./analysis.css";
 
-const modes = ["Time intervals", "Batch summary"];
-const pageSize = 5;
+const modes = ["Time intervals", "Batch summary", "Sweep pairs"];
 
-function Pager({
-  count,
-  offset,
-  set,
-}: {
-  count: number;
-  offset: number;
-  set: (n: number) => void;
-}) {
-  if (count <= pageSize) return null;
+// Retain the recorded status and unmodified warning in exports. A routine
+// Stop is expected only for a known, open-ended Time program.
+function routineStop(t: Trace) {
   return (
-    <div className="row analysisPager">
-      <small>
-        {num(offset + 1)}–{num(Math.min(offset + pageSize, count))} of{" "}
-        {num(count)}
-      </small>
-      <button
-        className="outline"
-        aria-label="Previous page"
-        disabled={!offset}
-        onClick={() => set(offset - pageSize)}
-      >
-        <ChevronLeft />
-      </button>
-      <button
-        className="outline"
-        aria-label="Next page"
-        disabled={offset + pageSize >= count}
-        onClick={() => set(offset + pageSize)}
-      >
-        <ChevronRight />
-      </button>
-    </div>
+    t.state === "stopped" &&
+    !t.error &&
+    !t.backupError &&
+    t.warning === "Acquisition stopped before completion." &&
+    hasSettings(t, "sweep_kind", "continuous_time") &&
+    t.config.sweep_kind === "TIME" &&
+    t.config.continuous_time
   );
 }
 
@@ -72,17 +44,104 @@ function Intervals({
   t: Trace;
   summary: Summary;
 }) {
-  const [offset, set] = useState(0);
-  const g = summary.timing;
-  if (!g)
+  const [exclude, setExclude] = useState(false);
+  const all = summary.timing;
+  const { events, intervals } = recordedPauses(t);
+  const eventLabel =
+    num(events) + (events === 1 ? " recorded pause" : " recorded pauses");
+  if (!all)
     return (
       <div className="deskEmpty">
         <Activity />
         <strong>{timingIssue(t.points) ?? "Timing unavailable"}</strong>
         Choose a record with at least two strictly increasing elapsed times.
         Batch summary can still report signal statistics.
+        {events > 0 && <div>{eventLabel} · Timing unavailable</div>}
       </div>
     );
+  const g = exclude ? summary.unpaused : all;
+  const count = exclude ? all.count - all.paused : all.count;
+  return (
+    <>
+      <div className="deskRow">
+        <strong aria-live="polite">
+          {num(summary.readings)} readings · {num(count)}{" "}
+          {count === 1 ? "interval" : "intervals"}
+          {exclude && " retained"}
+          {g && " · " + gapText(g.duration)}
+        </strong>
+        <span className="deskNote">
+          {statusLabel[t.state]} ·{" "}
+          {t.elapsedBasis?.replaceAll("_", " ") || "Time basis unknown"}
+          {!events && " · " + eventLabel}
+        </span>
+      </div>
+      {events > 0 && (
+        <div className="deskRow">
+          <span className="deskNote">
+            {eventLabel} ·{" "}
+            {intervals === undefined
+              ? "Cannot locate pauses on this timeline"
+              : num(all.paused) +
+                (all.paused === 1
+                  ? " affected interval"
+                  : " affected intervals")}
+          </span>
+          {all.paused > 0 && (
+            <label
+              className="check"
+              {...tip(
+                hint(
+                  "Exclude pause intervals",
+                  "Omit whole intervals containing a recorded pause from timing statistics and Locate.",
+                  "Batch summary and original readings stay unchanged.",
+                ),
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={exclude}
+                onChange={(e) => setExclude(e.target.checked)}
+              />
+              Exclude pause intervals
+            </label>
+          )}
+        </div>
+      )}
+      {g ? (
+        <GapReport b={b} t={t} g={g} key={String(exclude)} exclude={exclude} />
+      ) : (
+        <div className="deskEmpty" role="status">
+          {all.paused === all.count
+            ? "Every interval contains a recorded pause."
+            : "Timing unavailable for the retained intervals."}
+        </div>
+      )}
+      {routineStop(t) ? (
+        <p>Run until stopped · Statistics cover the recorded readings.</p>
+      ) : (
+        (t.warning || t.error) && (
+          <div className="warning">
+            {[t.warning, t.error].filter(Boolean).join(" · ")}
+          </div>
+        )
+      )}
+    </>
+  );
+}
+
+function GapReport({
+  b,
+  t,
+  g,
+  exclude,
+}: {
+  b: Bench;
+  t: Trace;
+  g: NonNullable<Summary["timing"]>;
+  exclude: boolean;
+}) {
+  const [offset, set] = useState(0);
   const elapsed = t.points.elapsed;
   const metrics = [
     ["Mean rate", rateText(g.rate) + " Sa/s"],
@@ -96,17 +155,6 @@ function Intervals({
   ];
   return (
     <>
-      <div className="deskRow">
-        <strong>
-          {num(summary.readings)} readings · {num(g.count)}{" "}
-          {g.count === 1 ? "interval" : "intervals"} · {gapText(g.duration)}
-        </strong>
-        <span className="deskNote">
-          {statusLabel[t.state]} ·{" "}
-          {t.elapsedBasis?.replaceAll("_", " ") || "Time basis unknown"} ·{" "}
-          {num(g.paused)} with recorded pauses
-        </span>
-      </div>
       <dl className="analysisMetrics">
         {metrics.map(([caption, value]) => (
           <div key={caption}>
@@ -173,15 +221,11 @@ function Intervals({
         </table>
       </div>
       <p>
-        Shows the longest interval, gaps above twice the median and recorded
-        pauses. Statistics include pauses in the elapsed times. A long interval
-        alone cannot establish missing readings.
+        {exclude
+          ? "Shows the longest remaining interval and gaps above twice the new median. Rate uses the total duration of retained intervals."
+          : "Shows the longest interval, gaps above twice the median and intervals with recorded pauses. Statistics include pauses."}{" "}
+        A long interval alone cannot establish missing readings.
       </p>
-      {(t.warning || t.error) && (
-        <div className="warning">
-          {[t.warning, t.error].filter(Boolean).join(" · ")}
-        </div>
-      )}
     </>
   );
 }
@@ -311,7 +355,7 @@ function Batch({
                     )}
                   >
                     {statusLabel[t.state]}
-                    {(t.warning || t.error) && (
+                    {!routineStop(t) && (t.warning || t.error) && (
                       <TriangleAlert aria-label="Trace warning" />
                     )}
                   </td>
@@ -382,8 +426,20 @@ function Reports({
   const [target, choose] = useState(b.current?.id);
   const [selected, set] = useState(() => new Set(rows.map((t) => t.id)));
   const batch = mode === modes[1];
-  const t = rows.find((t) => t.id === target) ?? rows[0];
-  const source = useMemo(() => (batch ? rows : [t]), [rows, batch, t]);
+  const pairs = mode === modes[2];
+  const [sweepId, chooseSweep] = useState(() => {
+    const usable = (t: Trace) => t.config.sweep_kind !== "TIME";
+    return (
+      rows.find((t) => t.id === target && usable(t)) ??
+      rows.find((t) => usable(t) && t.config.hysteresis) ??
+      rows.find(usable)
+    )?.id;
+  });
+  const t = rows.find((t) => t.id === (pairs ? sweepId : target)) ?? rows[0];
+  const source = useMemo(
+    () => (batch ? rows : pairs ? [] : [t]),
+    [rows, batch, pairs, t],
+  );
   const report = useAnalysis(source, batch);
   return (
     <>
@@ -391,9 +447,9 @@ function Reports({
         <Seg labels={modes} value={mode} set={chooseMode} />
         {!batch && (
           <select
-            aria-label="Timing trace"
+            aria-label={pairs ? "Sweep trace" : "Timing trace"}
             value={t.id}
-            onChange={(e) => choose(e.target.value)}
+            onChange={(e) => (pairs ? chooseSweep : choose)(e.target.value)}
           >
             {rows.map((r) => (
               <option key={r.id} value={r.id}>
@@ -413,7 +469,9 @@ function Reports({
           </span>
         )}
       </div>
-      {report?.error ? (
+      {pairs ? (
+        <SweepTable key={t.id} b={b} t={t} />
+      ) : report?.error ? (
         <div className="warning" role="alert">
           {report.error}
         </div>

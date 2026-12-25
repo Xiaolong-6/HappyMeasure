@@ -1,5 +1,7 @@
 # A/B interval statistics
 
+With the setup pane visible, the open statistics panel sits over the editor to keep the curve and A/B markers in view. With the setup pane hidden, close the panel to see the plot underneath. Recorded stop status stays visible in Analysis. A routine Stop on an open-ended Time run is informational. Other warnings and errors remain visible, and the original warning text stays in the export.
+
 On a trace with a recorded **Time** program, turn on **A/B cursors** and pick two readings on the same curve. Focus A or B and use the left and right arrow keys to step through adjacent readings. Choose **Stats** (the bar chart icon in a narrow pane) to inspect the interval. Use the close button to return to the plot. During acquisition, Escape on the main plot still requests Stop.
 
 The cursor strip keeps its signed **B − A** point differences. The statistics panel orders the two sample numbers by acquisition and includes both endpoints. It uses every original measured value between them, including readings outside a zoomed or **Last N** view. New readings leave the selected indices fixed. Voltage sourcing reports current in A. Current sourcing reports voltage in V.

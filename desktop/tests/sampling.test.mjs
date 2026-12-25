@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, sampling, summaryCsv } from "../src/sampling.ts";
+import { recordedPauseEnds } from "../src/intervals.ts";
+import { Samples } from "../src/samples.ts";
+import {
+  analyze,
+  recordedPauses,
+  sampling,
+  summaryCsv,
+} from "../src/sampling.ts";
 import { defaults } from "../src/model.ts";
 
 test("sampling computes percentiles from all elapsed intervals without moving timestamps", () => {
@@ -128,4 +135,111 @@ test("summary export preserves signed readings, trace scope, unknown settings an
     () => summaryCsv([{ ...trace, points: { length: 3 } }], stats),
     /Incomplete/,
   );
+});
+
+test("filtering pause intervals recomputes every metric and keeps original Locate endpoints", () => {
+  const elapsed = Float64Array.of(0, 40, 41, 42, 48, 49, 80, 81, 87, 100);
+  const old = elapsed.slice();
+  const pauses = new Set([1, 6, 9]);
+  const { timing, unpaused } = analyze({ elapsed, pauses });
+  assert.equal(timing.count, 9);
+  assert.equal(timing.paused, 3);
+  assert.equal(timing.duration, 100);
+  assert.equal(timing.median, 6);
+  assert.deepEqual([...timing.rights], [1, 6, 9]);
+  assert.equal(unpaused.count, 6);
+  assert.equal(unpaused.paused, 0);
+  assert.equal(unpaused.duration, 16);
+  assert.equal(unpaused.rate, 6 / 16);
+  assert.equal(unpaused.mean, 16 / 6);
+  assert.equal(unpaused.median, 1);
+  assert.equal(unpaused.p95, 6);
+  assert.equal(unpaused.p99, 6);
+  assert.equal(unpaused.over2, 2);
+  assert.equal(unpaused.over5, 2);
+  assert.equal(unpaused.max, 6);
+  assert.equal(unpaused.longest, 4);
+  assert.deepEqual([...unpaused.rights], [4, 8]);
+  assert.deepEqual(elapsed, old);
+  assert.deepEqual([...pauses], [1, 6, 9]);
+});
+
+test("filtered gaps never invent a rate or bridge an invalid timeline", () => {
+  const pauses = new Set([1, 2]);
+  const allPaused = analyze({ elapsed: Float64Array.of(1, 2, 3), pauses });
+  assert.equal(allPaused.timing.paused, 2);
+  assert.equal(allPaused.unpaused, undefined);
+  for (const times of [
+    [1, 1, 2],
+    [1, 0, 2],
+    [1, NaN, 2],
+  ])
+    assert.equal(
+      sampling(Float64Array.from(times), new Set([1]), true, true),
+      undefined,
+    );
+  const one = analyze({
+    elapsed: Float64Array.of(0, 1e-10, 1e10),
+    pauses: new Set([2]),
+  });
+  assert.equal(one.unpaused.count, 1);
+  assert.equal(one.unpaused.duration, 1e-10);
+  assert.deepEqual([...one.unpaused.rights], [1]);
+  // An excluded tail must not inflate the rounding tolerance of earlier gaps.
+  const tail = analyze({
+    elapsed: Float64Array.of(0, 1, 2, 3, 5.000000001, 1e16),
+    pauses: new Set([5]),
+  });
+  assert.equal(tail.unpaused.over2, 1);
+});
+
+test("several recorded events can share a gap and stay distinct in a full summary CSV", () => {
+  const points = new Samples();
+  points.append([
+    [0, 1, 1],
+    [0, 2, 2],
+    [0, 3, 5],
+  ]);
+  const pauseEvents = [
+    { start_s: 2, end_s: 2.5 },
+    { start_s: 3, end_s: 4 },
+    { start_s: 4, end_s: 4 },
+    { start_s: 5.5, end_s: 6 },
+  ];
+  const trace = {
+    id: "p",
+    no: "01",
+    name: "Test",
+    config: defaults,
+    points,
+    pauseEvents,
+    elapsedBasis: "wall_clock",
+    pauseEnds: recordedPauseEnds(points, pauseEvents, "wall_clock"),
+  };
+  assert.deepEqual(recordedPauses(trace), { events: 3, intervals: 1 });
+  const report = analyze({
+    elapsed: points.elapsed,
+    measured: points.measured,
+    pauses: trace.pauseEnds,
+  });
+  assert.equal(report.unpaused, undefined);
+  assert.equal(report.timing.rate, 0.5);
+  const stats = new Map([[trace.id, report]]);
+  const columns = (row) => {
+    const [names, values] = summaryCsv([row], stats)
+      .split("\r\n")
+      .map((line) => line.split(","));
+    return Object.fromEntries(names.map((name, i) => [name, values[i]]));
+  };
+  const result = columns(trace);
+  assert.equal(result.Pause_events, "3");
+  assert.equal(result.Pause_intervals, "1");
+  assert.equal(result.Span_s, "4");
+  const unknown = columns({
+    ...trace,
+    elapsedBasis: "unknown",
+    pauseEnds: undefined,
+  });
+  assert.equal(unknown.Pause_events, "3");
+  assert.equal(unknown.Pause_intervals, "");
 });

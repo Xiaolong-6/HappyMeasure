@@ -10,6 +10,14 @@ import {
   Settings2,
   SlidersHorizontal,
   FileInput,
+  AlertTriangle,
+  BookOpen,
+  Cable,
+  Columns3,
+  Ellipsis,
+  GitCompareArrows,
+  Table2,
+  type LucideIcon,
 } from "lucide-react";
 
 // Keep the command bar, its overflow menu and the corresponding dialog titles in sync.
@@ -24,13 +32,29 @@ export const actions = [
   ["About", Info],
 ] as const;
 
+const tools = new Map<string, LucideIcon>([
+  ["Quick commands", Search],
+  ["Experiment workspace", FolderOpen],
+  ["Classic import", FileInput],
+  ["Import review", FileInput],
+  ["Compare settings", GitCompareArrows],
+  ["Columns", Columns3],
+  ["Plot options", Settings2],
+  ["View data", Table2],
+  ["Details", BookOpen],
+  ["Output & wiring", Cable],
+  ["Trace actions", Ellipsis],
+  ["Review output", AlertTriangle],
+  ["Recovery", AlertTriangle],
+]);
+
 export function pageIcon(page: string) {
-  if (page === "Quick commands") return Search;
-  if (page === "Experiment workspace") return FolderOpen;
-  if (page === "Classic import") return FileInput;
-  return actions.find(
-    ([name]) => name === page && name !== "Plot" && name !== "Setup",
-  )?.[1];
+  return (
+    tools.get(page) ??
+    actions.find(
+      ([name]) => name === page && name !== "Plot" && name !== "Setup",
+    )?.[1]
+  );
 }
 
 export function needsIdle(key: string) {

@@ -22,3 +22,11 @@ Fit the Step inputs and both record fields into the available height at 800 × 6
 Treat Device, +1 and Comment as record edits. Keep the validated source preview and Start state stable for valid text changes. A change to a measurement parameter or wiring requires a new plan. Keep label validation visible without sending each keystroke to the measurement engine.
 
 See [runtime boundaries](ARCHITECTURE_CURRENT.md) for ownership and [manual smoke tests](MANUAL_SMOKE_TESTS.md#layout-and-keyboard) for visual and interaction checks.
+
+## Dialogs, menus and evidence
+
+Use the shared dialog shell for trace tools, comparisons, file review, recovery and output review. Give each tool a Lucide icon in `desktop/src/menuPages.ts` and set `--sheet-width` for compact forms. Keep the title, close control and live Stop outside the scrolling content. Numeric data columns align to the right, with units in the heading. Keep long trace names readable even when the paging controls need a second line.
+
+When **More** is open, arrows move between available commands and Home or End jumps to an edge. Escape returns focus to **More**. Closing a dialog opened from this row should put focus back on **More** even though the row has closed.
+
+Run `npm run visual` from `desktop` to capture both themes. The `test-results/visual/visual-matrix.json` manifest lists each screenshot, its CSS viewport and its emulated Chromium device scale factor. The sweep, live Time view and five main menu forms span six sizes. The matrix also includes compact and wide secondary tools, hover help and live Stop during scrolling. Images with `Fixture` in the name use an isolated fake transport for serial review and fault states. Inspect the screenshots for readability and follow the [manual checks](MANUAL_SMOKE_TESTS.md) for native scaling and the separate panel.

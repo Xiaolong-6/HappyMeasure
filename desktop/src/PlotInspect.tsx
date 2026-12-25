@@ -101,6 +101,7 @@ export function SharedReading({
             {...tip({
               title: "Copy sweep readings",
               body: "Copy the displayed samples at this X as tab-separated SI values.",
+              detail: "For the whole sweep, open Analysis → Sweep pairs.",
             })}
           >
             <Copy />
@@ -137,7 +138,17 @@ export function SharedReading({
           </div>
           {r.change !== null && (
             <div className="probeLine delta">
-              <b>Δ {r.no} · Rev − Fwd</b>
+              <b
+                {...tip({
+                  title: "Reverse minus forward",
+                  body:
+                    "Difference at the same recorded source on trace " +
+                    r.no +
+                    ".",
+                })}
+              >
+                Δ {r.no} · {compact ? "R−F" : "Rev − Fwd"}
+              </b>
               <span>{valueText(r.change, reading.yUnit, 9)}</span>
             </div>
           )}

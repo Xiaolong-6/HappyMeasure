@@ -329,8 +329,17 @@ export function useBench() {
   }, [log, settings.record]);
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(""), 3500);
-    return () => clearTimeout(id);
+    // A previous save notification must not cover the next plot inspection.
+    // Errors and unresolved safety messages have their own dismissal rules.
+    const dismiss = () => setNotice("");
+    const id = setTimeout(dismiss, 3500);
+    window.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("keydown", dismiss, true);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("keydown", dismiss, true);
+    };
   }, [notice]);
   const [profile, setProfile] = useState<InstrumentProfile>();
   const [connectionError, setConnectionError] = useState("");
@@ -776,6 +785,7 @@ export function useBench() {
         return;
       }
       const launchId = crypto.randomUUID();
+      setNotice("");
       launchGuard.begin(launchId);
       const cancel = new AbortController();
       pendingLaunch.current = () => cancel.abort();

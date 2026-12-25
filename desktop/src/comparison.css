@@ -130,8 +130,8 @@ table.settingsTable {
   font-size: var(--text-caption);
   margin-top: var(--space-6);
 }
-dialog[aria-label="Compare settings"] {
-  width: min(685px, 92vw);
+dialog[data-page="Compare settings"] {
+  --sheet-width: 685px;
 }
 .compareSettings {
   display: grid;

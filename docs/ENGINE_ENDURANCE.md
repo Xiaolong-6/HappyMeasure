@@ -36,6 +36,12 @@ python tools/validation/engine_endurance.py soak 300
 
 **Only a completed `soak` measures wall-clock endurance.** An eight-hour `replay` covers 3,456,000 rows and a 24-hour replay covers 10,368,000 rows. This exercises the data volume without waiting for a sampling clock. Replay skips the live worker, serial timing and per-reading host timestamp strings. Peak memory and throughput can differ from a live acquisition. Both modes retain the full numeric trace, release it before recovery and stream CSV verification from disk. Allow space in the system temporary directory for the backup and a second CSV file. For a 24-hour test at roughly 120 readings per second, plan on at least 1 GiB of free temporary space and additional memory for the trace.
 
+## Measure the cost of incremental saving
+
+Run `python tools/validation/fast_backup.py --seconds 60 --pairs 4` from a development installation. This makes eight separate Time Fast runs in fresh simulator sessions. Each pair uses the same fixed range and active sampling time with automatic backup on and off. Order alternates between pairs. Only the simulator is allowed. Each enabled run must report at least one synced checkpoint during acquisition.
+
+The JSON report lists the effective sampling rate from the first to last timestamp, median and nearest-rank P99 gap, worst gap, and milliseconds from Stop to observed simulated OFF and terminal completion. Stop always creates a partial backup. Every trial checks the end count and compares both the backup and exported CSV with the ordered poll digest. A failed trial stops the comparison. The median paired percentage uses `100 × (on / off − 1)` for each pair. A positive value means the enabled trial was faster. Scheduler variation can dominate small differences. Report the trial values and repeat under comparable load before attributing a change to saving. Polling latency contributes to the observed Stop times.
+
 ## Read the evidence
 
 Check the process exit code and the final JSON report. Success requires exit code zero. Progress events go to standard error or to the optional JSONL file. The tool flushes each event during acquisition about once a minute and when verification changes stage. A progress log that ends before `passed` is incomplete. Progress records do not contain recoverable measurement data. Temporary files are cleaned up on normal exit.

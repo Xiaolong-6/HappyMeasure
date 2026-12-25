@@ -53,6 +53,8 @@ Use one long-lived Tauri signing key for desktop updates. This key is independen
 
 ## Prepare a signed update
 
+Start the repository file `docs/RELEASE_NOTES_NEXT.md` with `# HappyMeasure <runtime version>` or the same title followed by ` · development`. Write a short plain-text paragraph before the first section. This paragraph supplies both the in-app summary and the GitHub release introduction. The build rejects a stale version, a missing paragraph, a section heading in its place or a summary over 500 characters. A deliberate `HAPPYMEASURE_UPDATE_NOTES` override must be a nonempty single line within the same limit. The publishing check validates the candidate manifest again.
+
 Every ordinary push to main builds candidates and uses a disposable verification key. It never uses the production signing secret, creates a tag or publishes a release. The single update feed is `https://github.com/Xiaolong-6/HappyMeasure/releases/latest/download/latest.json`.
 
 A manual signing request on **main** reuses the successful push for that exact commit. If the build is still running, the request waits for up to 20 minutes. If the build failed or the 14-day artifacts have expired, rerun the original push build for that commit and review it again. A new manual build without signing options is useful for benchmarking but cannot replace the main push as the source for signing.

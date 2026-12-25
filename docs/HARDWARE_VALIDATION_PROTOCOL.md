@@ -31,7 +31,11 @@ Example:
 .\.venv\Scripts\python.exe tools\hardware\keithley2400_smoke.py --port COM3 --baud 57600 --terminal rear --release
 ```
 
-Change all bench-specific values to the actual instrument configuration. Do not commit the physical serial number or local result-folder paths.
+Change all bench-specific values to the actual instrument configuration. The release block requires a MODEL 2401. The runner binds subsequent opens to the initial identification reply and requires OFF confirmation on each reopen and after each run. A mismatch or uncertain output aborts the remaining cases. Stop and check the front panel before reconnecting. The optional resistor test asks for separate confirmation and does not belong to a no-DUT acceptance record.
+
+Keep the raw `summary.json`, IDN and trace files private. For a release record, match the version and commit in the report to the build, check that Standard and both Fast cases passed, review every warning and independently record OFF at the meter. Include pause/resume, Stop/restart and desktop reconnect results. Record a skipped or interrupted case as pending. Do not copy the IDN or a local path into a public report.
+
+Do not commit the physical serial number or local result-folder paths.
 
 For the updated serial driver, record the configured response terminator, the accepted protection readback in both source directions, and the zero-error reply format. Check that setup errors prevent enable. Use injected faults for truncated or delayed replies and failed off writes. Verify on the instrument that shutdown precedes display or filter restoration. Recheck the UI after closing and reopening a connection with an unresolved alert. Do not attach a device to perform a communication fault test.
 
