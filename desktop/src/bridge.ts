@@ -105,3 +105,21 @@ export async function saveCsv(name: string, runIds: string[]) {
   }
   return invoke<string | null>("save_file", { name, bytes: [], runIds });
 }
+
+// The native writer streams all sample pages directly from the engine.
+// A workspace save never acknowledges a pending CSV or backup.
+export async function saveExperiment(
+  name: string,
+  runIds: string[],
+  workspace: object,
+) {
+  if (import.meta.env.DEV && window.__hmTestSave) {
+    const data = await call<{ workspace: string }>("export", {
+      runIds,
+      workspace,
+    });
+    return saveFile(name, data.workspace);
+  }
+  const bytes = Array.from(new TextEncoder().encode(JSON.stringify(workspace)));
+  return invoke<string | null>("save_file", { name, bytes, runIds });
+}

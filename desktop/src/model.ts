@@ -120,7 +120,7 @@ export type Trace = Omit<PlotTrace, "points"> & {
   backupError?: string;
   backedUp?: boolean;
   exported?: boolean;
-  loadedFrom?: "CSV" | "Backup";
+  loadedFrom?: "CSV" | "Backup" | "Workspace";
   origin?: string;
   recovering?: boolean;
   started?: string;

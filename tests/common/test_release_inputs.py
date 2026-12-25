@@ -61,6 +61,7 @@ def test_staged_zip_has_offline_guides_and_no_legacy_settings(tmp_path):
             "HappyMeasure/ERROR_RECOVERY.md",
             "HappyMeasure/Run-8h-Simulator.cmd",
             "HappyMeasure/REACT_DESKTOP.md",
+            "HappyMeasure/INTERVAL_STATISTICS.md",
         } <= names
         assert not any(name.startswith("HappyMeasure/config/") for name in names)
         assert not any("__pycache__" in name for name in names)

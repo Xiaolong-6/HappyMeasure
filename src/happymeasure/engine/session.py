@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from hashlib import sha256
+import io
 from pathlib import Path
 import re
 from typing import Any
@@ -21,7 +22,7 @@ from keith_ivt.services.serial_discovery import (
 )
 from keith_ivt.version import VERSION
 
-from . import backup_history, checkpoint, storage
+from . import backup_history, checkpoint, experiment, instrument_csv, storage
 from .transfer import CsvFrames, Upload, sample_page
 from .tools import diagnostic, migrate, updates
 from .config import MANUAL_OUTPUT_ISSUE, decode_config, preview
@@ -393,6 +394,21 @@ class Session:
             if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
                 raise ValueError("Select traces to export.")
             results = [self._find(i).result for i in ids]
+            if msg.get("workspace") is not None:
+                if len(set(ids)) != len(ids):
+                    raise ValueError("Repeated trace in workspace.")
+                if op == "export_stream":
+                    if frames is None:
+                        raise ValueError("Missing workspace stream.")
+                    experiment.write(results, msg["workspace"], frames)
+                    frames.flush()
+                    return {"bytes": frames.sent}
+                # Development browser adapter only. Native saves always stream.
+                if sum(len(r.points) for r in results) > 100_000:
+                    raise ValueError("Use the desktop for large workspace exports.")
+                text_stream = io.StringIO(newline="")
+                experiment.write(results, msg["workspace"], text_stream)
+                return {"workspace": text_stream.getvalue()}
             if op == "export_stream":
                 if frames is None:
                     raise ValueError("Missing native CSV stream.")
@@ -448,6 +464,8 @@ class Session:
             return {"items": backup_history.summaries(self.folder, msg.get("names"))}
         if op == "backup_preview":
             return backup_history.preview(self.folder, msg["name"])
+        if op == "instrument_columns":
+            return instrument_csv.preview(msg["prefix"], msg["line"])
         if op == "import_begin":
             self._discard_upload()
             self._pending_import = []
@@ -467,7 +485,13 @@ class Session:
                     self._discard_upload()
                     raise
             try:
-                results = upload.finish()
+                if "workspace" in msg:
+                    results = experiment.read(upload.complete_path(), msg["workspace"])
+                    return self._register(results)
+                if "mapping" in msg:
+                    results = [instrument_csv.read(upload.complete_path(), msg["mapping"])]
+                else:
+                    results = upload.finish()
             finally:
                 self._discard_upload()
         if op in ("restore", "import", "import_finish"):

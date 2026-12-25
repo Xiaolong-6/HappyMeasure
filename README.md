@@ -26,6 +26,8 @@ The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same scrip
 3. With automatic backup enabled, **Time** saves batches as it runs. After an interruption check output at the instrument, then open **Restore** and search for **Interrupted**.
 4. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
+Press **Ctrl+K** to find a tool. Open **Analysis** for timing gaps or batch statistics. For photocurrent, use [A/B interval statistics](docs/INTERVAL_STATISTICS.md). Open **Restore → Workspace** to save readings and reopen a session. **Restore → Instrument CSV** imports mapped SMU columns for offline analysis.
+
 **Before using hardware**, follow the [no-DUT guide](docs/HARDWARE_DRY_RUN_GUIDE.md). Choose the actual port, baud, terminals and sensing, then **Verify & continue**. Every physical run requires a separate output review. Pause can hold bias. Stop requests shutdown and may wait for instrument I/O. Verify output at the meter.
 
 The historical **v1.2b** MODEL 2401 check covered no-DUT communication, control and cleanup only. The current desktop and serial changes require fresh physical checks. See [validation status](docs/VALIDATION_STATUS.md) and the [hardware protocol](docs/HARDWARE_VALIDATION_PROTOCOL.md).
@@ -48,7 +50,7 @@ The Windows app now has a single React interface. The Python engine still owns a
 
 From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
 
-The current development identity is **1.2b34**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+The current development identity is **1.2b35**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

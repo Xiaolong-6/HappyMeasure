@@ -1,0 +1,26 @@
+dialog[data-page="Experiment workspace"] {
+  --sheet-width: 580px;
+}
+.experimentFile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.experimentSummary,
+.experimentDraft {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-12);
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+}
+.experimentSummary b {
+  font-size: var(--text-value);
+  font-variant-numeric: tabular-nums;
+}
+.experimentDraft .check {
+  white-space: normal;
+  height: auto;
+  min-height: var(--control-tight);
+}

@@ -1,7 +1,13 @@
 import { tip } from "./help/tip";
 import { plotHelp } from "./help/analysis";
 import { BoundsEditor, SharedReading, type Reading } from "./PlotInspect";
-import { intervalBounds, type TimeJump, type Rulers } from "./plotTools";
+import {
+  intervalBounds,
+  sweepTurn,
+  type SweepFilter,
+  type TimeJump,
+  type Rulers,
+} from "./plotTools";
 import { RotateCcw, ChartNoAxesColumn, Axis3d } from "lucide-react";
 import type { PlotCursors } from "./plotCursors";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -30,6 +36,16 @@ function axisKey({ view, traces, sourceMode }: PlotProps) {
     : mode;
 }
 
+function canShare({ view, traces, sourceMode }: PlotProps) {
+  const matching = traces.filter(
+    (t) => t.mode === (sourceMode ?? traces[0]?.mode) && t.points.length,
+  );
+  return (
+    matching.length > 1 ||
+    (view === "Linear" && matching.length === 1 && sweepTurn(matching[0]) > 0)
+  );
+}
+
 function mount(
   base: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
@@ -44,6 +60,7 @@ function mount(
   let zoom: Extent | null = null;
   let linked: CursorAnchor | undefined;
   let shared = false;
+  let direction: SweepFilter = "Both";
   let chosen: CursorAnchor | undefined;
   function setZoom(next: Extent | null) {
     const changed = !!next !== !!zoom;
@@ -95,13 +112,14 @@ function mount(
   }
   function compare(step = 0) {
     chart?.cursor(null);
-    const reading = chart?.inspect(chosen, step);
+    const reading = chart?.inspect(chosen, step, direction);
     if (reading) chosen = reading.anchor;
     setReading(reading);
   }
   function toggleShared() {
     leave();
     shared = !shared;
+    direction = "Both";
     chosen = undefined;
     setShared(shared);
     if (shared) {
@@ -244,6 +262,11 @@ function mount(
       request(true);
     },
     toggleShared,
+    filter(value: SweepFilter) {
+      direction = value;
+      flushPaint();
+      compare();
+    },
     step(n: number) {
       flushPaint();
       compare(n);
@@ -263,11 +286,7 @@ function mount(
         shared &&
         (nextAxis !== axis ||
           next.cursors?.active ||
-          next.traces.filter(
-            (t) =>
-              t.mode === (next.sourceMode ?? next.traces[0]?.mode) &&
-              t.points.length,
-          ).length < 2 ||
+          !canShare(next) ||
           (chosen && !next.traces.some((t) => t.id === chosen?.id)))
       )
         toggleShared();
@@ -379,6 +398,7 @@ export function TracePlot(props: PlotProps) {
       {shared && (
         <SharedReading
           reading={reading}
+          filter={(value) => chart.current?.filter(value)}
           step={(n) => chart.current?.step(n)}
           close={() => chart.current?.toggleShared()}
         />
@@ -394,7 +414,7 @@ export function TracePlot(props: PlotProps) {
             <span>{view === "Time" ? "Time held" : "Zoomed"} ·</span> Fit
           </button>
         )}
-        {plotted.length > 1 && (
+        {canShare(props) && (
           <button
             className="toggleShared"
             aria-label="Shared X cursor"
@@ -404,7 +424,7 @@ export function TracePlot(props: PlotProps) {
               title: "Shared X cursor",
               body: props.cursors?.active
                 ? "Turn off A/B to compare readings across traces."
-                : "Click a sample to hold readings at the same X across curves. Each row uses its own original sample number.",
+                : "Click a sample to compare readings at the same X. Linear separates the two legs of a single return sweep.",
               shortcut: "← → step along the selected curve",
             })}
             onClick={() => chart.current?.toggleShared()}

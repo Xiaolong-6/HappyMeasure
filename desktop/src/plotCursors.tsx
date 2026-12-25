@@ -1,6 +1,8 @@
 import { tip } from "./help/tip";
 import { plotHelp, markerTip } from "./help/analysis";
 import "./cursor.css";
+import { IntervalStats } from "./IntervalStats";
+import { hasSettings, type Trace } from "./model";
 import { useLayoutEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
@@ -8,7 +10,6 @@ import {
   resistanceDeltaText,
   cursorValues,
   valueText,
-  type PlotTrace,
   type CursorPins,
 } from "./plotMath";
 
@@ -18,7 +19,7 @@ type Pair = CursorPins & { next: Slot };
 // Cursors reference acquisition indices, never display pixels or offsets in
 // Last N. Switching to incompatible axes or hiding a trace retires the pair.
 export function usePlotCursors(
-  series: PlotTrace[],
+  series: Trace[],
   selectedId?: string,
   jump?: { id: string; a: number; b: number },
 ) {
@@ -180,14 +181,20 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
             : "Click two samples on the same curve"}
         </span>
       )}
-      <button
-        aria-label="Clear cursors"
-        {...tip(plotHelp.clear)}
-        disabled={!pair}
-        onClick={clear}
-      >
-        <RotateCcw />
-      </button>
+      <div className="cursorActions">
+        {target?.config.sweep_kind === "TIME" &&
+          hasSettings(target, "sweep_kind") && (
+            <IntervalStats key={target.id} trace={target} pair={pair} />
+          )}
+        <button
+          aria-label="Clear cursors"
+          {...tip(plotHelp.clear)}
+          disabled={!pair}
+          onClick={clear}
+        >
+          <RotateCcw />
+        </button>
+      </div>
     </div>
   );
 }

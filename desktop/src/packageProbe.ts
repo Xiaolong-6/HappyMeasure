@@ -1,7 +1,16 @@
 // Only reached when the native host explicitly runs --ui-self-test.
 // Exercise the same upload, import, rendering and atomic CSV path as a user.
 import { invoke } from "@tauri-apps/api/core";
-import { saveCsv, saveFile } from "./bridge";
+import {
+  call,
+  type Imported,
+  saveCsv,
+  saveExperiment,
+  saveFile,
+} from "./bridge";
+import { inspectExperiment, type Layout } from "./experimentFile";
+import { Samples } from "./samples";
+import { loadTraces, upload } from "./transfers";
 import { plotImage } from "./plotExport";
 import type { Trace } from "./model";
 
@@ -55,5 +64,57 @@ export async function inspectImport(trace: Trace, started: number) {
     if (!(await saveFile("HappyMeasure-scale." + format, data)))
       throw Error("Missing " + format + " export.");
   }
-  await invoke("scale_report", { importMs });
+  await inspectWorkspace(importMs);
+}
+
+// Read back a separate, small native file. Exercise the exact UTF-8 bytes
+// and checksum through both the Tauri save dialog adapter and the sidecar.
+async function inspectWorkspace(importMs: number) {
+  const csv =
+    "Elapsed_s,Voltage_V,Current_A\n0,0,0\n0.1,-0.5,1.2345678901234567e-6\n";
+  const {
+    runs: [original],
+  } = await call<Imported>("import", { csv });
+  const layout: Layout = {
+    traces: [
+      { name: "Synthetic Ω", count: 2, color: "#007d78", visible: true },
+    ],
+    selected: 0,
+    reference: -1,
+    views: ["Linear"],
+    markers: false,
+    plot: true,
+    setup: true,
+    lastN: 0,
+    draft: null,
+  };
+  const name = "HappyMeasure-scale.hmwork";
+  if (!(await saveExperiment(name, [original.runId], layout)))
+    throw Error("Missing experiment workspace export.");
+  const text = await invoke<string>("scale_report", { importMs });
+  const { file, layout: saved } = await inspectExperiment(
+    new File([text], name),
+  );
+  const { runs } = await upload(file, () => {}, saved);
+  if (
+    saved.traces[0].name !== layout.traces[0].name ||
+    runs.length !== 1 ||
+    runs[0].runId === original.runId ||
+    !runs[0].configIssue
+  )
+    throw Error("Changed workspace metadata.");
+  const points = new Samples();
+  await loadTraces(
+    runs,
+    () => points,
+    () => {},
+  );
+  if (
+    points.length !== 2 ||
+    points.source[1] !== -0.5 ||
+    points.measured[1] !== 1.2345678901234567e-6 ||
+    points.elapsed[1] !== 0.1
+  )
+    throw Error("Changed workspace readings.");
+  for (const { runId } of [original, ...runs]) await call("remove", { runId });
 }

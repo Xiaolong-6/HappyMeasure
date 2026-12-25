@@ -132,13 +132,13 @@ async fn scale_report(
     window: tauri::Window,
     state: tauri::State<'_, Arc<Session>>,
     import_ms: u64,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let dir = state.probe.as_ref().ok_or("Outside package probe")?;
     if window.label() != "main" || import_ms == 0 {
         return Err("Invalid package measurement.".into());
     }
     let path = dir.path().join("scale.csv");
-    spawn_blocking(move || -> Result<(), String> {
+    spawn_blocking(move || -> Result<String, String> {
         let csv = std::fs::File::open(&path).map_err(|e| e.to_string())?;
         let mut lines = BufReader::new(csv).lines();
         if !lines.nth(4).is_some_and(|line| line.is_ok_and(|s| s.starts_with("Elapsed_s,"))) {
@@ -158,12 +158,18 @@ async fn scale_report(
             || pdf.contains("/Subtype /Image") || !pdf.ends_with("%%EOF\n") {
             return Err("Invalid vector export from the large trace.".into());
         }
+        // Only the probe's own two-row fixture comes back through this command.
+        let workspace = path.with_extension("hmwork");
+        if workspace.metadata().map_err(|e| e.to_string())?.len() > 65536 {
+            return Err("Workspace probe unexpectedly large.".into());
+        }
+        let contents = std::fs::read_to_string(workspace).map_err(|e| e.to_string())?;
         if let Some(report) = std::env::var_os("HAPPYMEASURE_PROBE_RESULT") {
             let mut out = std::fs::File::create_new(report).map_err(|e| e.to_string())?;
             let result = serde_json::json!({"rows":rows,"import_to_draw_ms":import_ms,"vector_exports":["svg","pdf"]});
             out.write_all(result.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok(contents)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -182,15 +188,30 @@ async fn save_file(
     spawn_blocking(move || -> Result<Option<String>, String> {
         let suggested = Path::new(&name);
         let extension = suggested.extension().and_then(|s| s.to_str()).ok_or("Missing file format")?;
-        if !matches!(extension, "csv" | "png" | "svg" | "pdf" | "txt" | "json") || name.contains(['/', '\\', ':', '\0']) {
+        if !matches!(extension, "csv" | "png" | "svg" | "pdf" | "txt" | "json" | "hmwork") || name.contains(['/', '\\', ':', '\0']) {
             return Err("Invalid export name or format".into());
         }
+        // The same native dialog and atomic writer serve CSV and workspace exports.
+        // Only a bounded layout crosses the WebView, never a copy of the readings.
+        let workspace = if extension == "hmwork" {
+            if run_ids.is_none() || bytes.len() > 2 * 1024 * 1024 {
+                return Err("Invalid workspace export.".into());
+            }
+            let layout: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if !layout.is_object() {
+                return Err("Missing workspace layout.".into());
+            }
+            Some(layout)
+        } else {
+            None
+        };
         let path = if let Some(dir) = &session.probe {
             // The simulator-only package gate exercises the normal writers
             // against an isolated destination, without interacting with a user.
             match name.as_str() {
                 "HappyMeasure-probe.csv" if run_ids.is_some() => dir.path().join("export.csv"),
                 "HappyMeasure-scale.csv" if run_ids.is_some() => dir.path().join("scale.csv"),
+                "HappyMeasure-scale.hmwork" if workspace.is_some() => dir.path().join("scale.hmwork"),
                 "HappyMeasure-scale.svg" if run_ids.is_none() => dir.path().join("scale.svg"),
                 "HappyMeasure-scale.pdf" if run_ids.is_none() => dir.path().join("scale.pdf"),
                 _ => return Err("Unexpected test export.".into()),
@@ -213,16 +234,16 @@ async fn save_file(
         let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing export folder")?)
             .map_err(|e| e.to_string())?;
         if let Some(ids) = run_ids {
-            if extension != "csv" || !bytes.is_empty() {
+            if workspace.is_none() && (extension != "csv" || !bytes.is_empty()) {
                 return Err("Invalid measurement export.".into());
             }
             // Only choose and open the destination in native code. Fetch the
-            // CSV after the dialog without holding the pipe while it is open.
+            // readings after the dialog without holding the pipe while it is open.
             let mut slot = session.child.lock().map_err(|_| "Engine transport failed")?;
             if session.closing.load(Ordering::Acquire) {
                 return Err("The main window is closing.".into());
             }
-            slot.as_mut().ok_or("Engine is closed")?.export_csv(&ids, &mut temporary)?;
+            slot.as_mut().ok_or("Engine is closed")?.export_records(&ids, workspace, &mut temporary)?;
         } else {
             temporary.write_all(&bytes).map_err(|e| e.to_string())?;
         }

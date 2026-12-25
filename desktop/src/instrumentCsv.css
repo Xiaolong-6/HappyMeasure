@@ -1,0 +1,89 @@
+.instrumentCsv {
+  display: grid;
+  gap: var(--space-12);
+  grid-template-columns: minmax(0, 1fr);
+}
+.instrumentCsv .csvPicker {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: var(--space-12);
+}
+.csvPicker > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.csvPicker label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+.csvPicker input[type="number"] {
+  width: 76px;
+}
+.csvSettings {
+  display: grid;
+  gap: var(--space-8);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(
+      0,
+      0.66fr
+    );
+}
+.instrumentColumns {
+  display: grid;
+  gap: var(--space-8) var(--space-12);
+  grid-template-columns: minmax(92px, auto) minmax(0, 1fr) 100px minmax(
+      112px,
+      26%
+    );
+  align-items: center;
+  padding: var(--space-12);
+  background: var(--soft);
+  border-radius: var(--radius-panel);
+}
+.instrumentColumns > div {
+  display: contents;
+}
+.instrumentColumns > span {
+  font-size: var(--text-caption);
+  color: var(--mid);
+}
+.instrumentColumns code {
+  font: var(--text-caption) var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.instrumentColumns > span:nth-child(4),
+.instrumentColumns code {
+  text-align: right;
+}
+.instrumentColumns select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.instrumentCsv .backupFooter .deskNote {
+  flex: 1;
+}
+@media (max-width: 980px) {
+  .backupFiles {
+    width: 100%;
+  }
+}
+@media (max-height: 700px) {
+  .instrumentCsv {
+    gap: var(--space-8);
+  }
+  .instrumentColumns {
+    gap: var(--space-6) var(--space-12);
+    padding: var(--space-8);
+  }
+  .instrumentCsv .csvPicker {
+    padding-bottom: var(--space-8);
+  }
+  .instrumentCsv .backupFooter {
+    padding-top: var(--space-8);
+  }
+}

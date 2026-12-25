@@ -27,7 +27,9 @@ The Windows package includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/
 
 ## Set up the next run
 
-The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Restore, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
+The command bar shows the connected target and output status on the left. Plot, Setup, Presets, Restore, Analysis, Log, Settings and About fill the available space on the right. **More** contains the trailing commands only when needed. Choose **Plot** for the full width or **Setup** to edit beside the chart.
+
+Press **Ctrl+K** or choose the magnifying glass in the command bar. Search by task, such as `batch`, `workspace` or `updates`. Use Up and Down to move, Enter to open and Esc to dismiss. The command list opens tools without starting a measurement, writing a file or removing data. Commands that require an idle session are disabled during a run.
 
 The strip shows the active run or selected trace. The compact **Next run matches** row expands to show settings. When they differ, the same control shows the first change and opens a comparison. **Last** marks recorded readings. Check the program, limit and plan under **Next run** before **Start**. Set terminals and sensing in **Instrument setup**. Click **Output** to check the wiring for the next run. The meter shows the recorded wiring of the selected trace. Loading a preset, reusing a trace or discarding edits keeps the current instrument and wiring. Selection, editing and import leave output unchanged.
 
@@ -72,6 +74,15 @@ Scheduled Time includes a sample at zero and the last whole interval within the 
 
 The Windows main view and separate panel block page reloads, including F5 and Ctrl+R. The page context menu is suppressed, while text fields retain editing commands. Use **Stop** and close the main window normally for the shutdown and unsaved-data checks. The browser development preview cannot block the browser’s own navigation controls.
 
+## Analyze recorded traces
+
+Open **Analysis** while idle. Empty records and records awaiting recovery stay out of both views. The calculations cover every original reading, including data beyond the current plot window.
+
+- **Time intervals** uses consecutive elapsed timestamps, including any pauses captured in those times. The mean rate is the interval count divided by the span between the first and last readings. The median, 95th and 99th percentiles use linear interpolation between adjacent sorted interval lengths. Counts above 2× and 5× the median use strict thresholds. Neither count establishes missing samples.
+- **Intervals to inspect** lists the first longest interval, all intervals above twice the median and all intervals with recorded pauses, longest first. **Locate** selects and reveals the trace and sets A/B to the original pair on the Time plot. Use **Fit** to resume the usual plot window. A timeline requires at least two finite, nonnegative, strictly increasing timestamps.
+- **Batch summary** starts with all eligible traces checked, including hidden ones. **Shown** selects traces whose visibility switches are on, across source modes. Check individual rows to change the export scope without changing the plot. Each row reports the signed measured current or voltage, with population standard deviation and equal weight for each reading.
+- Choose **Summary CSV** for one row per checked trace, including readings count, signal statistics in A or V, time statistics in seconds and samples per second, state and warnings. Blank timing values indicate unavailable results. Formula-like text receives a leading apostrophe for spreadsheet use. A summary leaves all pending backup warnings in place. Choose **Readings CSV** to save the complete measurements in a single HappyMeasure data file.
+
 ## Plot and compare
 
 The legend below the plots identifies the traces on the current axes. Choose **Expand legend** at its left edge to see full names, reference pins and point counts. Select a row while idle to inspect that trace. A hidden selection can still own the meter and **Export**. Check the export number and crossed eye when the selected trace is hidden. Blue shading identifies the source preview.
@@ -81,7 +92,9 @@ Choose **Focus** to hide the editor or monitor and the trace table temporarily. 
 Select any combination of Linear, Log, V/I, dV/dI and Time. Drag to pan and double-click to fit. Use the wheel to zoom. If the plots exceed the available height, scroll through them and use **Shift + wheel** to zoom. Each plot keeps at least 200 CSS pixels of height. **Save plot** offers PNG, SVG and PDF. All three include the measured views at their current scale, even those outside the scrolling viewport. They omit the preview, cursors and controls. Long legend labels wrap to three lines with an ellipsis if necessary. The expanded legend shows the full name. SVG and PDF use vector paths for the chart. If the vector drawing exceeds 180,000 drawing operations or 8 MiB, reduce the number of views or traces, or save a PNG. Use CSV for original samples. An exported chart retains the display window and pixel reduction.
 
 - Open **Axes** in a plot to set its X and Y minimum and maximum. A bare number uses the unit shown beside the field. For example, on a millivolt axis both `500` and `0.5 V` mean 500 mV. A logarithmic Y axis accepts positive magnitudes such as `1 nA`. **Fit** returns to automatic bounds.
-- With at least two compatible curves, turn off A/B and choose **Shared X** on the plot. The initial comparison looks near the centre for a common sample. Click a trace to hold its reading and use the arrows to step through original samples. Each row has its own sample number. **No sample** indicates an unmatched X. **Repeated X** means another curve visits that X more than once, for instance on a return sweep. **Undefined** marks an invalid ordinate such as zero on Log. These rows have no inferred value. Two monotone Linear sweeps with matching samples also show Δ, higher trace number minus lower.
+- With two compatible curves, or a single return sweep on Linear, turn off A/B and choose **Shared X**. Click a trace to hold its reading and use the arrows to step through samples in acquisition order. The initial comparison looks near the centre for a common sample. Each row has its own sample number. **No sample** indicates an unmatched X. **Repeated X** means that the value is ambiguous. **Undefined** marks an invalid ordinate such as zero on Log. These rows have no inferred value.
+- In Linear, **Both** separates the two monotone legs of a single reversal. Forward follows the first direction even on descending sweeps. The turning point belongs to Forward only. Each trace’s Δ is Reverse minus Forward at the same recorded source value. The comparison never interpolates. Select **Forward** or **Reverse** for a single leg. With two unambiguous matching traces the between-trace Δ uses the higher trace number minus the lower. Plateaus and repeated cycles have no automatic leg assignment. **Copy sweep readings** copies the displayed comparison in tab-separated SI units.
+- Use **A/B → Stats** on a Time trace for [interval statistics and photocurrent](INTERVAL_STATISTICS.md). Assign separate dark and light regions to measure the difference in mean current.
 - Overlapping lines can alternate colors along shared segments. This is a visual aid. For a precise comparison, hover over a legend entry or row to highlight its curve. While idle, click a curve or legend entry to select its row. Switching traces clears the previous A/B pair. The legend marks the pinned reference.
 - Pin a reference for the **vs** column or choose **Compare** and select two records. The difference count covers the initial active program and model. Device labels, identifiers, readings and live adjustments are outside that count. Compare Adaptive logic as text. Review partial metadata and check Details for events during acquisition.
 - Enable **A/B** and click two samples on the same trace. Each button shows the original one-based sample number, signed voltage and signed current, even on a reduced or logarithmic plot. Hover over the button for time and resistance. Click **A** or **B** to reposition that cursor, or focus the button and use **Left** and **Right** to step through samples in acquisition order. This also separates points at identical coordinates. A click on a different trace starts a new pair.
@@ -109,6 +122,18 @@ Automatic backup defaults to on. Stopped and failed runs with readings attempt a
 Open **Restore** while idle. Search by device or filename and filter by the saved date. The date comes from the CSV export time where available, otherwise from the file modification time. Missing or unusually long headers may leave summary fields unknown. Select a row to validate the file and preview its first nonempty trace. Files larger than 512 KiB require a separate preview request. A reduced preview shows at most 600 points. Preview leaves the trace list unchanged.
 
 Check up to 24 files to restore together. Changing the search, date or refreshing clears the selection. The engine reads the full files again. A missing or unreadable file blocks the batch before registration. Remove the affected file from the selection and retry. Review duplicates both within the batch and against open traces.
+
+### Experiment workspaces
+
+While idle, choose **Restore → Workspace → Save workspace…**. One `.hmwork` file holds every trace, including hidden and partial runs, full-precision samples, recorded timestamps, settings, warnings and events. It remembers names, colors, visibility, selection, comparison reference, plot views, point markers and the Time window. It includes the current next-run draft when the preview is ready. Temporary zoom and cursor positions are excluded.
+
+Choose **Open workspace…** to review the saved session. **Add to session** checks the complete file before adding independent copies. Existing traces stay in memory and are hidden on the plot unless you clear **Hide earlier traces**. Opening twice creates two sets of copies. Original records keep their own CSV and backup status.
+
+Your draft stays unchanged unless you select **Replace the current draft with the saved program**. This option checks the program with the current instrument profile before replacing edits. If validation fails, clear that option to open just the records and display settings. Review source and compliance before starting. Opening a file never connects a meter, changes wiring or starts output.
+
+Files can contain device names, comments and recorded instrument settings. Review those details before sharing. A workspace holds at most 128 traces, 5,000,000 readings and 512 MiB, with up to 2 MiB of layout and 16 MiB of combined trace metadata. Use CSV for larger sessions. Keep using the recovery controls for outstanding CSV or backup warnings.
+
+### Connection and save recovery
 
 After an interrupted link, check the output at the instrument immediately. A stopped record can take several polls to finish loading. If a trace remains incomplete, use **Retry stop and recover readings** before reconnecting. If only a backup remains, use Restore and **Keep copies**.
 
@@ -164,7 +189,7 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `preview`, `start`, `abort_start` | Validate a draft against the Python model and start or cancel a launch by ID |
 | `poll` | Read a bounded slice by run ID and zero-based offset |
 | `pause`, `resume`, `stop`, `range` | Request worker actions |
-| `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV in a private temporary directory. Reject an incorrect token, byte count or offset |
+| `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV or workspace in a private temporary directory. Reject an incorrect token, byte count or offset |
 | `sample_page` | Retrieve an idle imported or restored record as up to 32,768 little-endian binary64 triples encoded in Base64 |
 | `backup_summaries`, `backup_preview` | Read up to 24 backup summaries or validate and project one backup while idle. Neither operation creates traces. |
 | `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry. Restore accepts one `name` or up to 24 distinct `names` returned by `backups`. |
@@ -177,7 +202,9 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 
 The WebView sends files larger than 768 KiB in byte blocks. Import needs temporary space for the input file. A partially transferred trace stays out of the list until all rows pass length, order and finiteness checks. Large imports and backups keep their full stored records independently of the visible plot window.
 
-Native `export_stream` is available only through Save As. It sends zero or more frames containing the same request ID, a UTF-8 byte offset and a CSV chunk. The terminal reply contains either the total byte count or an error. Cancellation or an incomplete stream never counts as a saved file. The legacy single-reply export remains available for test clients.
+Native `export_stream` is available only through Save As. It sends zero or more frames containing the same request ID, a UTF-8 byte offset and a CSV or workspace chunk. The terminal reply contains either the total byte count or an error. Cancellation or an incomplete stream never counts as a saved file. The legacy single-reply export remains available for test clients.
+
+The workspace stream starts with a versioned layout record. Each trace uses checked measurement metadata followed by bounded pages of binary64 triples and original timestamps. A SHA-256 footer covers the exact preceding bytes. During import the engine checks the layout against the preview, page sizes, finite samples, counts, metadata and digest before registration. A checksum detects accidental corruption and provides no sender authentication.
 
 A poll returns up to 2,048 `[source, measured, elapsed]` triples in acquisition order, offset, count, planned total and state. Accept only contiguous slices and drain through the terminal count. Replaying a poll does not consume readings. The optional `pausedGaps` array lists the absolute zero-based right sample indices of intervals containing recorded pauses on that page. A boundary between pages belongs to the later page. Complete pause history arrives with the last slice. Polling continues during pause and when the plot is hidden. The worker never writes to the UI pipe in a sample callback. The timing simulator exercises this path with the plot visible, hidden and temporarily stalled.
 

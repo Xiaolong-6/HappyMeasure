@@ -123,7 +123,18 @@ function App() {
     [wide, expand] = useState(false);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.repeat) return;
+      if (e.defaultPrevented || e.isComposing) return;
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        if (!e.repeat && !b.modal && !b.busy) b.open("Quick commands");
+        return;
+      }
+      if (e.repeat) return;
       if (e.key === "Escape" && (b.active || b.starting) && !b.modal)
         void b.control("stop");
       if (e.key === "Escape" && !b.active && !b.starting && !b.modal)
@@ -131,7 +142,7 @@ function App() {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [b.active, b.starting, b.modal]);
+  }, [b.active, b.starting, b.modal, b.busy]);
   return (
     <div
       className={"app" + (b.settings.dark ? " dark" : "")}

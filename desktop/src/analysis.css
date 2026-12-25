@@ -1,0 +1,87 @@
+.analysisModes .seg {
+  flex: 0 0 282px;
+}
+.analysisModes select {
+  flex: 1 1 270px;
+  text-overflow: ellipsis;
+}
+.analysisMetrics {
+  margin: 0;
+  padding: var(--space-12) 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: var(--space-12);
+  background: var(--soft);
+  border-block: 1px solid var(--edge);
+}
+.analysisMetrics > div {
+  padding: 0 var(--space-16);
+  border-inline-end: 1px solid var(--edge);
+}
+.analysisMetrics > div:nth-child(4n) {
+  border: 0;
+}
+.analysisMetrics dt {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.analysisMetrics dd {
+  margin: var(--space-4) 0 0;
+  font: 550 var(--text-value) var(--mono);
+  overflow-wrap: anywhere;
+}
+.analysisMetrics > :first-child dd {
+  color: var(--green);
+}
+.analysisTable td,
+.analysisTable th {
+  text-align: right;
+  padding-inline: var(--space-8);
+}
+.analysisTable td {
+  height: var(--control-large);
+}
+.analysisTable tr > :first-child,
+.batchTable tr > :nth-child(2) {
+  text-align: left;
+}
+.analysisTable tbody tr:hover {
+  background: var(--tint);
+}
+.analysisTable button,
+.analysisChooser button,
+.analysisPager button {
+  height: var(--control-compact);
+  padding-inline: var(--space-8);
+}
+.analysisTable button {
+  color: var(--green);
+}
+.analysisPager button {
+  width: var(--control-compact);
+}
+.batchTable .check {
+  font-size: var(--text-caption);
+  height: var(--control-default);
+}
+.batchTable .check span {
+  max-width: 9em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (max-width: 950px) {
+  .batchTable .check span {
+    max-width: 6em;
+  }
+  .analysisTable td,
+  .analysisTable th {
+    padding-inline: var(--space-6);
+  }
+}
+.batchTable td > svg {
+  color: var(--error);
+  height: var(--text-value);
+  width: var(--text-value);
+  vertical-align: text-bottom;
+  margin-inline-start: var(--space-4);
+}

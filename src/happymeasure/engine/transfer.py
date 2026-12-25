@@ -66,10 +66,13 @@ class Upload:
         self.received += len(raw)
         return self.received
 
-    def finish(self) -> list[SweepResult]:
+    def complete_path(self) -> Path:
         if self.received != self.size or self.path.stat().st_size != self.size:
             raise ValueError("Incomplete CSV upload.")
-        return storage.read_csv(self.path)
+        return self.path
+
+    def finish(self) -> list[SweepResult]:
+        return storage.read_csv(self.complete_path())
 
 
 class CsvFrames:

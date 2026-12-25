@@ -1,4 +1,17 @@
-# HappyMeasure 1.2b34
+# HappyMeasure 1.2b35
+
+HappyMeasure can recover saved portions of interrupted Time runs and reopen experiment workspaces. Compare forward and reverse sweeps, measure dark and light current, inspect sampling gaps and export batch statistics. Press Ctrl+K to find a tool. New SMU file imports are for offline analysis only.
+
+## Analyze measured data
+
+- Use A/B on a Time record to inspect an inclusive interval. On current measurements, assign separate dark and light intervals to calculate photocurrent.
+- In Linear, open Shared X to compare the two legs of a return sweep. Read the signed reverse minus forward difference at matching source values or copy a table of the matching samples.
+- Open Analysis to review interval percentiles and locate unusually long gaps. A gap alone does not establish missing samples. Batch summary exports one row per selected trace or a full readings CSV.
+
+## Save a workspace or import a table
+
+- Restore → Workspace saves readings and plot choices in an .hmwork file. Preview before adding copies. Replacing the next program requires a separate choice. The instrument connection stays unchanged.
+- Restore → Instrument CSV maps columns and units from an external SMU table. The new import labels do not enable additional hardware drivers.
 
 ## Recover interrupted Time measurements
 

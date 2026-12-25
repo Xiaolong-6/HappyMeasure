@@ -145,6 +145,64 @@ function corresponding(s: Series, source: number) {
   return at;
 }
 
+export type SweepFilter = "Both" | "Forward" | "Reverse";
+type Leg = Exclude<SweepFilter, "Both">;
+
+// Source order is authoritative, even for partial and imported runs.
+// Cache only an append-only prefix per trace, never a copy of the points.
+type Geometry = { checked: number; sign: number; turn: number };
+const paths = new WeakMap<PlotTrace["points"], Geometry>();
+
+// Positive = index of a single turn, 0 = one way, -1 = ambiguous.
+export function sweepTurn(
+  trace: PlotTrace & { config?: { sweep_kind?: string } },
+) {
+  if (trace.config?.sweep_kind === "TIME") return -1;
+  const p = trace.points;
+  let path = paths.get(p);
+  if (!path || path.checked > p.length) {
+    path = { checked: 0, sign: 0, turn: 0 };
+    paths.set(p, path);
+  }
+  if (path.turn < 0 || path.checked === p.length) return path.turn;
+  const source = Array.isArray(p) ? null : p.source;
+  for (let i = Math.max(1, path.checked); i < p.length; i++) {
+    const a = source ? source[i - 1] : p.at(i - 1)![0];
+    const b = source ? source[i] : p.at(i)![0];
+    const sign = Math.sign(b - a);
+    if (
+      !Number.isFinite(a) ||
+      !Number.isFinite(b) ||
+      sameSource(a, b) ||
+      (path.turn && sign !== path.sign)
+    ) {
+      path.turn = -1;
+      break;
+    }
+    if (path.sign && sign !== path.sign) path.turn = i - 1;
+    path.sign = sign;
+  }
+  path.checked = p.length;
+  return path.turn;
+}
+
+// Each leg has its own searchable source grid. A single measured
+// turning point belongs to Forward only.
+function legs(s: Series) {
+  const turn = sweepTurn(s.trace);
+  if (turn < 0) return [];
+  if (!turn) return [s];
+  const split = turn + 1;
+  const part = (start: number, end?: number): Series => ({
+    ...s,
+    monotone: true,
+    start,
+    x: s.x.subarray(start, end),
+    y: s.y.subarray(start, end),
+  });
+  return [part(0, split), part(split)];
+}
+
 // A 25 mV grid need not share its midpoint with a 10 mV grid. Try a
 // bounded neighbourhood around the midpoint before showing unmatched rows.
 // Only use this for the first placement. Explicit picks always stay put.
@@ -152,8 +210,11 @@ export function initialComparison(
   series: Series[],
   centre: number,
   visible: (x: number, y: number) => boolean,
+  sweeps = false,
 ) {
-  const grids = series.filter((s) => s.monotone && s.x.length);
+  const grids = (sweeps ? series.flatMap(legs) : series).filter(
+    (s) => s.monotone && s.x.length,
+  );
   if (!grids.length) return;
   const s = grids.reduce((a, b) => (a.x.length <= b.x.length ? a : b));
   const mid = nearest(s.x, centre);
@@ -181,20 +242,29 @@ export function initialComparison(
   return best;
 }
 
-export function probeRows(series: Series[], anchor: ProbeAnchor, unit: string) {
-  return series.map((s) => {
+export function probeRows(
+  series: Series[],
+  anchor: ProbeAnchor,
+  unit: string,
+  filter?: SweepFilter,
+) {
+  function row(s: Series, leg?: Leg, missing?: string) {
     const t = s.trace;
-    const i =
-      t.id === anchor.id ? anchor.index - s.start : corresponding(s, anchor.x);
+    const i = missing
+      ? -1
+      : !leg && t.id === anchor.id
+        ? anchor.index - s.start
+        : corresponding(s, anchor.x);
     const y = s.y[i];
     const label =
-      i === -2
+      missing ??
+      (i === -2
         ? "Repeated X"
         : i < 0
           ? "No sample"
           : !Number.isFinite(y)
             ? "Undefined"
-            : null;
+            : null);
     const value = label
       ? null
       : s.view === "Log"
@@ -209,6 +279,65 @@ export function probeRows(series: Series[], anchor: ProbeAnchor, unit: string) {
       y,
       text: label ?? valueText(value!, unit, 9),
       value,
+      source: s.x[i],
+      leg,
+      change: null as number | null,
     };
+  }
+  return series.flatMap((s) => {
+    if (!filter || s.view !== "Linear") return [row(s)];
+    const [out, back] = legs(s);
+    if (!out) {
+      // Preserve the deliberately picked sample in Both. Never classify
+      // plateaus, multiple cycles or Time readbacks as a particular leg.
+      return [filter === "Both" ? row(s) : row(s, undefined, "Unclear leg")];
+    }
+    const a = row(out, "Forward");
+    if (filter === "Forward" || (!back && filter === "Both")) return [a];
+    if (!back) return [row(s, "Reverse", "No return")];
+    const b = row(back, "Reverse");
+    if (filter === "Reverse") return [b];
+    if (
+      a.value !== null &&
+      b.value !== null &&
+      sameSource(a.source, b.source) &&
+      Number.isFinite(b.value - a.value)
+    )
+      b.change = b.value - a.value;
+    return [a, b];
   });
+}
+
+// Tab-separated SI values. Keep both the selected X and the actual
+// recorded coordinate to expose numeric round-off at the matching limit.
+export function sweepTable(
+  rows: ReturnType<typeof probeRows>,
+  x: number,
+  unit: string,
+) {
+  const source = unit === "A" ? "V" : "A";
+  return [
+    [
+      "Trace",
+      "Leg",
+      "Sample",
+      "Selected (" + source + ")",
+      "Recorded (" + source + ")",
+      "Reading (" + unit + ")",
+      "Reverse - Forward (" + unit + ")",
+      "Status",
+    ],
+    ...rows.map((r) => [
+      r.no,
+      r.leg ?? "Unclassified",
+      r.index === undefined ? "" : r.index + 1,
+      x,
+      r.source,
+      r.value,
+      r.change,
+      r.value === null ? r.text : "",
+    ]),
+  ]
+    .map((cells) => cells.join("\t"))
+    .join("\n");
 }

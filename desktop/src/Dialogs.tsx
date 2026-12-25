@@ -11,9 +11,12 @@ import {
 import { Classic, Duplicates, Recovery } from "./DeskTools";
 import { Presets } from "./Presets";
 import { Restore } from "./Restore";
+import { ExperimentWorkspace } from "./ExperimentWorkspace";
 import { Settings, PlotOptions } from "./Settings";
 import { SessionLog } from "./SessionLog";
 import { pageIcon } from "./menuPages";
+import { Analysis } from "./Analysis";
+import { QuickCommands } from "./QuickCommands";
 import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { CompareSettings } from "./CompareSettings";
@@ -355,6 +358,12 @@ function Body({ b }: Props) {
   const patch = (u: Partial<typeof p>) =>
     b.setSettings((v) => ({ ...v, ...u }));
   switch (b.modal) {
+    case "Batch summary":
+      return <Analysis b={b} batch />;
+    case "Analysis":
+      return <Analysis b={b} />;
+    case "Quick commands":
+      return <QuickCommands b={b} />;
     case "Classic import":
       return <Classic b={b} />;
     case "Compare settings":
@@ -436,6 +445,8 @@ function Body({ b }: Props) {
       return <OutputWiring b={b} />;
     case "Presets":
       return <Presets b={b} />;
+    case "Experiment workspace":
+      return <ExperimentWorkspace b={b} />;
     case "Restore":
       return <Restore b={b} />;
     case "View data":
@@ -475,8 +486,11 @@ function Body({ b }: Props) {
 export function Dialogs({ b }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const hardware = b.modal === "Hardware" && !b.outputFault;
-  const Icon = pageIcon(b.modal);
-  const held = (hardware && b.busy) || b.updates.installing;
+  const page = b.modal === "Batch summary" ? "Analysis" : b.modal;
+  const Icon = pageIcon(page);
+  const held =
+    ((hardware || b.modal === "Experiment workspace") && b.busy) ||
+    b.updates.installing;
   const close = () =>
     held
       ? undefined
@@ -493,8 +507,8 @@ export function Dialogs({ b }: Props) {
   return (
     <dialog
       ref={ref}
-      aria-label={hardware ? "Instrument setup" : b.modal}
-      data-page={Icon ? b.modal : undefined}
+      aria-label={hardware ? "Instrument setup" : page}
+      data-page={Icon ? page : undefined}
       className={hardware ? "instrumentDialog" : ""}
       onCancel={(e) => {
         e.preventDefault();
@@ -512,7 +526,7 @@ export function Dialogs({ b }: Props) {
             ) : (
               <h2>
                 {Icon && <Icon aria-hidden="true" />}
-                {b.modal}
+                {page}
               </h2>
             )}
             <button

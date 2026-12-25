@@ -1,0 +1,52 @@
+header .quickTrigger {
+  padding: 0;
+  width: var(--control-default);
+  color: inherit;
+  flex: none;
+}
+dialog[data-page="Quick commands"] {
+  --sheet-width: 560px;
+}
+.quickCommands [cmdk-list] {
+  margin-block: var(--space-10);
+  overflow-y: auto;
+  max-height: calc(10 * var(--control-large));
+  scrollbar-width: thin;
+}
+.quickCommands [cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: var(--ink);
+  padding: var(--space-8) var(--space-10);
+  min-height: var(--control-large);
+  cursor: pointer;
+  font-weight: 580;
+  border-radius: var(--radius-control);
+}
+.quickCommands [cmdk-item] svg {
+  color: var(--teal);
+  width: 16px;
+  height: 16px;
+}
+.quickCommands [cmdk-item] small {
+  margin-left: auto;
+  font-weight: 450;
+  color: var(--muted);
+}
+.quickCommands [cmdk-item][data-selected="true"] {
+  color: var(--green);
+  background: var(--mint);
+}
+.quickCommands [cmdk-item][data-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+.quickCommands .deskNote {
+  text-align: right;
+}
+@media (max-height: 700px) {
+  .quickCommands [cmdk-list] {
+    max-height: calc(7 * var(--control-large));
+  }
+}
