@@ -21,7 +21,7 @@ import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
 import { CompareSettings } from "./CompareSettings";
 import { IntervalLocator } from "./IntervalLocator";
-import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
+import { canAdjustRange, rangeChoices, RangeControls } from "./CurrentRange";
 import { statusLabel, type Plan } from "./model";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -82,7 +82,7 @@ function Details({
         ? source(c) + " · " + bounds
         : source(c) + " → " + measure(c),
     ],
-    ["Compliance", limit],
+    [plan && !c.debug ? "Set compliance" : "Compliance", limit],
     ...(trace
       ? [
           ["Source column", sourceLabel(c, trace)],
@@ -332,7 +332,7 @@ function OutputWiring({ b }: Props) {
           <div className="row rangeRow">
             <RangeControls
               key={b.active}
-              lock={canLockRange(b)}
+              {...rangeChoices(b)}
               request={(change) => void b.control("range", change)}
             />
           </div>
@@ -422,8 +422,20 @@ function Body({ b }: Props) {
         <>
           <div className="warning">
             <AlertTriangle />
-            Starting will enable physical output. Verify the wiring, source and
-            compliance before continuing.
+            <strong>
+              {b.device?.model ? "Keithley " + b.device.model : b.device?.label}{" "}
+              · {c.mode === "VOLT" ? "Voltage → Current" : "Current → Voltage"}
+            </strong>
+            <div>
+              Starting will enable physical output. Verify wiring, source and
+              compliance.
+            </div>
+            {b.preview?.rangeCompliance != null && (
+              <div>
+                The fixed range lowers effective compliance to{" "}
+                <strong>{fmt(b.preview.rangeCompliance, measure(c))}</strong>.
+              </div>
+            )}
           </div>
           <Details c={c} plan={b.preview} />
           <div className="between">

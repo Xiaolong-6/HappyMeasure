@@ -398,7 +398,7 @@ def test_failed_range_command_invalidates_stale_fixed_range(serial_meter):
         raise TimeoutError("mock range timeout")
 
     meter.set_current_range = fail
-    config = replace(FAST, auto_measure_range=False, continuous_time=True)
+    config = replace(FAST, auto_measure_range=False, measure_range=0.001, continuous_time=True)
     result = SweepResult(config, [])
     with pytest.raises(RuntimeError, match="mock range timeout"):
         SweepRunner(meter).run(config, current_range_control=control, result_buffer=result)

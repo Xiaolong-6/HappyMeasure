@@ -28,6 +28,8 @@ The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same scrip
 
 Press **Ctrl+K** to find a tool. Open **Analysis** to inspect timing gaps with or without recorded pauses, export a table of forward and reverse sweep pairs, or compare batches. For photocurrent, use [A/B interval statistics](docs/INTERVAL_STATISTICS.md). Open **Restore → Workspace** to save readings and reopen a session. **Restore → Instrument CSV** imports mapped SMU columns for offline analysis.
 
+The development build recognizes eight [standard-series serial identities](docs/HARDWARE_DRY_RUN_GUIDE.md), including 2400-LV and 2425. Only MODEL 2401 and the simulator offer Fast and Custom. Each physical profile needs a separate bench check.
+
 **Before using hardware**, follow the [no-DUT guide](docs/HARDWARE_DRY_RUN_GUIDE.md). Choose the actual port, baud, terminals and sensing, then **Verify & continue**. Every physical run requires a separate output review. Pause can hold bias. Stop requests shutdown and may wait for instrument I/O. Verify output at the meter.
 
 The historical **v1.2b** MODEL 2401 check covered no-DUT communication, control and cleanup only. The current desktop and serial changes require fresh physical checks. See [validation status](docs/VALIDATION_STATUS.md) and the [hardware protocol](docs/HARDWARE_VALIDATION_PROTOCOL.md).
@@ -50,7 +52,7 @@ The Windows app now has a single React interface. The Python engine still owns a
 
 From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
 
-The [published 1.2b37 build](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b37) includes measurement and recovery fixes. The current development identity is **1.2b38**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+The [published 1.2b37 build](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b37) includes measurement and recovery fixes. The current development identity is **1.2b39**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

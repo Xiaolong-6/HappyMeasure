@@ -11,6 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 from keith_ivt.data.dataset_store import DatasetStore
+from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.data.exporters import write_csv_stream
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
@@ -87,6 +88,7 @@ class Session:
         self.target: tuple[str, ...] = ()
         self._fingerprint: bytes | None = None
         self.fast = False
+        self._model = ""
         self.runs: dict[str, Run] = {}
         self.latest: Run | None = None
         self.store = DatasetStore()
@@ -106,6 +108,7 @@ class Session:
         self.target = ()
         self._fingerprint = None
         self.fast = False
+        self._model = ""
         if meter is not None:
             try:
                 # A serial adapter can remain open after a downstream swap.
@@ -192,6 +195,7 @@ class Session:
                 serial.context_idn = idn
                 self._fingerprint = _session_fingerprint(idn)
                 self.fast = model == "2401"
+                self._model = model
                 label = f"Keithley {model} · {config.port}"
                 self.meter = serial
             except Exception:
@@ -201,7 +205,14 @@ class Session:
         self.latest = None
         self._reconnect_required = False
         self._removed_output_verified = True
-        reply = {"label": label, "debug": config.debug, "fast": self.fast}
+        reply: dict[str, Any] = {"label": label, "debug": config.debug, "fast": self.fast}
+        if self._model:
+            profile = PROFILES[self._model]
+            reply.update(
+                model=self._model,
+                currentRangesA=list(profile.amps),
+                voltageRangesV=list(profile.volts),
+            )
         if identity:
             reply["identityKey"] = identity
         return reply
@@ -214,7 +225,7 @@ class Session:
             supported, model = supported_2400_identity(idn)
             if not supported or _session_fingerprint(idn) != self._fingerprint:
                 raise ValueError("Instrument identity changed. Verify the selected instrument.")
-            if (model == "2401") != self.fast:
+            if model != self._model or (model == "2401") != self.fast:
                 raise ValueError("Instrument capabilities changed. Verify the selected instrument.")
             self._require_idle_output(meter)
         except Exception as exc:
@@ -223,10 +234,25 @@ class Session:
             self.target = ()
             self._fingerprint = None
             self.fast = False
+            self._model = ""
             try:
                 meter.close()
             finally:
                 raise RuntimeError(f"Instrument verification failed. {exc}") from exc
+
+    def _preview(self, config: SweepConfig) -> dict[str, Any]:
+        plan = preview(config)
+        # Match the saved, verified connection only. A preview never does I/O.
+        if self._model and self.target == _target(config):
+            peak = (
+                abs(config.constant_value)
+                if config.sweep_kind is SweepKind.CONSTANT_TIME
+                else max(abs(plan["min"]), abs(plan["max"]))
+            )
+            clamp = PROFILES[self._model].validate(self._model, config, peak)
+            if clamp is not None:
+                plan["rangeCompliance"] = clamp
+        return plan
 
     def _start(self, config: SweepConfig, msg: dict[str, Any]) -> dict[str, Any]:
         if not self.meter or self.target != _target(config):
@@ -238,7 +264,7 @@ class Session:
                 raise ValueError("Verify physical output OFF and reconnect after an error.")
         if (config.fast_acquisition or config.custom_acquisition) and not self.fast:
             raise ValueError("Fast and Custom require a validated MODEL 2401 or simulator.")
-        total = preview(config)["total"]
+        total = self._preview(config)["total"]
         if not config.debug:
             self._verify_before_start(self.meter)
         trace = self.store.add_result(SweepResult(config, storage.new_points()))
@@ -384,7 +410,7 @@ class Session:
             self._disconnect()
             return {}
         if op == "preview":
-            return preview(decode_config(msg["config"]))
+            return self._preview(decode_config(msg["config"]))
         if op == "start":
             launch_token = self._launch_id(msg) if "launchId" in msg else None
             if launch_token is not None and launch_token in self._launches:

@@ -1,6 +1,39 @@
-import type { Config, Connection } from "./model";
+import type { Config, Connection, RangeInfo } from "./model";
 
 export const baudRates = [9600, 19200, 38400, 57600];
+
+const simulatedRanges = Array.from({ length: 12 }, (_, i) =>
+  Number("1e" + (i - 12)),
+);
+
+// Serial capabilities belong to this verified session only. Never infer them
+// from a stored profile, the display name or a previously loaded trace.
+export function fixedRanges(device: Connection | undefined, unit: "A" | "V") {
+  if (!device || device.debug) return [];
+  const values = unit === "A" ? device.currentRangesA : device.voltageRangesV;
+  return Array.isArray(values)
+    ? values.filter((v) => Number.isFinite(v) && v > 0)
+    : [];
+}
+
+export function currentChoices(device?: Connection, range?: RangeInfo) {
+  const simulated = !!device?.debug;
+  const options = simulated
+    ? simulatedRanges
+    : fixedRanges(device, "A").filter((v) =>
+        range?.allowedRangesA === undefined
+          ? true
+          : Array.isArray(range.allowedRangesA) &&
+            range.allowedRangesA.includes(v),
+      );
+  const actual = range?.actual_range_A;
+  const lock = !!(
+    range?.telemetry &&
+    actual &&
+    (simulated || options.includes(actual))
+  );
+  return { options, lock, simulated };
+}
 
 // The saved choice is deliberately separate from presets, traces and drafts.
 // Copy only these fields out of storage, never a program or an output flag.

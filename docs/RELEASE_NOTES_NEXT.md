@@ -1,6 +1,6 @@
-# HappyMeasure 1.2b38 · development
+# HappyMeasure 1.2b39 · development
 
-Compare forward and reverse readings across a sweep and export the paired values as CSV. Time diagnostics count recorded pauses separately and let you exclude pause intervals from timing statistics. This build also improves compact layouts and checks release summaries before signing.
+Compare forward and reverse sweeps, export pairs and exclude pause intervals from timing statistics. Review the verified instrument and fixed-range limits before Start. Serial profiles add 2400-LV and 2425 with model-specific DC checks. Physical validation is pending. Fast and Custom still require MODEL 2401 or the simulator.
 
 ## Review a measurement
 
@@ -10,4 +10,4 @@ Compare forward and reverse readings across a sweep and export the paired values
 
 ## Compatibility
 
-This build keeps the existing measurement engine and instrument restrictions. For recovery limits see [Error recovery](ERROR_RECOVERY.md). For simulator and physical checks see [Validation status](VALIDATION_STATUS.md).
+Check the [model and ranges](HARDWARE_DRY_RUN_GUIDE.md) before applying settings from a different instrument. The 2430 profile requires DC mode. For recovery limits see [Error recovery](ERROR_RECOVERY.md). For simulator and physical checks see [Validation status](VALIDATION_STATUS.md).

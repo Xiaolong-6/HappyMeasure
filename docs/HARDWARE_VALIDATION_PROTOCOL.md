@@ -33,6 +33,10 @@ Example:
 
 Change all bench-specific values to the actual instrument configuration. The release block requires a MODEL 2401. The runner binds subsequent opens to the initial identification reply and requires OFF confirmation on each reopen and after each run. A mismatch or uncertain output aborts the remaining cases. Stop and check the front panel before reconnecting. The optional resistor test asks for separate confirmation and does not belong to a no-DUT acceptance record.
 
+Record each standard-series model separately. For the zero-volt Standard fixed check, use the model's lowest nominal current range and a 1 µA programmed limit. Standard Auto retains the 100 µA limit. The 2401-only Fast fixed check uses 100 µA for both range and limit. Record the actual settings with each case. The separate passive-load comparison remains restricted to 2401 and requires its own setup and confirmation.
+
+For model qualification, check the exact identity, both source directions, fixed and automatic ranges, protection readback and output cleanup on the intended firmware. For 2430 confirm the DC shape readback before enable and after a pre-enable pause. Use a simulated peer to reject unknown identities, unsupported DC combinations, invalid live range requests, a changed Lock readback and a non-DC shape. Do not exercise out-of-range commands on physical hardware.
+
 Keep the raw `summary.json`, IDN and trace files private. For a release record, match the version and commit in the report to the build, check that Standard and both Fast cases passed, review every warning and independently record OFF at the meter. Include pause/resume, Stop/restart and desktop reconnect results. Record a skipped or interrupted case as pending. Do not copy the IDN or a local path into a public report.
 
 Do not commit the physical serial number or local result-folder paths.

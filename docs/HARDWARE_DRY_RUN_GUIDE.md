@@ -1,6 +1,25 @@
 # First connection with no DUT
 
-Use this check before the first sourced run. The serial software recognizes Keithley models **2400, 2401, 2410, 2420, 2430 and 2440**. Recognition alone gives no evidence that a specific model, firmware or measurement mode has passed a bench test.
+Use this check before the first sourced run. The serial software recognizes Keithley models **2400, 2400-LV, 2401, 2410, 2420, 2425, 2430 and 2440**. Recognition alone gives no evidence that a specific model, firmware or measurement mode has passed a bench test.
+
+## Match the verified meter
+
+The engine uses the manufacturer and complete model field of the identification reply. Check the displayed model against the actual instrument. Stop if they differ. Unlisted suffixes and graphical-series instruments have no fallback profile. Selecting a port or importing a file cannot authorize hardware.
+
+These are nominal DC ranges used by the software. They describe the available scales, not recommended setpoints. The actual choice also depends on the other range and on compliance.
+
+| Model | Voltage ranges (V) | Current ranges (A) |
+| --- | --- | --- |
+| 2400 | 0.2, 2, 20, 200 | 1 µA, 10 µA, 100 µA, 1 mA, 10 mA, 100 mA, 1 A |
+| 2400-LV, 2401 | 0.2, 2, 20 | 1 µA, 10 µA, 100 µA, 1 mA, 10 mA, 100 mA, 1 A |
+| 2410 | 0.2, 2, 20, 1000 | 1 µA, 10 µA, 100 µA, 1 mA, 20 mA, 100 mA, 1 A |
+| 2420 | 0.2, 2, 20, 60 | 10 µA, 100 µA, 1 mA, 10 mA, 100 mA, 1 A, 3 A |
+| 2425, 2430 DC | 0.2, 2, 20, 100 | 10 µA, 100 µA, 1 mA, 10 mA, 100 mA, 1 A, 3 A |
+| 2440 | 0.2, 2, 10, 40 | 10 µA, 100 µA, 1 mA, 10 mA, 100 mA, 1 A, 5 A |
+
+The physical Time profile is Standard unless the meter identifies as MODEL 2401. The 2430 must report DC before enable. Pulse operation is unsupported.
+
+Use the [Series 2400 manual, tables 3-1 and 3-2](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf#page=60), [section 6](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf#page=110) and [section 18-62](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf#page=367). The software checks the DC setpoints, source range and programmed protection together. Duty cycle, sink operation, temperature, external energy, fixture ratings and interlocks need independent review. An accepted preview cannot establish safe operating conditions.
 
 ## Prepare the bench
 

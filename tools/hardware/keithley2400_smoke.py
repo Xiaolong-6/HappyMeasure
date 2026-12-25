@@ -21,8 +21,9 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeControl
+from keith_ivt.core.current_range import CurrentRangeControl
 from keith_ivt.drivers.base import instrument_model_from_idn, is_keithley_vendor
+from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.version import VERSION
 from keith_ivt.services.serial_safety import output_is_off
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
@@ -30,10 +31,15 @@ from keith_ivt.models import SenseMode, SweepConfig, SweepKind, SweepMode, Termi
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
 
-CURRENT_RANGE_A = 1e-6
+# The old 1 µA Standard range clamped a 2401 to about 1.05 µA. Preserve
+# that bound at 0 V even on meters whose first current range is 10 µA.
+STANDARD_FIXED_LIMIT_A = 1e-6
 SOURCE_RANGE_V = 0.2
 COMPLIANCE_A = 100e-6
-FAST_MEASURE_RANGE_A = 1e-3
+# The 2401 Fast and resistor checks cannot request a range higher than
+# the one containing the compliance setting (Series 2400 manual §18-62).
+FAST_MEASURE_RANGE_A = COMPLIANCE_A
+RESISTOR_RANGES_A = tuple(value for value in PROFILES["2401"].amps if value <= COMPLIANCE_A)
 FAST_DURATION_S = 2.0
 OVERFLOW_SENTINEL = 9.9e37
 
@@ -132,6 +138,7 @@ def make_cfg(
     interval: float,
     points: int,
     *,
+    model: str = "2401",
     autorange: bool = False,
     continuous: bool = False,
     constant_v: float = 0.0,
@@ -139,12 +146,14 @@ def make_cfg(
 ) -> SweepConfig:
     # Open-circuit smoke defaults to 0 V, 2-wire only; constant_v is only
     # non-zero for the explicit opt-in Level-1 resistor comparison.
+    fixed = PROFILES[model].amps[0] if measure_range is None else measure_range
+    limit = COMPLIANCE_A if constant_v else STANDARD_FIXED_LIMIT_A
     return SweepConfig(
         mode=SweepMode.VOLTAGE_SOURCE,
         start=0.0,
         stop=0.0,
         step=1.0,
-        compliance=COMPLIANCE_A,
+        compliance=COMPLIANCE_A if autorange else min(limit, fixed),
         nplc=nplc,
         delay_s=0.0,
         port=port,
@@ -161,7 +170,7 @@ def make_cfg(
         auto_source_range=False,
         auto_measure_range=autorange,
         source_range=SOURCE_RANGE_V,
-        measure_range=CURRENT_RANGE_A if measure_range is None else measure_range,
+        measure_range=fixed,
     )
 
 
@@ -176,12 +185,13 @@ def make_fast_cfg(
     measure_range: float | None = None,
 ) -> SweepConfig:
     """Build a Fast Constant-Time config for release validation (0 V default)."""
+    fixed = FAST_MEASURE_RANGE_A if measure_range is None else measure_range
     return SweepConfig(
         mode=SweepMode.VOLTAGE_SOURCE,
         start=0.0,
         stop=0.0,
         step=1.0,
-        compliance=COMPLIANCE_A,
+        compliance=COMPLIANCE_A if auto_measure_range else min(COMPLIANCE_A, fixed),
         nplc=0.1,
         delay_s=0.0,
         port=port,
@@ -198,7 +208,7 @@ def make_fast_cfg(
         auto_source_range=False,
         auto_measure_range=auto_measure_range,
         source_range=SOURCE_RANGE_V,
-        measure_range=FAST_MEASURE_RANGE_A if measure_range is None else measure_range,
+        measure_range=fixed,
         fast_acquisition=True,
     )
 
@@ -214,18 +224,17 @@ def is_overflow_reading(value: float) -> bool:
 
 
 def choose_measure_range(expected_A: float) -> float:
-    """Select a conservative fixed current range for an expected reading."""
+    """Aim for 5× headroom within the approved 2401 compliance range."""
 
     try:
-        target = abs(float(expected_A)) * 5.0
+        expected = float(expected_A)
     except (TypeError, ValueError):
         raise ValueError(f"Cannot choose a range for {expected_A!r}.") from None
-    if not math.isfinite(target):
+    if not math.isfinite(expected) or expected <= 0:
         raise ValueError(f"Cannot choose a range for {expected_A!r}.")
-    for range_A in CURRENT_RANGE_OPTIONS_A:
-        if range_A >= target:
-            return range_A
-    raise ValueError(f"No fixed current range covers {expected_A:.3g} A.")
+    check_resistor_compliance(expected)
+    target = min(5 * expected, COMPLIANCE_A)
+    return next(value for value in RESISTOR_RANGES_A if value >= target)
 
 
 def parse_resistor_ohms(raw: Any) -> float:
@@ -243,7 +252,7 @@ def parse_resistor_ohms(raw: Any) -> float:
 def check_resistor_compliance(expected_A: float) -> None:
     """Refuse a Level-1 run whose expected current approaches compliance."""
 
-    if not math.isfinite(expected_A) or expected_A >= COMPLIANCE_A * 0.9:
+    if not math.isfinite(expected_A) or not 0 < expected_A < COMPLIANCE_A * 0.9:
         raise RuntimeError(
             f"Refusing Level-1 run: expected {expected_A:.3g} A too close "
             f"to {COMPLIANCE_A:.3g} A compliance."
@@ -380,6 +389,18 @@ def require_fast_target(idn: str) -> None:
         raise RuntimeError("These Fast checks require an identified Keithley MODEL 2401.")
 
 
+def case_settings(cfg: SweepConfig) -> dict[str, Any]:
+    """Keep the programmed protection limit with the actual test selection."""
+    return {
+        "profile": "Fast" if cfg.fast_acquisition else "Standard",
+        "source_V": cfg.constant_value,
+        "source_range_V": cfg.source_range,
+        "compliance_A": cfg.compliance,
+        "auto_measure_range": cfg.auto_measure_range,
+        "measure_range_A": None if cfg.auto_measure_range else cfg.measure_range,
+    }
+
+
 def run_case(
     port: str,
     baud: int,
@@ -395,7 +416,7 @@ def run_case(
     def body() -> dict[str, Any]:
         if not expected_idn:
             raise RuntimeError("Missing initial instrument identity.")
-        if cfg.fast_acquisition:
+        if cfg.fast_acquisition or cfg.custom_acquisition or cfg.constant_value != 0:
             require_fast_target(expected_idn)
         with TracedKeithley(port=port, baud_rate=baud, expected_idn=expected_idn) as inst:
             idn = inst.context_idn
@@ -412,6 +433,7 @@ def run_case(
             # deltas below derive from integer-nanosecond stamps.
             return {
                 "idn": idn,
+                "settings": case_settings(cfg),
                 "points": result.points,
                 "warnings": list(result.warnings),
                 "starts": [stamp_ns * 1e-9 for stamp_ns in inst.read_starts_ns],
@@ -493,7 +515,7 @@ def add(checks: list[dict[str, str]], name: str, status: str, detail: str) -> No
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="HappyMeasure no-DUT Keithley 2400/2401 smoke/timing runner")
+    ap = argparse.ArgumentParser(description="HappyMeasure no-DUT Keithley 2400 series smoke/timing runner")
     ap.add_argument("--port", required=True, help="e.g. COM3")
     ap.add_argument("--baud", type=int, default=57600)
     ap.add_argument("--terminal", choices=["front", "rear"], default="rear")
@@ -510,7 +532,7 @@ def main() -> int:
     ap.add_argument(
         "--resistor-ohms",
         default=None,
-        help="optional Level-1 check against a known resistor, e.g. 10000; use 'ask' to prompt",
+        help="optional MODEL 2401 Level-1 check against a known resistor, e.g. 10000; use 'ask' to prompt",
     )
     ap.add_argument(
         "--resistor-tolerance",
@@ -519,6 +541,10 @@ def main() -> int:
         help="relative tolerance for the resistor comparison",
     )
     args = ap.parse_args()
+    if args.resistor_ohms is not None and (
+        not math.isfinite(args.resistor_tolerance) or args.resistor_tolerance < 0
+    ):
+        ap.error("--resistor-tolerance must be finite and nonnegative.")
 
     terminal = Terminal.FRONT if args.terminal == "front" else Terminal.REAR
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -543,7 +569,7 @@ def main() -> int:
         with runtime_log.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
 
-    print("\nHappyMeasure Keithley 2400/2401 NO-DUT hardware smoke")
+    print("\nHappyMeasure Keithley 2400 series NO-DUT hardware smoke")
     print("SAFETY: leave ALL analog terminals/test leads open for the 0 V tests.")
     if args.resistor_ohms is not None:
         print("A separate optional resistor check will request approval to apply 0.1 V.")
@@ -559,6 +585,9 @@ def main() -> int:
             if not idn:
                 raise RuntimeError("Missing instrument identity.")
             report["idn"] = idn
+            model = instrument_model_from_idn(idn)
+            report["model"] = model
+            standard = partial(make_cfg, model=model)
             if args.release or args.resistor_ohms is not None:
                 require_fast_target(idn)
             inst.output_off()
@@ -594,7 +623,7 @@ def main() -> int:
             )
 
         # B. Verify real source-delay state after configuration.
-        cfg0 = make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 3)
+        cfg0 = standard(args.port, args.baud, terminal, 0.1, 0.2, 3)
         with Keithley2400Serial(args.port, args.baud, expected_idn=idn) as inst:
             inst.reset()
             inst.configure_for_sweep(cfg0)
@@ -608,11 +637,12 @@ def main() -> int:
         # C. Basic 0 V finite read + output-off confirmation.
         zero = measure(
             args.port, args.baud,
-            make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 5),
+            standard(args.port, args.baud, terminal, 0.1, 0.2, 5),
             log,
             control=CurrentRangeControl(),
         )
         write_points(raw_dir / "zero_volt.csv", zero)
+        report["no_dut_standard"] = zero["settings"]
         finite = len(zero["points"]) == 5 and all(
             math.isfinite(p.source_value) and math.isfinite(p.measured_value) for p in zero["points"]
         )
@@ -647,7 +677,7 @@ def main() -> int:
             print(f"\n[TIMING] {label}: {points} points")
             data = measure(
                 args.port, args.baud,
-                make_cfg(args.port, args.baud, terminal, nplc, interval, points),
+                standard(args.port, args.baud, terminal, nplc, interval, points),
                 log,
                 control=CurrentRangeControl(),
             )
@@ -673,7 +703,7 @@ def main() -> int:
 
         paused = measure(
             args.port, args.baud,
-            make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 22),
+            standard(args.port, args.baud, terminal, 0.1, 0.2, 22),
             log,
             on_point=pause_cb,
             should_pause=pause_event.is_set,
@@ -695,7 +725,7 @@ def main() -> int:
 
         stopped = measure(
             args.port, args.baud,
-            make_cfg(args.port, args.baud, terminal, 0.1, 0.1, 100, continuous=True),
+            standard(args.port, args.baud, terminal, 0.1, 0.1, 100, continuous=True),
             log,
             on_point=stop_cb,
             should_stop=stop_event.is_set,
@@ -703,7 +733,7 @@ def main() -> int:
         )
         restarted = measure(
             args.port, args.baud,
-            make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 10),
+            standard(args.port, args.baud, terminal, 0.1, 0.2, 10),
             log,
             control=CurrentRangeControl(),
         )
@@ -730,7 +760,6 @@ def main() -> int:
                 "terminal": terminal.value,
                 "source_mode": "VOLTAGE_SOURCE",
                 "source_V": 0.0,
-                "compliance_A": COMPLIANCE_A,
                 "nplc": 0.1,
                 "sense": "TWO_WIRE",
             }
@@ -738,10 +767,11 @@ def main() -> int:
 
             std_release = measure(
                 args.port, args.baud,
-                make_cfg(args.port, args.baud, terminal, 0.1, 0.2, 10),
+                standard(args.port, args.baud, terminal, 0.1, 0.2, 10),
                 log,
                 control=CurrentRangeControl(),
             )
+            release_meta["standard"] = std_release["settings"]
             write_points(out / "standard.csv", std_release)
             std_summary = acquisition_summary(
                 "standard",
@@ -791,6 +821,7 @@ def main() -> int:
                     f"{json.dumps(summary, default=str)}; scpi={scpi_detail}",
                 )
                 fast_runs[name] = {
+                    "settings": data["settings"],
                     "summary": summary,
                     "scpi_ok": scpi_ok,
                     "scpi_detail": scpi_detail,
@@ -808,7 +839,6 @@ def main() -> int:
                 resistor_arg = input("Resistor value in ohms for the Level-1 check: ").strip()
             resistor_ohms = parse_resistor_ohms(resistor_arg)
             expected_a = 0.1 / resistor_ohms
-            check_resistor_compliance(expected_a)
             # Both runs share one conservative fixed range derived from the
             # expected current, so the comparison stays scientifically valid.
             resistor_range = choose_measure_range(expected_a)
@@ -820,7 +850,7 @@ def main() -> int:
                 raise RuntimeError("Resistor test cancelled.")
             std_r = measure(
                 args.port, args.baud,
-                make_cfg(
+                standard(
                     args.port, args.baud, terminal, 0.1, 0.2, 10,
                     constant_v=0.1, measure_range=resistor_range,
                 ),
@@ -855,6 +885,8 @@ def main() -> int:
                 "resistor_ohms": resistor_ohms,
                 "expected_A": expected_a,
                 "measure_range_A": resistor_range,
+                "standard": std_r["settings"],
+                "fast": fast_r["settings"],
                 "standard_median_A": std_med,
                 "fast_median_A": fast_med,
                 "standard_relative_error": _rel_err(std_med),
@@ -880,14 +912,14 @@ def main() -> int:
             ):
                 raise RuntimeError("Further no-DUT tests cancelled.")
 
-        # G. Full mode: confirm fixed-range fast path removes repeated range queries.
+        # G. Full mode: compare fixed and auto ranges on the Standard profile.
         if args.full:
             rr: dict[str, Any] = {}
             for auto in (False, True):
                 name = "auto" if auto else "fixed"
                 data = measure(
                     args.port, args.baud,
-                    make_cfg(args.port, args.baud, terminal, 0.1, 0.01, 30, autorange=auto),
+                    standard(args.port, args.baud, terminal, 0.1, 0.01, 30, autorange=auto),
                     log,
                     control=CurrentRangeControl(),
                 )
@@ -895,11 +927,15 @@ def main() -> int:
                     cmd in {":SENS:CURR:RANG:AUTO?", ":SENS:CURR:RANG?"}
                     for _t, cmd in data["commands"]
                 )
-                rr[name] = {"queries": queries, "timing": stats(name, 0.1, 0.01, data)}
+                rr[name] = {
+                    "settings": data["settings"],
+                    "queries": queries,
+                    "timing": stats(name, 0.1, 0.01, data),
+                }
             report["range"] = rr
             range_ok = rr["fixed"]["queries"] == 0 and rr["auto"]["queries"] > 0
             add(
-                checks, "Fixed-range fast path", "PASS" if range_ok else "WARN",
+                checks, "Standard range telemetry", "PASS" if range_ok else "WARN",
                 f"fixed_queries={rr['fixed']['queries']}, auto_queries={rr['auto']['queries']}",
             )
 
@@ -922,7 +958,7 @@ def main() -> int:
                 try:
                     pdata = measure(
                         args.port, args.baud,
-                        make_cfg(args.port, args.baud, terminal, 0.1, 0.5, 10, continuous=True),
+                        standard(args.port, args.baud, terminal, 0.1, 0.5, 10, continuous=True),
                         log,
                         should_stop=power_stop.is_set,
                         control=CurrentRangeControl(),

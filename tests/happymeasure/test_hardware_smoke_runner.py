@@ -139,6 +139,90 @@ def test_fast_and_standard_configs_are_safe_by_default() -> None:
     assert custom.constant_value == pytest.approx(0.1)
 
 
+@pytest.mark.parametrize(
+    "model, first",
+    [
+        ("2400", 1e-6),
+        ("2400-LV", 1e-6),
+        ("2401", 1e-6),
+        ("2410", 1e-6),
+        ("2420", 10e-6),
+        ("2425", 10e-6),
+        ("2430", 10e-6),
+        ("2440", 10e-6),
+    ],
+)
+def test_standard_smoke_uses_the_identified_model_range(model: str, first: float) -> None:
+    for auto in (False, True):
+        cfg = smoke.make_cfg(
+            "COM3", 57600, smoke.Terminal.REAR, 0.1, 0.2, 3, model=model, autorange=auto
+        )
+        assert not cfg.fast_acquisition and not cfg.custom_acquisition
+        assert cfg.output_off_after_run and cfg.constant_value == 0
+        assert cfg.measure_range == first
+        assert smoke.PROFILES[model].validate(model, cfg, 0.0) is None
+        assert smoke.case_settings(cfg) == {
+            "profile": "Standard",
+            "source_V": 0.0,
+            "source_range_V": 0.2,
+            "compliance_A": 100e-6 if auto else 1e-6,
+            "auto_measure_range": auto,
+            "measure_range_A": None if auto else first,
+        }
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_fast_smoke_obeys_the_2401_compliance_range(auto: bool) -> None:
+    cfg = smoke.make_fast_cfg("COM3", 57600, smoke.Terminal.REAR, auto_measure_range=auto)
+    assert cfg.fast_acquisition and cfg.measure_range == cfg.compliance == 100e-6
+    assert smoke.PROFILES["2401"].validate("2401", cfg, 0.0) is None
+    settings = smoke.case_settings(cfg)
+    assert settings["profile"] == "Fast" and settings["compliance_A"] == 100e-6
+    assert settings["measure_range_A"] == (None if auto else 100e-6)
+
+
+@pytest.mark.parametrize("expected, fixed", [(1e-12, 1e-6), (1e-6, 10e-6), (89e-6, 100e-6)])
+def test_resistor_ranges_are_real_and_preserve_protection(expected: float, fixed: float) -> None:
+    chosen = smoke.choose_measure_range(expected)
+    assert chosen == fixed
+    common = dict(
+        port="COM3", baud=57600, terminal=smoke.Terminal.REAR, constant_v=0.1, measure_range=chosen
+    )
+    for cfg in (
+        smoke.make_cfg(**common, nplc=0.1, interval=0.2, points=3),
+        smoke.make_fast_cfg(**common),
+    ):
+        assert smoke.PROFILES["2401"].validate("2401", cfg, 0.1) is None
+        assert expected < cfg.compliance == fixed <= 100e-6
+
+
+def test_only_2401_can_run_fast_or_resistor_cases(monkeypatch) -> None:
+    def reject_open(*args, **kwargs):
+        pytest.fail("A restricted case should fail before touching a serial port")
+
+    monkeypatch.setattr(smoke, "TracedKeithley", reject_open)
+    for cfg in (
+        smoke.make_cfg("COM3", 57600, smoke.Terminal.REAR, 0.1, 0.2, 3, constant_v=0.1),
+        smoke.make_fast_cfg("COM3", 57600, smoke.Terminal.REAR),
+    ):
+        with pytest.raises(RuntimeError, match="2401"):
+            smoke.run_case(
+                "COM3", 57600, cfg, lambda _: None, expected_idn="KEITHLEY,MODEL 2425,DEMO,1"
+            )
+
+
+@pytest.mark.parametrize("bad", ["inf", "nan", "-0.1"])
+def test_invalid_resistor_tolerance_is_refused_before_any_connection(monkeypatch, bad) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(SMOKE), "--port", "COM3", "--resistor-ohms", "10000", "--resistor-tolerance", bad],
+    )
+    with pytest.raises(SystemExit) as exc:
+        smoke.main()
+    assert exc.value.code == 2
+
+
 def test_resistor_range_selection_and_configs_avoid_overrange() -> None:
     assert smoke.choose_measure_range(10e-6) == pytest.approx(100e-6)
     assert smoke.choose_measure_range(0.1 / 1e6) == pytest.approx(1e-6)
@@ -171,6 +255,11 @@ def test_resistor_range_selection_and_configs_avoid_overrange() -> None:
 def test_resistor_validation_refuses_unsafe_or_invalid_values() -> None:
     with pytest.raises(RuntimeError, match="Refusing Level-1 run"):
         smoke.check_resistor_compliance(95e-6)
+    with pytest.raises(RuntimeError, match="Refusing Level-1 run"):
+        smoke.choose_measure_range(95e-6)
+    for bad_current in (0, -1, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            smoke.choose_measure_range(bad_current)
     smoke.check_resistor_compliance(10e-6)
 
     for bad in ("bad", "ask-me", None, float("nan"), float("inf"), 0.0, -100.0):

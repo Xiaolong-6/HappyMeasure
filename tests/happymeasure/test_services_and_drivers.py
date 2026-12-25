@@ -157,12 +157,13 @@ def test_keithley_driver_adapter_uses_serial_backend(monkeypatch):
     from keith_ivt.drivers import keithley2400_adapter as mod
     from keith_ivt.drivers.base import ConnectionProfile, MeasureMode, SourceMode
 
-    class FakeSerial:
+    from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+
+    class FakeSerial(Keithley2400Serial):
         instances = []
 
         def __init__(self, port, baud_rate):
-            self.port = port
-            self.baud_rate = baud_rate
+            super().__init__(port, baud_rate)
             self.config = None
             self.closed = False
             FakeSerial.instances.append(self)
@@ -173,8 +174,8 @@ def test_keithley_driver_adapter_uses_serial_backend(monkeypatch):
         def close(self):
             self.closed = True
 
-        def identify(self):
-            return "KEITHLEY,MODEL 2400,1,2"
+        def query(self, command):
+            return {"*IDN?": "KEITHLEY,MODEL 2400,1,2", ":OUTP?": "0"}[command]
 
         def reset(self):
             pass
@@ -205,7 +206,7 @@ def test_keithley_driver_adapter_uses_serial_backend(monkeypatch):
         nplc=1,
         autorange=False,
         source_range=0.01,
-        measure_range=10,
+        measure_range=20,
     )
     fake = FakeSerial.instances[-1]
     assert fake.config.port == "COM8"
@@ -216,10 +217,10 @@ def test_keithley_driver_adapter_uses_serial_backend(monkeypatch):
         compliance=3,
         nplc=1,
         autorange=True,
-        measure_range=10,
+        measure_range=20,
     )
     assert fake.config.auto_source_range and not fake.config.auto_measure_range
-    assert fake.config.measure_range == 10
+    assert fake.config.measure_range == 20
     drv.set_source(SourceMode.CURRENT, 1e-3)
     assert drv.read().measured_value == 2.0
     drv.output_on()

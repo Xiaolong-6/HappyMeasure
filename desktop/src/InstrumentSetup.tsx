@@ -296,6 +296,7 @@ export function InstrumentHeading({ b }: { b: Bench }) {
         <span>
           <CheckCircle2 />
           {b.device.debug ? "Simulator" : b.device.label}
+          {!b.device.debug && !b.device.fast && " · Standard only"}
         </span>
       ) : (
         <p>

@@ -231,10 +231,10 @@ export const rangeHelp = {
   lock: (available: boolean) =>
     hint(
       "Lock current range",
-      "Fix the measurement range at the last reported scale. The source and compliance settings stay unchanged.",
+      "Fix the range at the last reported scale. A fixed range can reduce the effective current limit.",
       available
         ? undefined
-        : "Requires a live range reading from the instrument.",
+        : "Requires an allowed range reported by live telemetry.",
     ),
   fixed: hint(
     "Fixed current range",
@@ -243,7 +243,7 @@ export const rangeHelp = {
   apply: (value: string) =>
     hint(
       "Apply range",
-      "Request the selected current measurement range for this run. A low range can cause an overrange reading.",
+      "Request the selected range for this run. A low range can reduce the effective current limit or cause an overrange reading.",
       value,
     ),
   stale: "The panel lost contact. Check the instrument and the main window.",

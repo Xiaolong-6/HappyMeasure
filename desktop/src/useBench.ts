@@ -107,12 +107,15 @@ export function useBench() {
   const [baseline, setBaseline] = useState<Config>(defaults);
   const [plan, setPlan] = useState<{
     forProgram: typeof program;
+    forDevice: typeof device;
     result: Plan;
   }>();
   const [programError, setProgramError] = useState("");
   const invalid = programError || labelError(labels);
   const preview =
-    !invalid && plan?.forProgram === program ? plan.result : undefined;
+    !invalid && plan?.forProgram === program && plan.forDevice === device
+      ? plan.result
+      : undefined;
   const [settings, setSettings] = useState(loadPreferences);
   const [runs, setRuns] = useState<Trace[]>([]);
   const [selected, select] = useState("");
@@ -478,7 +481,7 @@ export function useBench() {
     let alive = true;
     setPlan(undefined);
     setProgramError("");
-    if (active || !info.version || updates.installing) return;
+    if (active || !info.version || verifying || updates.installing) return;
     // The preview has no trace identity. Never send keystrokes to the planner.
     const config = normalize({ ...program, device_name: "", operator: "" });
     if (
@@ -513,7 +516,8 @@ export function useBench() {
       () =>
         call<Plan>("preview", { config })
           .then((result) => {
-            if (alive) setPlan({ forProgram: program, result });
+            if (alive)
+              setPlan({ forProgram: program, forDevice: device, result });
           })
           .catch((e) => {
             if (alive) setProgramError(e.message || String(e));
@@ -524,7 +528,7 @@ export function useBench() {
       alive = false;
       clearTimeout(id);
     };
-  }, [program, info, active, device, updates.installing]);
+  }, [program, info, active, device, verifying, updates.installing]);
 
   function trace(id: string, c: Config, total: number | null): Trace {
     const idx = autoId.current++;

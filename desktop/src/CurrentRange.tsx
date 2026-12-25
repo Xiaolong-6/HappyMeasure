@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { rangeHelp } from "./help/actions";
 import { tip } from "./help/tip";
 import { fmt } from "./model";
+import { currentChoices } from "./instrumentProfile";
 import type { Bench } from "./useBench";
 
 export function canAdjustRange({ active, current }: Bench) {
@@ -14,25 +15,33 @@ export function canAdjustRange({ active, current }: Bench) {
   );
 }
 
-export function canLockRange({ current }: Bench) {
-  return !!(current?.range?.telemetry && current.range.actual_range_A);
+export function rangeChoices({ current, device }: Bench) {
+  return currentChoices(device, current?.range);
 }
 
 type Request = { action: "auto" | "lock" } | { action: "fixed"; value: number };
-const options = Array.from({ length: 12 }, (_, i) => Number("1e" + (i - 12)));
 
 // Both views stage the selected scale locally until Apply. Only reports
 // from the engine change the actual range displayed on the meter.
 export function RangeControls({
   lock,
+  options,
+  simulated,
   request,
-}: {
-  lock: boolean;
+}: ReturnType<typeof currentChoices> & {
   request: (change: Request) => void;
 }) {
-  const [range, setRange] = useState(0.001);
+  const [staged, setRange] = useState(0.001);
+  const range = options.includes(staged) ? staged : undefined;
   return (
     <>
+      {!simulated && (
+        <small className="rangeAdvice">
+          {options.length
+            ? "A fixed range can lower compliance."
+            : "No fixed range available for this setup."}
+        </small>
+      )}
       <button
         className="outline"
         {...tip(rangeHelp.auto)}
@@ -51,9 +60,15 @@ export function RangeControls({
       <select
         {...tip(rangeHelp.fixed)}
         aria-label="Fixed current range"
-        value={range}
+        disabled={!options.length}
+        value={range ?? ""}
         onChange={(e) => setRange(+e.target.value)}
       >
+        {range === undefined && (
+          <option value="" disabled>
+            {options.length ? "Select" : "—"}
+          </option>
+        )}
         {options.map((value) => (
           <option key={value} value={value}>
             {fmt(value, "A")}
@@ -62,8 +77,17 @@ export function RangeControls({
       </select>
       <button
         className="outline"
-        {...tip(rangeHelp.apply(fmt(range, "A")))}
-        onClick={() => request({ action: "fixed", value: range })}
+        disabled={range === undefined}
+        {...tip(
+          rangeHelp.apply(
+            range === undefined
+              ? "Choose an available range."
+              : fmt(range, "A"),
+          ),
+        )}
+        onClick={() =>
+          range !== undefined && request({ action: "fixed", value: range })
+        }
       >
         Apply
       </button>
@@ -137,7 +161,7 @@ export function MeterRange({
           </div>
           <div className="row rangeRow">
             <RangeControls
-              lock={canLockRange(b)}
+              {...rangeChoices(b)}
               request={(change) => {
                 close();
                 void b.control("range", change);

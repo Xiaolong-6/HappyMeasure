@@ -241,6 +241,7 @@ class _FastMeter:
 
 def test_custom_source_write_each_sample_writes_exactly_once_per_sample() -> None:
     meter = Keithley2400Serial("COM_FAKE")
+    meter.context_idn = "KEITHLEY,MODEL 2401,SIM,1.0"
     meter.capabilities = DriverCapabilities(  # type: ignore[attr-defined]
         name="test", vendor="test", model_family="test", supports_fast_acquisition=True
     )

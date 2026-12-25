@@ -302,7 +302,7 @@ export async function reviewDesktop({
             },
           );
         });
-        if (state === "Review-output") {
+        if (state.startsWith("Review-output")) {
           const area = await view
             .locator("dialog[open] .content")
             .boundingBox();

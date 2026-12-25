@@ -30,7 +30,7 @@ def _make_profile() -> ConnectionProfile:
 
 
 def test_adapter_capabilities() -> None:
-    assert Keithley2400Driver.capabilities.name == "Keithley 2400/2401 serial"
+    assert Keithley2400Driver.capabilities.name == "Keithley 2400 series serial"
     assert Keithley2400Driver.capabilities.supports_front_rear is True
     assert Keithley2400Driver.capabilities.supports_4wire is True
     assert Keithley2400Driver.capabilities.supports_cv is False
@@ -109,6 +109,9 @@ def test_adapter_set_source() -> None:
     drv = Keithley2400Driver()
     mock_driver = MagicMock()
     drv._driver = mock_driver
+    mock_driver.context_idn = "KEITHLEY,MODEL 2400,TEST,1.0"
+    mock_driver.query.return_value = "0"
+    drv.configure_source_measure(SourceMode.VOLTAGE, MeasureMode.CURRENT, 0.001, 1.0)
     drv.set_source(SourceMode.VOLTAGE, 2.5)
     mock_driver.set_source.assert_called_once_with("VOLT", 2.5)
 
@@ -128,6 +131,10 @@ def test_adapter_output_on_off() -> None:
     drv = Keithley2400Driver()
     mock_driver = MagicMock()
     drv._driver = mock_driver
+    mock_driver.context_idn = "KEITHLEY,MODEL 2400,TEST,1.0"
+    mock_driver.query.return_value = "0"
+    drv.configure_source_measure(SourceMode.VOLTAGE, MeasureMode.CURRENT, 0.001, 1.0)
+    drv.set_source(SourceMode.VOLTAGE, 0.1)
     drv.output_on()
     mock_driver.output_on.assert_called_once()
     drv.output_off()
@@ -137,6 +144,7 @@ def test_adapter_output_on_off() -> None:
 def test_adapter_identify() -> None:
     drv = Keithley2400Driver()
     mock_driver = MagicMock()
+    mock_driver.context_idn = None
     mock_driver.identify.return_value = "KEITHLEY,2400,0.1"
     drv._driver = mock_driver
     assert drv.identify() == "KEITHLEY,2400,0.1"

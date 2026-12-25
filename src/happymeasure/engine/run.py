@@ -14,6 +14,7 @@ from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeCo
 from keith_ivt.core.sweep_runner import ReadingProgress, skip_warnings
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.base import SourceMeter
+from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
 from keith_ivt.models import SweepKind
 from keith_ivt.services.hardware_preflight import _output_is_off
@@ -59,6 +60,7 @@ class Run:
         self.backup_error = ""
         self._finishing = False
         self.control: CurrentRangeControl | None = None
+        self._ranges = CURRENT_RANGE_OPTIONS_A
         self._stop = threading.Event()
         self._pause = threading.Event()
         self._paused = threading.Event()
@@ -70,6 +72,13 @@ class Run:
         require_measurement(self.result.config)
         if self.result.config.measure_scpi == "CURR":
             self.control = CurrentRangeControl()
+            if isinstance(meter, Keithley2400Serial):
+                profile = PROFILES.get(meter.dc_model)
+                self._ranges = (
+                    profile.measurement_ranges(True, self.result.config.compliance)
+                    if profile
+                    else ()
+                )
         if self.auto_backup and self.result.config.sweep_kind is SweepKind.CONSTANT_TIME:
             self.checkpoint = Checkpoint()
         self._readings = ReadingProgress()
@@ -321,9 +330,17 @@ class Run:
         telemetry = resolve_time_acquisition(self.result.config).range_telemetry
         if action == "auto":
             self.control.request_autorange(True, after_points=count)
-        elif action == "fixed" and message.get("value") in CURRENT_RANGE_OPTIONS_A:
+        elif (
+            action == "fixed"
+            and type(message.get("value")) in (float, int)
+            and message["value"] in self._ranges
+        ):
             self.control.request_fixed_range(message["value"], after_points=count)
-        elif action == "lock" and telemetry and self.control.snapshot().actual_range_A is not None:
+        elif (
+            action == "lock"
+            and telemetry
+            and self.control.snapshot().actual_range_A in self._ranges
+        ):
             self.control.request_lock_current(after_points=count)
         else:
             raise ValueError("Invalid range command or no live telemetry.")
@@ -386,6 +403,8 @@ class Run:
         if self.control is not None:
             current = asdict(self.control.snapshot())
             current["telemetry"] = resolve_time_acquisition(self.result.config).range_telemetry
+            if not self.result.config.debug:
+                current["allowedRangesA"] = list(self._ranges)
         if live is not None:
             for warning in skip_warnings(live.overflow, live.invalid):
                 if warning not in warnings:

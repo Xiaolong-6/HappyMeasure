@@ -50,6 +50,10 @@ When plots are visible, the normal meter at 1200 px and above shows **V / I** fo
 
 For continuous readings at a constant setpoint, choose **Time → Run until stopped**. The duration field becomes inactive and the plan shows **Until stopped**. This is an active measurement with the usual output review, compliance and shutdown checks. Stop requests output off. There is no separate manual output control.
 
+**After Verify**, hover over a range field in **Ranges & timing** for the [identified model's nominal ranges](HARDWARE_DRY_RUN_GUIDE.md). The engine checks the entire program again on Start, including Adaptive extrema. A range that worked with a different instrument may be unavailable. Correct the setting or choose Auto. Stored traces and presets keep their original values.
+
+**Review output** identifies the meter, source direction and programmed compliance. A smaller fixed measurement range can clamp output below the requested limit. The review shows this lower range limit. Switching to Auto or a wider range later can remove that clamp. Choose a programmed limit that protects the load independently of the range. The fixed current menu on either display uses the meter and active compliance. Lock requires a valid reported range, which is checked again when the request is applied.
+
 Standard and Custom Time use a scheduled interval. Fast reads as quickly as the instrument and host allow. Fast and Custom are restricted to the simulator or an identified MODEL 2401. In measurement-only read mode, including Fast, the source column comes from the commanded setting. The serial driver checks the programmed protection limit and the instrument error queue before enabling output. A failed check blocks output. A matching limit cannot establish whether the instrument reached compliance during a reading.
 
 Scheduled Time includes a sample at zero and the last whole interval within the duration. For example, 840 s at 35 ms gives 24,001 scheduled readings. If the interval exceeds the duration, the plan contains one sample. Output need not remain on until the end of the scheduling window. Instrument latency and pauses can shift actual readings.

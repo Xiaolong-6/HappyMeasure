@@ -24,6 +24,7 @@ export async function inspectConnections(browser, url, capture, visual) {
   let failure = "";
   let outputAlert = "";
   let key = identity;
+  let serialModel = "2401";
   page.on("pageerror", (e) => unexpected.push(e.message));
   await page.exposeFunction("__hmTestExchange", (req) => {
     requests.push(req);
@@ -35,13 +36,23 @@ export async function inspectConnections(browser, url, capture, visual) {
       case "ports":
         return ok({ ports });
       case "preview": {
-        const values = Array.from({ length: 86 }, (_, i) => (i - 20) / 100);
+        const c = req.config;
+        const fixed = !c.debug && !c.auto_measure_range;
+        if (fixed && serialModel === "2425" && c.measure_range === 1e-6)
+          return error("Keithley 2425 fixed measure range unavailable.");
+        const values =
+          c.mode === "CURR"
+            ? Array.from({ length: 51 }, (_, i) => i / 1e6)
+            : Array.from({ length: 86 }, (_, i) => (i - 20) / 100);
         return ok({
           total: values.length,
           values,
-          min: -0.2,
-          max: 0.65,
-          last: 0.65,
+          min: values[0],
+          max: values.at(-1),
+          last: values.at(-1),
+          ...(fixed && c.measure_range === 1e-4
+            ? { rangeCompliance: 105e-6 }
+            : {}),
         });
       }
       case "connect":
@@ -49,9 +60,14 @@ export async function inspectConnections(browser, url, capture, visual) {
           return ok({ label: model, debug: true, fast: true });
         if (failure) return error(failure);
         return ok({
-          label: "Keithley 2401 · COM3",
+          label: "Keithley " + serialModel + " · COM3",
+          model: serialModel,
           debug: false,
-          fast: true,
+          fast: serialModel === "2401",
+          ...(serialModel === "2425" && {
+            currentRangesA: [1e-5, 1e-4, 1e-3, 0.01, 0.1, 1, 3],
+            voltageRangesV: [0.2, 2, 20, 100],
+          }),
           identityKey: key,
         });
       case "start":
@@ -169,6 +185,7 @@ export async function inspectConnections(browser, url, capture, visual) {
     await start.click();
     await button("Enable output and start").waitFor();
     assert.match(await dialog.innerText(), /COM3.*38400/);
+    assert.match(await dialog.innerText(), /Keithley 2401.*Voltage → Current/);
     assert.match(await dialog.innerText(), /Front.*4-wire/);
     if (visual) await capture(page, "Review-output");
     await button("Cancel").click();
@@ -276,6 +293,69 @@ export async function inspectConnections(browser, url, capture, visual) {
     await restart();
     await unverified();
     assert.deepEqual(attempts(), []);
+
+    // Same port, new meter. Only manual verification can authorize startup.
+    // The preview and capability hints must follow the verified connection.
+    serialModel = "2425";
+    key = "ef".repeat(32);
+    await automatic.check();
+    await verify.click();
+    await ready();
+    assert.doesNotMatch(await saved(), /currentRangesA|voltageRangesV|2425/);
+    await restart();
+    assert.equal((await ready()).expectedIdentity, key);
+    assert.ok(
+      requests.findLastIndex((r) => r.op === "preview") >
+        requests.findLastIndex((r) => r.op === "connect"),
+      "Automatic verification reused an offline preview",
+    );
+    assert.match(await instrument.innerText(), /2425.*COM3/);
+    await instrument.click();
+    await dialog.getByText(/Standard only/).waitFor();
+    if (visual) await capture(page, "Standard-Only");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    const editor = page.locator(".editor");
+    const mode = (name) => editor.getByRole("button", { name, exact: true });
+    await mode("Time").click();
+    assert.ok(await mode("Fast").isDisabled());
+    assert.ok(await mode("Custom").isDisabled());
+    assert.ok(await mode("Standard").isEnabled());
+    await mode("Step").click();
+    await editor.getByLabel("Source → Measure").selectOption("CURR");
+    await start.click();
+    await button("Enable output and start").waitFor();
+    assert.match(await dialog.innerText(), /Keithley 2425.*Current → Voltage/);
+    await button("Cancel").click();
+    await editor.getByLabel("Source → Measure").selectOption("VOLT");
+    await editor.locator("summary").filter({ hasText: "Ranges" }).click();
+    await editor.getByLabel("Auto measure", { exact: true }).uncheck();
+    const readRange = editor.getByLabel("Measure range", { exact: true });
+    await readRange.fill("1 µA");
+    await editor.getByText(/2425 fixed measure range unavailable/).waitFor();
+    assert.ok(await start.isDisabled());
+    await readRange.fill("100 µA");
+    await page.locator("footer .start:enabled").waitFor();
+    await page.mouse.move(1, 1);
+    await readRange.hover();
+    await page
+      .getByRole("tooltip")
+      .filter({ hasText: "10 µA, 100 µA" })
+      .waitFor();
+    await start.click();
+    await button("Enable output and start").waitFor();
+    const confirmation = await dialog.innerText();
+    assert.match(confirmation, /Keithley 2425.*Voltage → Current/);
+    assert.match(confirmation, /effective compliance to 105 µA/);
+    assert.match(confirmation, /Set compliance\s+1 mA/);
+    if (visual) await capture(page, "Review-output-2425");
+    await button("Cancel").click();
+    assert.ok(!requests.some((r) => r.op === "start"));
+    await instrument.click();
+    await button("Disconnect").click();
+    await button("Disconnect").waitFor({ state: "hidden" });
+    await restart();
+    await unverified();
     await button(/Use simulator/i).click();
     assert.ok((await ready()).config.debug);
     await restart();
@@ -283,7 +363,7 @@ export async function inspectConnections(browser, url, capture, visual) {
     assert.match(await instrument.innerText(), /Simulator/i);
     assert.deepEqual(unexpected, []);
     console.log(
-      "HM_CONNECTIONS_OK first use, consent, identity, missing port, output review, disconnect and simulator",
+      "HM_CONNECTIONS_OK first use, consent, identity, missing port, output review, 2425 limits, disconnect and simulator",
     );
   } finally {
     await context.close();

@@ -7,6 +7,8 @@ import {
   routing,
   disarm,
   storeProfile,
+  currentChoices,
+  fixedRanges,
 } from "../src/instrumentProfile.ts";
 
 const serial = {
@@ -24,6 +26,62 @@ const reply = {
   identityKey: "a2".repeat(32),
 };
 const approved = verifiedProfile(serial, reply, true);
+
+test("Model scales exist only for the verified session and follow live restrictions", () => {
+  const peer = {
+    ...reply,
+    model: "2425",
+    fast: false,
+    currentRangesA: [1e-5, 1e-4, 1e-3, 0.01, 0.1, 1, 3],
+    voltageRangesV: [0.2, 2, 20, 100],
+  };
+  const observed = { telemetry: true, actual_range_A: 0.001 };
+  const allowed = { ...observed, allowedRangesA: [1e-5, 1e-4] };
+  assert.deepEqual(verifiedProfile(serial, peer, true), approved);
+  assert.deepEqual(fixedRanges(peer, "V"), peer.voltageRangesV);
+  assert.deepEqual(currentChoices(peer, observed).options, peer.currentRangesA);
+  assert.equal(currentChoices(peer, observed).lock, true);
+  assert.equal(
+    currentChoices(peer, { ...observed, telemetry: false }).lock,
+    false,
+  );
+  assert.deepEqual(
+    currentChoices(peer, allowed).options,
+    allowed.allowedRangesA,
+  );
+  assert.equal(currentChoices(peer, allowed).lock, false);
+  assert.equal(
+    currentChoices(peer, { ...allowed, actual_range_A: 1e-4 }).lock,
+    true,
+  );
+  assert.deepEqual(
+    currentChoices(peer, { ...allowed, allowedRangesA: [] }).options,
+    [],
+  );
+  assert.deepEqual(
+    currentChoices(peer, { ...allowed, allowedRangesA: [1e-12] }).options,
+    [],
+  );
+  for (const missing of [
+    undefined,
+    reply,
+    { ...peer, currentRangesA: [0, NaN, -1, "1"] },
+  ]) {
+    assert.deepEqual(currentChoices(missing, observed).options, []);
+    assert.equal(currentChoices(missing, observed).lock, false);
+  }
+});
+
+test("Simulator keeps the original fixed range menu and live telemetry lock", () => {
+  const choices = currentChoices(
+    { debug: true },
+    { telemetry: true, actual_range_A: 1e-12 },
+  );
+  assert.equal(choices.lock, true);
+  assert.equal(choices.options.length, 12);
+  assert.equal(choices.options[0], 1e-12);
+  assert.equal(choices.options.at(-1), 0.1);
+});
 
 test("A saved connection cannot restore the measurement program or bypass output review", () => {
   const edited = {

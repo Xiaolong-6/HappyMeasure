@@ -69,7 +69,7 @@ class SweepConfig:
     debug_model: str = "Linear resistor 10 kΩ"
 
     # Constant-Time acquisition profile. Standard preserves historical behavior;
-    # Fast applies the benchmark-backed 2400/2401 host-query preset; Custom
+    # Fast applies the benchmark-backed 2401 host-query preset; Custom
     # exposes each instrument/data-transfer knob separately.
     fast_acquisition: bool = False
     custom_acquisition: bool = False

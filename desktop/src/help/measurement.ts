@@ -1,4 +1,11 @@
-import type { Config } from "../model";
+import {
+  fmt,
+  measure,
+  source as sourceUnit,
+  type Config,
+  type Connection,
+} from "../model.ts";
+import { fixedRanges } from "../instrumentProfile.ts";
 import { hint, type Tip } from "./tip.ts";
 
 // Explanations for the current editor only. Never infer that a requested
@@ -169,9 +176,20 @@ export function durationHelp(c: Config) {
       );
 }
 
-export function rangeHelp(c: Config) {
+export function rangeHelp(c: Config, device?: Connection) {
   const source = c.mode === "VOLT" ? "voltage" : "current";
   const measured = c.mode === "VOLT" ? "current" : "voltage";
+  function scales(unit: "A" | "V", auto: boolean, field: string) {
+    const values = fixedRanges(device, unit);
+    const advice = auto
+      ? "Turn off Auto " + field + " to enter a fixed range."
+      : "";
+    if (!device || device.debug) return advice || undefined;
+    const list = values.length
+      ? "Model scales · " + values.map((value) => fmt(value, unit)).join(", ")
+      : "Fixed scales unavailable for this instrument.";
+    return [advice, list].filter(Boolean).join(" ");
+  }
   const changes =
     c.mode === "CURR"
       ? "Applies when measuring current only."
@@ -182,18 +200,14 @@ export function rangeHelp(c: Config) {
     source: hint(
       "Source range",
       "Choose a fixed " + source + " range that covers every setpoint.",
-      c.auto_source_range
-        ? "Turn off Auto source to enter a fixed range."
-        : undefined,
+      scales(sourceUnit(c), c.auto_source_range, "source"),
     ),
     measure: hint(
       "Measure range",
       "Choose a fixed " +
         measured +
-        " range that covers the expected response. A smaller range can improve resolution but may overload.",
-      c.auto_measure_range
-        ? "Turn off Auto measure to enter a fixed range."
-        : undefined,
+        " range that covers the expected response. Compliance limits your choices. A low range can reduce the effective limit or cause an overload.",
+      scales(measure(c), c.auto_measure_range, "measure"),
     ),
     delay: hint(
       "Software delay",

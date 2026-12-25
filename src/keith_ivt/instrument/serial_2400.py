@@ -14,6 +14,7 @@ from keith_ivt.drivers.base import (
     instrument_model_from_idn,
     is_keithley_vendor,
 )
+from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.services.serial_safety import (
     SerialCancelled,
@@ -241,6 +242,27 @@ class Keithley2400Serial(SourceMeter):
             self.context_idn = idn
         return idn
 
+    @property
+    def dc_model(self) -> str:
+        # A later identity reply cannot silently rebind a verified connection.
+        return instrument_model_from_idn(self.context_idn or "")
+
+    def validate_dc_plan(self, config: SweepConfig, peak: float) -> None:
+        model = self.dc_model
+        if model not in PROFILES:
+            raise ValueError("Identify a supported Keithley before starting a DC program.")
+        PROFILES[model].validate(model, config, peak)
+
+    def validate_live_range(self, value: float, compliance: float) -> None:
+        model = self.dc_model
+        profile = PROFILES.get(model)
+        if not profile or value not in profile.measurement_ranges(True, compliance):
+            raise ValueError("Current range unavailable for this model and compliance.")
+
+    def _verify_dc(self) -> None:
+        if self.dc_model == "2430" and self.query(":SOUR:FUNC:SHAP?").upper() != "DC":
+            raise RuntimeError("Keithley 2430 DC mode unconfirmed. Pulse mode is unsupported.")
+
     def verify_idle_target(self) -> None:
         """Only for a previously verified idle handle, never ahead of emergency OFF."""
         expected = self.context_idn
@@ -366,6 +388,7 @@ class Keithley2400Serial(SourceMeter):
             if self._output_started:
                 self.check_run_status()
             return
+        self._verify_dc()
         self._verify_protection(*protection)
         self._enable_ready = True
 
@@ -413,6 +436,7 @@ class Keithley2400Serial(SourceMeter):
             float(actual), self._cached_source_value, rel_tol=5e-7
         ):
             raise RuntimeError("Initial source setpoint changed during pause.")
+        self._verify_dc()
         self._verify_protection(config.measure_scpi, config.compliance)
         self._enable_ready = True
 

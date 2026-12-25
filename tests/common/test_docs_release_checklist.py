@@ -169,4 +169,4 @@ def test_readme_references_all_release_screenshots() -> None:
 
 def test_first_connection_guide_matches_recognized_models() -> None:
     guide = _read(DOCS / "HARDWARE_DRY_RUN_GUIDE.md")
-    assert set(re.findall(r"\b24\d{2}\b", guide)) == SUPPORTED_2400_MODELS
+    assert set(re.findall(r"\b24\d{2}(?:-LV)?\b", guide)) == SUPPORTED_2400_MODELS

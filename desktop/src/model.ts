@@ -54,9 +54,13 @@ export type Connection = {
   debug: boolean;
   fast: boolean;
   identityKey?: string;
+  model?: string;
+  currentRangesA?: number[];
+  voltageRangesV?: number[];
 };
 export type Plan = {
   total: number | null;
+  rangeCompliance?: number;
   lastScheduledS?: number;
   values: number[];
   positions?: number[];
@@ -79,6 +83,7 @@ export type PauseEvent = { start_s: number; end_s: number };
 export type RangeInfo = {
   autorange: boolean | null;
   actual_range_A: number | null;
+  allowedRangesA?: number[];
   telemetry: boolean;
   provenance?: "telemetry" | "cached" | "configured" | "unknown";
   warning?: string;

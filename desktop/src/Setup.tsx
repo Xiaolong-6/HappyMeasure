@@ -442,8 +442,8 @@ function Reverse({ c, patch }: Edit) {
   );
 }
 
-function Ranges({ c, patch }: Edit) {
-  const ranges = rangeHelp(c);
+function Ranges({ c, patch, device }: Edit & Pick<Bench, "device">) {
+  const ranges = rangeHelp(c, device);
   return (
     <details className="options">
       <summary {...tip(setupHelp.ranges)}>
@@ -794,7 +794,7 @@ export function Setup({
             )}
             <Preview key={c.sweep_kind} b={b} />
           </section>
-          <Ranges c={c} patch={patch} />
+          <Ranges c={c} patch={patch} device={b.device} />
           <RunLabels c={draft} patch={patch} />
         </fieldset>
       </div>

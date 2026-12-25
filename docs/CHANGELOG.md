@@ -2,6 +2,12 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
+## 1.2b39 (development)
+
+- Recognize exact Keithley 2400-LV and 2425 identities alongside the existing six serial models. Check model-specific DC combinations, fixed ranges and compliance before starting. Check DC mode on 2430.
+- Show the verified model and any lower fixed-range limit at output review. Restrict live choices on both displays to the connected profile and active compliance.
+- Record model-specific settings in the hardware check. Physical validation remains pending. Fast and Custom remain restricted to MODEL 2401 and the simulator.
+
 ## 1.2b38 (development)
 
 - Compare complete forward and reverse sweeps, including matching cycles. Copy all rows or export SI values and sample indices as CSV. Keep unmatched readings visible.

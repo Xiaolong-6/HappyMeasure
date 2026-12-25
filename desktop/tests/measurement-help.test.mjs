@@ -63,6 +63,30 @@ test("help follows source direction and keeps draft units precise", () => {
   assert.match(current.discard.detail, /measuring current only/);
 });
 
+test("Fixed range hints distinguish physical scales and source directions", () => {
+  const peer = {
+    debug: false,
+    model: "2425",
+    currentRangesA: [10e-6, 1e-3, 3],
+    voltageRangesV: [0.2, 2, 100],
+  };
+  const voltage = rangeHelp(defaults, peer);
+  assert.match(voltage.source.detail, /Auto source.*200 mV, 2 V, 100 V/);
+  assert.match(voltage.measure.detail, /Auto measure.*10 µA, 1 mA, 3 A/);
+  const current = rangeHelp(
+    { ...defaults, mode: "CURR", auto_measure_range: false },
+    peer,
+  );
+  assert.match(current.source.detail, /10 µA, 1 mA, 3 A/);
+  assert.match(current.measure.detail, /200 mV, 2 V, 100 V/);
+  assert.doesNotMatch(current.measure.detail, /Auto/);
+  assert.match(current.measure.body, /Compliance/);
+  assert.doesNotMatch(
+    rangeHelp(defaults, { ...peer, debug: true }).source.detail,
+    /100 V/,
+  );
+});
+
 test("timing explains scheduled, Fast and unbounded runs and disabled controls", () => {
   const scheduled = {
     ...defaults,

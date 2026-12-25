@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import type { Bench } from "./useBench";
-import { canAdjustRange, canLockRange, RangeControls } from "./CurrentRange";
+import { canAdjustRange, rangeChoices, RangeControls } from "./CurrentRange";
 import {
   measure,
   num,
@@ -70,7 +70,7 @@ function snapshot(b: Bench) {
     read: parts(last?.[1] ?? NaN, measure(c), true),
     limit,
     range,
-    lock: canLockRange(b),
+    choices: rangeChoices(b),
     canRange: canAdjustRange(b),
     canPause: !!b.active && !t?.pausePending && t.state !== "stopping",
     paused: t?.state === "paused",
@@ -101,8 +101,15 @@ export function usePanel(b: Bench) {
       if (data.op !== "stop" && Date.now() - b.updated > 3000) return;
       if (data.op === "stop" || data.op === "pause" || data.op === "resume")
         void b.control(data.op);
-      if (data.op === "range" && canAdjustRange(b))
-        void b.control("range", { action: data.action, value: data.value });
+      if (data.op === "range" && canAdjustRange(b)) {
+        const { options, lock } = rangeChoices(b);
+        if (
+          data.action === "auto" ||
+          (data.action === "lock" && lock) ||
+          (data.action === "fixed" && options.includes(data.value))
+        )
+          void b.control("range", { action: data.action, value: data.value });
+      }
     };
     const id = setInterval(
       () => ch.postMessage(snapshot(current.current)),
@@ -215,10 +222,10 @@ export function DetachedPanel() {
           </div>
           {v.canRange && !stale && (
             <div className="row rangeRow">
-              <span>Current range</span>
+              {v.choices.simulated && <span>Current range</span>}
               <RangeControls
                 key={v.run}
-                lock={v.lock}
+                {...v.choices}
                 request={(change) =>
                   channel?.postMessage({ run: v.run, op: "range", ...change })
                 }

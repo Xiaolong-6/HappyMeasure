@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
-SUPPORTED_2400_MODELS = frozenset({"2400", "2401", "2410", "2420", "2430", "2440"})
+from keith_ivt.drivers.series2400 import PROFILES
+
+SUPPORTED_2400_MODELS = frozenset(PROFILES)
 
 
 class SourceMode(str, Enum):

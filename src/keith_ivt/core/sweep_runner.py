@@ -163,6 +163,14 @@ class SweepRunner:
             if config.sweep_kind is SweepKind.CONSTANT_TIME and acquisition.as_fast_as_possible
             else source_values_for_config(config)
         )
+        validate_plan = getattr(self.instrument, "validate_dc_plan", None)
+        if validate_plan is not None:
+            peak = (
+                abs(config.constant_value)
+                if config.sweep_kind is SweepKind.CONSTANT_TIME
+                else max(map(abs, values))
+            )
+            validate_plan(config, peak)
         # A process owner can retain the exact prefix even if I/O or output-off
         # raises. Only the runner writes the buffer, always in acquisition order.
         result = result_buffer if result_buffer is not None else SweepResult(config, [])
@@ -601,11 +609,14 @@ class SweepRunner:
                 elif action.kind == "fixed_range":
                     if action.value is None:
                         raise ValueError("Fixed current range action is missing a range value.")
-                    self.instrument.set_current_autorange(False)
                     fixed = float(action.value)
-                    self.instrument.set_current_range(fixed)
                 elif action.kind == "lock_current":
                     fixed = float(self.instrument.get_current_range())
+                if fixed is not None:
+                    # Re-read Lock on the worker, then check before any range write.
+                    validate_range = getattr(self.instrument, "validate_live_range", None)
+                    if validate_range is not None:
+                        validate_range(fixed, config.compliance)
                     self.instrument.set_current_autorange(False)
                     self.instrument.set_current_range(fixed)
                 if verify is not None:

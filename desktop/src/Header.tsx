@@ -197,7 +197,14 @@ export function Header({ b }: { b: Bench }) {
       </div>
       <button
         className="hardware"
-        {...tip(headerHelp.hardware(b.device?.label, hardwareLocked))}
+        {...tip(
+          headerHelp.hardware(
+            b.device && !b.device.debug && !b.device.fast
+              ? b.device.label + " · Standard only"
+              : b.device?.label,
+            hardwareLocked,
+          ),
+        )}
         aria-label={"Instrument setup · " + (b.device?.label ?? "Disconnected")}
         onClick={() => b.open(b.outputFault ? "Recovery" : "Hardware")}
         disabled={hardwareLocked}
@@ -397,7 +404,8 @@ export function Meter({
           u={source(c)}
         />
         <div className="subMeter">
-          {t ? "Limit" : "Planned limit"} <b>{limit}</b>
+          {t ? (c.debug ? "Limit" : "Set limit") : "Planned limit"}{" "}
+          <b>{limit}</b>
         </div>
       </div>
       <div className="readout measured">

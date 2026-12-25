@@ -75,6 +75,9 @@ class MeasurementService:
                 stopped_by_operator = True
             return stopped_by_operator
 
+        validate_plan = getattr(self.driver, "validate_plan", None)
+        if validate_plan is not None:
+            validate_plan(plan)
         try:
             self.driver.reset()
             try:
