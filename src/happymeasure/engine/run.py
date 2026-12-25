@@ -14,11 +14,13 @@ from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeCo
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+from keith_ivt.models import SweepKind
 from keith_ivt.services.hardware_preflight import _output_is_off
 from keith_ivt.services.measurement_service import MeasurementService
 from keith_ivt.services.power_guard import prevent_system_sleep
 
 from . import storage
+from .checkpoint import Checkpoint
 from .config import require_measurement
 
 HEARTBEAT_S = 10.0
@@ -34,6 +36,7 @@ def verify_off(meter: SourceMeter) -> None:
 class Run:
     def __init__(self, trace: DeviceTrace, total: int | None):
         self.auto_backup = True
+        self.checkpoint: Checkpoint | None = None
         self.id = str(trace.trace_id)
         self._trace = trace
         self.result = trace.result
@@ -58,6 +61,8 @@ class Run:
         require_measurement(self.result.config)
         if self.result.config.measure_scpi == "CURR":
             self.control = CurrentRangeControl()
+        if self.auto_backup and self.result.config.sweep_kind is SweepKind.CONSTANT_TIME:
+            self.checkpoint = Checkpoint()
         self.state = "running"
         self.worker = threading.Thread(target=self._measure, args=(meter, folder), daemon=False)
         self.worker.start()
@@ -126,6 +131,8 @@ class Run:
         config = self.result.config
         error = ""
         try:
+            if self.checkpoint:
+                self.checkpoint.start(folder, self.result, self.total)
             with prevent_system_sleep():
                 MeasurementService.run_source_meter(
                     meter,
@@ -166,6 +173,8 @@ class Run:
                 error=error,
                 start_time=self.result.points[0].timestamp if self.result.points else "",
             )
+        if self.checkpoint and self.checkpoint.error:
+            self.result.warnings.append(self.checkpoint.error)
         # A partial trace remains recoverable even when normal autosave is disabled.
         if self.result.points and (self.auto_backup or error or stopped):
             try:
@@ -174,6 +183,8 @@ class Run:
             except Exception as exc:
                 self.backup_error = f"Backup failed. Export this trace manually. {exc}"
                 self.result.warnings.append(self.backup_error)
+        if self.checkpoint:
+            self.checkpoint.finish(self.backup_saved)
         with self._lock:
             self.error = error
             self.state = terminal
@@ -282,6 +293,7 @@ class Run:
             "pausedGaps": paused_gaps,
             "activeElapsedS": max(0.0, active_elapsed),
             **terminal,
+            **({"checkpoint": self.checkpoint.status(count)} if self.checkpoint else {}),
             "backupSaved": self.backup_saved,
             "backupError": self.backup_error,
             "range": current,

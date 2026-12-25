@@ -248,6 +248,11 @@ export const rangeHelp = {
 };
 
 export const monitorHelp = {
+  checkpoint: hint(
+    "Time recovery",
+    "Saved counts readings in complete batches written to disk. Pending readings may be lost if the engine stops unexpectedly.",
+    "After an interruption, check output at the instrument and open Restore.",
+  ),
   inspect: hint(
     "View setup",
     "Inspect the locked program without interrupting acquisition.",
@@ -319,7 +324,7 @@ export const settingsHelp = {
   ),
   backup: hint(
     "Automatic backup",
-    "Write a recovery copy after a completed measurement. Interrupted runs with readings still attempt a backup when this is off.",
+    "Save completed runs and write recovery batches during Time runs. Stopped or failed runs with readings still attempt a final backup when this is off.",
     "Find saved copies in Restore.",
   ),
   markers: hint(

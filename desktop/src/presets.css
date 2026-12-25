@@ -1,3 +1,7 @@
+/* The initial form does not need the two-column preset browser width. */
+dialog[data-page="Presets"]:has(.content > .deskEmpty) {
+  --sheet-width: 640px;
+}
 .presetSplit > section {
   min-width: 0;
 }
@@ -10,19 +14,19 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
+  gap: var(--space-4);
   width: 100%;
   text-align: left;
   height: auto;
-  padding: 12px 14px;
+  padding: var(--space-12) var(--space-12);
   line-height: 1.35;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: max(12px, 0.93em);
+  font-size: max(var(--text-caption), 0.93em);
 }
 .presetChoice b {
   color: var(--ink);
-  font-size: max(13px, 1.08em);
+  font-size: max(var(--text-body), 1.08em);
 }
 .presetChoice strong {
   white-space: nowrap;
@@ -43,23 +47,23 @@
   outline-offset: -2px;
 }
 .presetBar {
-  min-height: 32px;
-  margin-bottom: 8px;
+  min-height: var(--control-default);
+  margin-bottom: var(--space-8);
 }
 .presetBar > b {
   overflow-wrap: anywhere;
   min-width: 0;
 }
 .presetBar button {
-  padding: 0 6px;
+  padding: 0 var(--space-6);
 }
 .presetPlan {
   display: flex;
-  gap: 14px;
+  gap: var(--space-12);
   align-items: center;
-  padding: 12px;
-  margin-bottom: 10px;
-  border-radius: 7px;
+  padding: var(--space-12);
+  margin-bottom: var(--space-10);
+  border-radius: var(--radius-panel);
   background: var(--soft);
   overflow-wrap: anywhere;
 }
@@ -67,14 +71,14 @@
   color: var(--green);
 }
 .presetPlan p {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 .presetSplit .settingsScroll {
   max-height: min(209px, 25vh);
-  margin: 8px 0;
+  margin: var(--space-8) 0;
 }
 .presetSplit .settingsScroll td {
-  padding: 6px 9px;
+  padding: var(--space-6) var(--space-8);
 }
 .presetSplit .deskDetail {
   align-self: stretch;
@@ -84,9 +88,9 @@
   min-width: 0;
 }
 .presetLoad {
-  gap: 10px;
+  gap: var(--space-10);
   flex-wrap: wrap;
-  padding-top: 12px;
+  padding-top: var(--space-12);
   margin-top: auto;
 }
 .presetLoad b {
@@ -96,7 +100,7 @@
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .presetForm > :is(label, div) {
   min-width: 145px;
@@ -104,10 +108,10 @@
   overflow-wrap: anywhere;
 }
 .presetForm button {
-  height: 35px;
+  height: var(--control-large);
 }
 .presetForm small {
   color: var(--error);
   display: block;
-  margin-top: 6px;
+  margin-top: var(--space-6);
 }

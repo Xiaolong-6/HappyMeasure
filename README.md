@@ -23,7 +23,8 @@ The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same scrip
 
 1. In **Instrument setup**, choose **Use simulator**. Set up a Step sweep. For continuous acquisition choose **Time → Run until stopped**. Review the preview and limits before Start.
 2. Select a result to inspect it. Use **Open in separate window** beside Enlarge for a second display. Save the trace as CSV.
-3. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
+3. With automatic backup enabled, **Time** saves batches as it runs. After an interruption check output at the instrument, then open **Restore** and search for **Interrupted**.
+4. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
 **Before using hardware**, follow the [no-DUT guide](docs/HARDWARE_DRY_RUN_GUIDE.md). Choose the actual port, baud, terminals and sensing, then **Verify & continue**. Every physical run requires a separate output review. Pause can hold bias. Stop requests shutdown and may wait for instrument I/O. Verify output at the meter.
 
@@ -47,7 +48,7 @@ The Windows app now has a single React interface. The Python engine still owns a
 
 From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
 
-The current development identity is **1.2b33**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+The current development identity is **1.2b34**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

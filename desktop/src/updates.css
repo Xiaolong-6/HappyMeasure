@@ -2,7 +2,7 @@ header .updateNotice {
   border-color: #57d8c655;
   background: #174743;
   color: #89f3db;
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 @media (max-width: 1024px) {
   header .updateNotice span {
@@ -11,10 +11,29 @@ header .updateNotice {
 }
 .updateSection {
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
-  padding-top: 16px;
+  padding-top: var(--space-16);
   border-top: 1px solid var(--edge);
+}
+.updateHistory {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.7fr;
+  gap: var(--space-12);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.updateHistory dt,
+.updateActions .muted,
+.updateSection [role="status"] small {
+  color: var(--muted);
+  font-size: max(var(--text-caption), 0.93em);
+  font-weight: 400;
+}
+.updateHistory dd {
+  margin: var(--space-4) 0 0;
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
 }
 .updateSection [role="status"] {
   font-weight: 610;
@@ -24,16 +43,32 @@ header .updateNotice {
 .updateSection [role="status"]:empty {
   position: absolute;
 }
+.updateSection [role="status"] small {
+  display: block;
+}
+.updateError {
+  color: var(--error);
+}
+.updateActions,
+.updateSection .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.updateActions .releaseLink {
+  font-size: max(var(--text-caption), 0.93em);
+  color: var(--teal);
+  margin-left: auto;
+}
 .updateSection .row {
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 .updateSection details p {
-  margin-top: 8px;
-  padding: 10px 12px;
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   background: var(--soft);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 18vh;

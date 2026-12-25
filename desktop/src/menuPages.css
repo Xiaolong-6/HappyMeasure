@@ -5,7 +5,6 @@ dialog[data-page] {
   max-width: none;
   max-height: var(--sheet-height);
   overflow: hidden;
-  border-radius: 12px;
 }
 dialog[data-page] .dialogBody {
   max-height: calc(var(--sheet-height) - 2px);
@@ -16,13 +15,11 @@ dialog[data-page] .dialogBody {
 dialog[data-page] .dialogHead,
 dialog[data-page] .dialogStop {
   flex: none;
-  padding: 13px 20px;
 }
 dialog[data-page] .dialogHead h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: max(17px, 1.28em);
+  gap: var(--space-10);
 }
 dialog[data-page] .dialogHead h2 svg {
   width: 19px;
@@ -30,13 +27,7 @@ dialog[data-page] .dialogHead h2 svg {
   color: var(--teal);
   stroke-width: 1.9;
 }
-dialog[data-page] .dialogHead button {
-  width: 32px;
-  padding: 0;
-}
 dialog[data-page] .content {
-  padding: 18px 20px 20px;
-  gap: 15px;
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
@@ -47,7 +38,7 @@ dialog[data-page] .content > * {
 }
 dialog[data-page] .content p,
 dialog[data-page] .content small {
-  font-size: max(12px, 0.93em);
+  font-size: max(var(--text-caption), 0.93em);
 }
 dialog[data-page="Classic import"] {
   --sheet-width: 640px;
@@ -57,7 +48,7 @@ dialog[data-page="Classic import"] {
 .deskActions {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-8);
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -70,18 +61,18 @@ dialog[data-page="Classic import"] {
 .deskTools select {
   width: auto;
   max-width: 100%;
-  height: 34px;
+  height: var(--control-default);
 }
 .deskSearch {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
   flex: 1 1 190px;
   min-width: 0;
-  height: 34px;
+  height: var(--control-default);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--paper);
   color: var(--muted);
 }
@@ -107,12 +98,12 @@ dialog[data-page="Classic import"] {
   text-align: center;
   color: var(--muted);
   line-height: 1.6;
-  padding: 38px 18px;
+  padding: var(--space-32) var(--space-16);
   overflow-wrap: anywhere;
 }
 .deskEmpty > svg {
   display: block;
-  margin: 0 auto 10px;
+  margin: 0 auto var(--space-10);
   color: var(--teal);
   width: 24px;
   height: 24px;
@@ -120,21 +111,21 @@ dialog[data-page="Classic import"] {
 .deskEmpty strong {
   color: var(--ink);
   display: block;
-  margin: 0 0 3px;
+  margin: 0 0 var(--space-2);
 }
 .deskNote {
   color: var(--muted);
   line-height: 1.5;
-  font-size: max(12px, 0.93em);
+  font-size: max(var(--text-caption), 0.93em);
   overflow-wrap: anywhere;
 }
 .deskTag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  border-radius: 4px;
-  padding: 3px 6px;
-  font-size: max(11px, 0.85em);
+  gap: var(--space-4);
+  border-radius: var(--radius-small);
+  padding: var(--space-2) var(--space-6);
+  font-size: max(var(--text-micro), 0.85em);
   background: var(--mint);
   color: var(--green);
   font-weight: 610;
@@ -143,7 +134,7 @@ dialog[data-page="Classic import"] {
 .deskSplit {
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--dialog-gap);
   align-items: start;
 }
 .deskList,
@@ -153,15 +144,5 @@ dialog[data-page="Classic import"] {
 @media (max-width: 720px) {
   .deskSplit {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-height: 700px), (max-width: 900px) {
-  dialog[data-page] .dialogHead,
-  dialog[data-page] .dialogStop {
-    padding: 8px 14px;
-  }
-  dialog[data-page] .content {
-    padding: 14px;
-    gap: 12px;
   }
 }

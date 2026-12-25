@@ -17,6 +17,8 @@ from keith_ivt.data.packed_points import PackedPoints
 from keith_ivt.models import SweepPoints, SweepResult
 from keith_ivt.paths import desktop_backup_dir
 
+from . import checkpoint
+
 backup_dir = desktop_backup_dir
 
 
@@ -53,13 +55,13 @@ def backup(result: SweepResult, folder: Path) -> None:
 
 
 def list_backups(folder: Path) -> list[str]:
-    return sorted(
-        (p.name for p in folder.glob("*.csv") if p.is_file() and not p.is_symlink()), reverse=True
-    )
+    names = [p.name for p in folder.glob("*.csv") if p.is_file() and not p.is_symlink()]
+    names.extend(checkpoint.interrupted(folder))
+    return sorted(names, reverse=True)
 
 
 def backup_paths(folder: Path, names: object) -> list[Path]:
-    """Only completed local backup names, never a path supplied by the UI."""
+    """Only local recovery names, never a path supplied by the UI."""
     if (
         not isinstance(names, list)
         or not 1 <= len(names) <= 24
@@ -72,9 +74,15 @@ def backup_paths(folder: Path, names: object) -> list[Path]:
     return [folder / name for name in names]
 
 
+def _read_backup(path: Path) -> list[SweepResult]:
+    if path.suffix == checkpoint.SUFFIX:
+        return [checkpoint.restore(path)]
+    return read_csv(path)
+
+
 def restore(folder: Path, name: str) -> list[SweepResult]:
     (path,) = backup_paths(folder, [name])
-    return read_csv(path)
+    return _read_backup(path)
 
 
 def restore_many(folder: Path, names: object) -> list[SweepResult]:
@@ -82,9 +90,11 @@ def restore_many(folder: Path, names: object) -> list[SweepResult]:
     results = []
     for path in backup_paths(folder, names):
         try:
-            results.extend(read_csv(path))
+            results.extend(_read_backup(path))
         except (OSError, ValueError, OverflowError, RecursionError) as exc:
-            raise ValueError(f"Cannot restore {path.name}. Check the CSV and try again.") from exc
+            raise ValueError(
+                f"Cannot restore {path.name}. Check the backup and try again."
+            ) from exc
     return results
 
 

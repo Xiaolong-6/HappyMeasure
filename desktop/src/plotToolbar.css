@@ -1,9 +1,9 @@
 /* The available width is the reading pane, including next-program splits. */
 .workspace .plotBar {
   flex: none;
-  padding-inline: 12px;
+  padding-inline: var(--space-12);
   min-height: 41px;
-  gap: 8px;
+  gap: var(--space-8);
   border-bottom: 1px solid var(--edge);
 }
 .plotBar .viewButtons {
@@ -15,15 +15,15 @@
   height: 100%;
   border: 0;
   border-radius: 0;
-  padding-inline: 12px;
-  font-size: 13px;
+  padding-inline: var(--space-12);
+  font-size: var(--text-body);
   font-weight: 570;
 }
 .plotBar .viewButtons button[aria-pressed="true"] {
   color: var(--green);
   background: var(--tint);
   font-weight: 670;
-  box-shadow: inset 0 -3px var(--teal);
+  box-shadow: inset 0 -2px var(--teal);
 }
 .plotBar .controls {
   margin-left: auto;
@@ -35,10 +35,10 @@
 }
 .plotBar .controls button,
 .plotBar .nextPreview {
-  gap: 6px;
-  height: 30px;
-  padding-inline: 8px;
-  font-size: 12px;
+  gap: var(--space-6);
+  height: var(--control-compact);
+  padding-inline: var(--space-8);
+  font-size: var(--text-caption);
 }
 .plotBar .nextPreview svg {
   color: var(--teal);
@@ -50,19 +50,19 @@
   color: var(--green);
 }
 .plotBar .controls .plotFocus {
-  margin-left: 7px;
+  margin-left: var(--space-6);
   border-color: var(--line);
   color: var(--green);
 }
 @container (max-width: 880px) {
   .workspace .plotBar {
-    padding-inline: 7px;
-    gap: 4px;
+    padding-inline: var(--space-6);
+    gap: var(--space-4);
     min-height: 38px;
   }
   .plotBar .viewButtons button {
-    padding-inline: 8px;
-    font-size: 12px;
+    padding-inline: var(--space-8);
+    font-size: var(--text-caption);
   }
   .plotBar .nextPreview > span span,
   .plotBar .controls [aria-label="Save plot"] span {
@@ -70,8 +70,8 @@
   }
   .plotBar .controls button,
   .plotBar .nextPreview {
-    padding-inline: 6px;
-    gap: 4px;
+    padding-inline: var(--space-6);
+    gap: var(--space-4);
   }
 }
 @container (max-width: 695px) {
@@ -80,36 +80,36 @@
     display: none;
   }
   .plotBar .viewButtons button {
-    padding-inline: 7px;
+    padding-inline: var(--space-6);
   }
 }
 @container (max-width: 545px) {
   .workspace .plotBar {
-    padding-inline: 5px;
-    gap: 2px;
+    padding-inline: var(--space-4);
+    gap: var(--space-2);
   }
   .plotBar .viewButtons button {
-    padding-inline: 5px;
+    padding-inline: var(--space-4);
   }
   .plotBar .controls [aria-label="A/B cursors"] span {
     display: none;
   }
   .plotBar .controls button,
   .plotBar .nextPreview {
-    padding-inline: 5px;
+    padding-inline: var(--space-4);
   }
   .plotBar .controls .plotFocus {
-    margin-left: 2px;
+    margin-left: var(--space-2);
   }
 }
 @container (max-width: 450px) {
   .plotBar .viewButtons button {
-    padding-inline: 4px;
-    font-size: 11.5px;
+    padding-inline: var(--space-4);
+    font-size: var(--text-caption);
   }
   .plotBar .controls button,
   .plotBar .nextPreview {
-    padding-inline: 3px;
+    padding-inline: var(--space-2);
   }
   .plotBar svg {
     width: 15px;
@@ -122,19 +122,19 @@
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  padding: 5px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: 0 7px 22px #12293926;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-menu);
 }
 .plotBar .controls .plotFormats button {
   display: flex;
   width: 100%;
   justify-content: flex-start;
-  height: 34px;
-  padding-inline: 10px;
+  height: var(--control-default);
+  padding-inline: var(--space-10);
   font-weight: 500;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .plotFormats b {
   text-align: left;

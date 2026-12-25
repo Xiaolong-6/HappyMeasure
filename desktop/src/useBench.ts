@@ -146,6 +146,17 @@ export function useBench() {
     showSetup(show);
   }
   const [modal, open] = useState("");
+  const [reviewed, setReviewed] = useState(() => load("interruptedSeen", ""));
+  const newInterruption = !!info.interrupted && info.interrupted !== reviewed;
+  function dismissInterruption() {
+    if (!info.interrupted) return;
+    save("interruptedSeen", info.interrupted);
+    setReviewed(info.interrupted);
+  }
+  // Restore initializes the search before this effect acknowledges the notice.
+  useEffect(() => {
+    if (modal === "Restore" && newInterruption) dismissInterruption();
+  }, [modal, newInterruption]);
   const [fit, fitSet] = useState(0);
   const [timeJump, jumpTo] = useState<{ id: string; a: number; b: number }>();
   const autoId = useRef(0),
@@ -467,6 +478,7 @@ export function useBench() {
     const stop = new AbortController();
     stream.current = { id: runId, stop };
     let lastOutput: boolean | undefined;
+    let writeError = "";
     let faults = 0,
       recovering = retry,
       stopConfirmed = false;
@@ -518,7 +530,22 @@ export function useBench() {
         }
         setOutput(b.output ?? null);
         setVerified(!!b.outputVerified);
+        // The acquired count can lead the slice already drained into React.
+        const cp = b.checkpoint;
+        if (cp?.error && cp.error !== writeError) {
+          writeError = cp.error;
+          record(
+            "Time recovery write failed. " + writeError,
+            "Backup",
+            "Warning",
+            run,
+          );
+        }
         change(runId, {
+          checkpoint:
+            cp && !final
+              ? { ...cp, pending: Math.max(0, b.count - cp.saved) }
+              : undefined,
           state,
           points: run.points,
           total: b.total,
@@ -812,7 +839,9 @@ export function useBench() {
       if (active) return;
       if (op !== "resolve_import")
         inputSource.current = op === "restore" ? "Backup" : "CSV";
-      setLoading("Checking CSV…");
+      setLoading(
+        inputSource.current === "Backup" ? "Checking backup…" : "Checking CSV…",
+      );
       const { runs: list, duplicates } =
         op === "import" && args.file
           ? await upload(args.file, setLoading)
@@ -1013,6 +1042,8 @@ export function useBench() {
     setup,
     setSetup,
     modal,
+    newInterruption,
+    dismissInterruption,
     open,
     fit,
     fitSet,

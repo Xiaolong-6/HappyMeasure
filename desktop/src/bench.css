@@ -13,7 +13,7 @@
   border-radius: 0;
   background: var(--mint);
   color: var(--green);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 header:has(.menu) .commands {
   position: static;
@@ -24,8 +24,8 @@ header:has(.menu) .commands {
 .atLimit {
   display: flex;
   align-items: center;
-  margin-block: 10px;
-  gap: 8px;
+  margin-block: var(--space-10);
+  gap: var(--space-8);
   color: var(--error);
 }
 .atLimit svg {
@@ -37,7 +37,7 @@ header:has(.menu) .commands {
 .recoveryGuide {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 .recoveryGuide > svg,
 .recoveryGuide h2 {
@@ -45,14 +45,14 @@ header:has(.menu) .commands {
   flex-shrink: 0;
 }
 .recoveryGuide p {
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--mid);
 }
 .blockedFooter {
   background: var(--redbg);
   color: var(--error);
-  padding-left: 22px;
-  gap: 10px;
+  padding-left: var(--space-20);
+  gap: var(--space-10);
 }
 .blockedFooter .summary {
   padding-left: 0;
@@ -62,7 +62,7 @@ header:has(.menu) .commands {
 }
 .blockedFooter .runActions .reviewAction {
   width: auto;
-  padding-inline: 20px;
+  padding-inline: var(--space-20);
 }
 @media (max-width: 980px) {
   .monitor.wide {
@@ -77,36 +77,36 @@ header:has(.menu) .commands {
 .monitor {
   width: var(--panel);
   flex-shrink: 0;
-  --monitor-edge: clamp(12px, 2vh, 22px);
-  padding: var(--monitor-edge) clamp(14px, 1.4vw, 24px);
+  --monitor-edge: var(--space-6);
+  padding: var(--monitor-edge) var(--bench-inset) var(--space-12);
   background: var(--soft);
   border-right: 1px solid var(--edge);
   overflow: auto;
   scrollbar-width: thin;
 }
 .monitor .between strong {
-  font-size: 16px;
+  font-size: var(--text-section);
   letter-spacing: -0.3px;
 }
 .monitor .inspect {
   color: var(--green);
-  font-size: 12px;
-  padding-inline: 5px;
-  gap: 4px;
+  font-size: var(--text-caption);
+  padding-inline: var(--space-4);
+  gap: var(--space-4);
 }
 .monitor .inspect svg {
   width: 14px;
 }
 .monitor dl {
-  margin: 8px 0;
+  margin: var(--space-8) 0;
 }
 .monitor dl > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-  padding-block: 6px;
-  font-size: 12.5px;
+  gap: var(--space-10);
+  padding-block: var(--space-6);
+  font-size: var(--text-body);
 }
 .monitor dt {
   color: var(--mid);
@@ -118,10 +118,10 @@ header:has(.menu) .commands {
   overflow-wrap: anywhere;
 }
 .monitor p:not(.warning) {
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .monitor strong.row {
-  gap: 6px;
+  gap: var(--space-6);
 }
 .monitor strong.row svg {
   color: var(--teal);
@@ -136,15 +136,15 @@ header:has(.menu) .commands {
   top: calc(-1 * var(--monitor-edge));
   z-index: 1;
   background: var(--soft);
-  padding-block: 10px 6px;
+  padding-block: var(--space-10) var(--space-6);
 }
 .sampleStats {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
+  margin-bottom: var(--space-16);
+  padding-bottom: var(--space-16);
   border-bottom: 1px solid var(--edge);
 }
 .sampleSummary label {
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 550;
   color: var(--mid);
 }
@@ -155,69 +155,66 @@ header:has(.menu) .commands {
   color: var(--green);
 }
 .sampleSummary small {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 450;
   letter-spacing: -0.02em;
 }
 .signalStats {
   border-bottom: 1px solid var(--edge);
-  margin-block: 14px;
-  padding-bottom: 5px;
+  margin-block: var(--space-12);
+  padding-bottom: var(--space-4);
 }
 .signalStats dl > div {
-  padding-block: 4px;
+  padding-block: var(--space-4);
 }
 @media (max-height: 820px) {
   .monitor dl > div {
-    padding-block: 3px;
+    padding-block: var(--space-2);
   }
   .sampleSummary {
-    padding-block: 6px 4px;
+    padding-block: var(--space-6) var(--space-4);
   }
   .sampleStats {
-    margin-bottom: 10px;
-    padding-bottom: 10px;
+    margin-bottom: var(--space-10);
+    padding-bottom: var(--space-10);
   }
   .signalStats {
-    margin-block: 9px;
+    margin-block: var(--space-8);
     padding-bottom: 0;
   }
   .monitor dl {
-    margin-block: 5px;
+    margin-block: var(--space-4);
   }
 }
 .signalStats dd,
 .sampleStats dd {
-  font: 500 13px var(--mono);
+  font: 500 var(--text-body) var(--mono);
 }
 .sampleStats p {
   color: var(--muted);
 }
 .timingChart {
-  margin: 12px 0 7px;
+  margin: var(--space-12) 0 var(--space-6);
 }
 .timingChart figcaption {
   color: var(--mid);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 .timingChart svg {
   display: block;
   width: 100%;
   height: clamp(39px, 6.6vh, 90px);
-  margin-top: 7px;
+  margin-top: var(--space-6);
   color: var(--teal);
   background: linear-gradient(to bottom, var(--edge) 1px, transparent 1px) left
     top/100% 50%;
   border-bottom: 1px solid var(--line);
 }
 @media (max-height: 760px) {
-  .monitor {
-    --monitor-edge: 8px;
-  }
   .monitor .sampleSummary {
     border-bottom: 1px solid var(--edge);
   }
   .monitor .signalStats strong {
-    font-size: clamp(13px, 1em, 14px);
+    font-size: clamp(var(--text-body), 1em, var(--text-value));
   }
 }

@@ -1,5 +1,6 @@
 import "./style.css";
 import "./bench.css";
+import "./checkpoint.css";
 import { invoke } from "@tauri-apps/api/core";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,6 +24,7 @@ import "@fontsource-variable/jetbrains-mono";
 
 function App() {
   const b = useBench();
+  const checkpoint = b.active && b.current?.checkpoint;
   usePanel(b);
   const ready = useRef(false);
   const importStart = useRef(0);
@@ -150,6 +152,36 @@ function App() {
           Unsaved measurements
           <u>Review</u>
         </button>
+      )}
+      {b.newInterruption &&
+        !b.active &&
+        !b.starting &&
+        !b.outputFault &&
+        !b.incomplete &&
+        !b.recovery.pending.length && (
+          <div className="interruptionNotice" role="status">
+            <AlertCircle aria-hidden />
+            <span>
+              Interrupted Time run found. Check output at the instrument.
+            </span>
+            <button disabled={b.busy} onClick={() => b.open("Restore")}>
+              Review backups
+            </button>
+            <button
+              aria-label="Dismiss recovery notice"
+              onClick={b.dismissInterruption}
+            >
+              <X />
+            </button>
+          </div>
+        )}
+      {checkpoint && (checkpoint.error || checkpoint.lagging) && (
+        <div className="interruptionNotice writeWarning" role="alert">
+          <AlertCircle aria-hidden />
+          {checkpoint.error
+            ? "Time backup interrupted. Keep the app open and export after stopping."
+            : "Time backup delayed. Recent readings are still in memory."}
+        </div>
       )}
       <Header b={b} />
       <Meter b={b} enlarge={large} toggle={() => enlarge(!large)} />

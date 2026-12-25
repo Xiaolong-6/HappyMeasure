@@ -12,7 +12,7 @@ Before a physical Start, the engine re-reads identity, model capabilities and ou
 
 React clears the output indication before sending Start. It allocates a unique launch ID and keeps Stop available pending acknowledgement. An uncertain Start uses `abort_start` with that ID. A cancellation received first prevents a delayed Start. A cancellation received later stops just the matching worker and returns its run ID for recovery. The session retains only IDs for this purpose. The UI never retries Start automatically.
 
-Worker state, storage status and shutdown review are independent. A stopped trace can still need a save. Export status changes only after a successful write. While a shutdown alert is pending, the idle footer leads to **Review shutdown**. A recorded manual check leaves reconnection and Start as separate actions.
+Worker state, storage status and shutdown review are independent. A Time checkpoint does not complete the run or acknowledge the final save. A restored interrupted file enters history with an error outcome and no worker. A stopped trace can still need a save. Export status changes only after a successful write. While a shutdown alert is pending, the idle footer leads to **Review shutdown**. A recorded manual check leaves reconnection and Start as separate actions.
 
 | Worker state | Meaning and transition |
 | --- | --- |

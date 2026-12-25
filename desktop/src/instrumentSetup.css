@@ -2,23 +2,17 @@ dialog.instrumentDialog {
   width: min(702px, 94vw);
   max-height: 94vh;
 }
-.instrumentDialog .dialogHead {
-  padding: 18px 22px 15px;
-}
-.instrumentHeading h2 {
-  font-size: 19px;
-}
 .instrumentHeading p,
 .instrumentHeading span {
-  margin-top: 5px;
-  font-size: 12.5px;
+  margin-top: var(--space-4);
+  font-size: var(--text-body);
 }
 .instrumentHeading span,
 .routingSetup strong,
 .verifyHint {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-6);
 }
 .instrumentHeading span {
   color: var(--green);
@@ -39,105 +33,105 @@ dialog.instrumentDialog {
 .instrumentSetup fieldset {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 20px 22px 16px;
+  padding: var(--dialog-inset) var(--dialog-inset) var(--dialog-gap);
 }
 .instrumentSetup section {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 15px;
+  gap: var(--dialog-gap);
 }
 .targetSetup {
-  padding-right: 21px;
+  padding-right: var(--dialog-inset);
 }
 .routingSetup {
   border-left: 1px solid var(--edge);
-  padding-left: 21px;
+  padding-left: var(--dialog-inset);
 }
 .routingSetup strong {
-  height: 37px;
-  font-size: 14px;
+  height: var(--control-large);
+  font-size: var(--text-value);
 }
 .instrumentSetup .pair {
-  gap: 10px;
+  gap: var(--space-10);
 }
 .instrumentSetup select {
-  height: 37px;
+  height: var(--control-large);
 }
 .routingSetup .wiring {
-  padding: 9px 10px;
+  padding: var(--space-8) var(--space-10);
 }
 .routingSetup .wiring span {
   height: 82px;
-  padding-inline: 8px;
-  font-size: 12px;
+  padding-inline: var(--space-8);
+  font-size: var(--text-caption);
 }
 .routingSetup .wiring svg {
   height: 78px;
   min-width: 0;
 }
 .routingSetup .wiring text {
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 550;
   stroke: var(--soft);
   stroke-width: 7px;
   paint-order: stroke;
 }
 .detectLine {
-  margin-top: -11px;
+  margin-top: calc(var(--space-4) - var(--dialog-gap));
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .detectLine button {
   color: var(--teal);
   margin-right: -8px;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .detectLine svg {
   width: 14px;
 }
 .autoPermission {
   border-top: 1px solid var(--edge);
-  padding-top: 13px;
+  padding-top: var(--space-12);
 }
 .autoPermission .check {
   font-weight: 590;
 }
 .autoPermission p {
-  margin: 6px 0 0 23px;
+  margin: var(--space-6) 0 0 23px;
 }
 .verifyHint {
   background: var(--soft);
-  border-radius: 8px;
-  padding: 13px;
+  border-radius: var(--radius-panel);
+  padding: var(--space-12);
 }
 .instrumentSetup details {
-  margin: 0 22px 16px;
+  margin: 0 var(--dialog-inset) var(--dialog-gap);
 }
 .instrumentSetup details summary {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--mid);
 }
 .instrumentSetup .warning {
-  margin: 14px 22px 0;
-  padding: 9px 12px;
-  font-size: 12.5px;
+  margin: var(--dialog-gap) var(--dialog-inset) 0;
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--text-body);
 }
 .verifyActions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 14px 22px;
+  gap: var(--space-12);
+  padding: var(--dialog-bar) var(--dialog-inset);
   border-top: 1px solid var(--edge);
   background: var(--soft);
   position: sticky;
   bottom: 0;
 }
 .verifyActions button {
-  height: 36px;
-  font-size: 13px;
-  padding: 0 16px;
+  height: var(--control-large);
+  font-size: var(--text-body);
+  padding: 0 var(--space-16);
 }
 .verifyActions .outline {
   margin-right: auto;
@@ -148,27 +142,18 @@ dialog.instrumentDialog {
   text-overflow: ellipsis;
 }
 @media (max-height: 675px) {
-  .instrumentDialog .dialogHead {
-    padding-block: 12px;
-  }
   .instrumentSetup fieldset {
-    padding-block: 13px;
-  }
-  .instrumentSetup section {
-    gap: 11px;
-  }
-  .verifyActions {
-    padding-block: 10px;
+    padding-block: var(--space-12);
   }
   .instrumentSetup details {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-10);
   }
 }
 @media (max-width: 950px) {
   .hardware {
-    font-size: 12px;
-    padding: 0 7px;
-    gap: 5px;
+    font-size: var(--text-caption);
+    padding: 0 var(--space-6);
+    gap: var(--space-4);
   }
   .hardware .meterName {
     max-width: 183px;

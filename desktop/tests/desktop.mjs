@@ -43,7 +43,8 @@ import { checkPlotWorkflows } from "./plot-workflows.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const src = fileURLToPath(new URL("../../src/", import.meta.url));
-const dir = join(desktop, "test-results", "screenshots");
+const visual = process.argv.includes("--visual");
+const dir = join(desktop, "test-results", visual ? "visual" : "screenshots");
 const temp = await mkdtemp(join(tmpdir(), "hm-desktop-"));
 const python =
   process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
@@ -1136,6 +1137,19 @@ async function exercise() {
       capture(name, target),
     );
   }
+  if (visual) {
+    stage = "Stage interrupted simulator recording";
+    const staged = spawnSync(
+      python,
+      [
+        "-c",
+        'import pathlib, runpy, sys; runpy.run_path("../tests/happymeasure/test_time_crash.py")["interrupt_simulator"](pathlib.Path(sys.argv[1]))',
+        temp,
+      ],
+      { cwd: desktop, env, timeout: 30000, windowsHide: true },
+    );
+    check(staged.status === 0, "Could not stage interrupted simulator trace");
+  }
   stage = "First launch";
   await page.goto(url);
   await page.locator("dialog .instrumentSetup").waitFor();
@@ -1157,6 +1171,22 @@ async function exercise() {
 
   if (modelSelected !== "Linear resistor 10 kΩ")
     await connect("Linear resistor 10 kΩ");
+  if (visual) {
+    stage = "Visual review";
+    const { reviewDesktop } = await import("./visual-workflows.mjs");
+    await reviewDesktop({
+      page,
+      dir,
+      connect,
+      timingModel,
+      start,
+      finished,
+      fill,
+      ready,
+    });
+    if (failure) throw failure;
+    return;
+  }
   if (process.argv.includes("--workflows")) return workflows();
   stage = "Step resistor";
   await button(".modes", /^\s*Step\s*$/i).click();

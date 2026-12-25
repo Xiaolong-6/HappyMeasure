@@ -17,7 +17,7 @@
 
 - [Contribution and naming rules](../CONTRIBUTING.md) and [safety invariants](../AGENTS.md)
 - [Architecture](ARCHITECTURE_CURRENT.md), [state machines](STATE_MACHINE.md) and [driver and sweep extensions](DRIVER_SWEEP_EXTENSION_GUIDE.md)
-- [Desktop design](UI_STYLE_GUIDE.md) and [manual smoke and visual checks](MANUAL_SMOKE_TESTS.md)
+- [Desktop layout and tokens](../DESIGN.md), [interaction rules](UI_STYLE_GUIDE.md) and [manual smoke and visual checks](MANUAL_SMOKE_TESTS.md)
 - [Test suite](../tests/README.md), [engine endurance](ENGINE_ENDURANCE.md) and [validation scope and limits](VALIDATION_STATUS.md)
 
 ## Build and release

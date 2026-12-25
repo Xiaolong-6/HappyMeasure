@@ -1,11 +1,12 @@
 {
   "name": "happymeasure-desktop",
-  "version": "1.2.0-beta.33",
+  "version": "1.2.0-beta.34",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "visual": "node tests/desktop.mjs --visual",
     "test": "node tests/desktop.mjs --workflows && node tests/desktop.mjs",
     "format": "prettier --write src tests"
   },

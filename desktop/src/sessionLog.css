@@ -8,12 +8,12 @@ dialog[data-page="Log"] {
 .eventLevels > div {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 .eventLevels button {
-  height: 29px;
-  font-size: max(12px, 0.93em);
-  padding-inline: 10px;
+  height: var(--control-compact);
+  font-size: max(var(--text-caption), 0.93em);
+  padding-inline: var(--space-10);
 }
 .eventLevels button span {
   color: var(--muted);
@@ -49,11 +49,11 @@ dialog[data-page="Log"] .content > .eventList {
   display: grid;
   grid-template-columns: 6.3em 6.7em 8.5em minmax(0, 1fr) 16px;
   align-items: center;
-  gap: 8px;
-  padding: 12px 9px;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-8);
   line-height: 1.45;
   list-style: none;
-  font-size: max(12px, 0.95em);
+  font-size: max(var(--text-caption), 0.95em);
   font-weight: 500;
 }
 .eventRow summary:focus-visible {
@@ -79,7 +79,7 @@ dialog[data-page="Log"] .content > .eventList {
 }
 .eventIcon {
   display: flex;
-  gap: 6px;
+  gap: var(--space-6);
   align-items: center;
   color: var(--mid);
 }
@@ -106,22 +106,22 @@ dialog[data-page="Log"] .content > .eventList {
 .eventMessage b {
   color: var(--teal);
   font-family: var(--mono);
-  margin-right: 8px;
+  margin-right: var(--space-8);
 }
 .eventDetails {
-  padding: 4px 14px 14px;
+  padding: var(--space-4) var(--space-12) var(--space-12);
   overflow-wrap: anywhere;
   user-select: text;
 }
 .eventDetails pre {
-  margin: 8px 0 0;
+  margin: var(--space-8) 0 0;
 }
 .eventDetails p {
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 .eventDetails button {
-  font-size: 12px;
-  height: 28px;
+  font-size: var(--text-caption);
+  height: var(--control-compact);
 }
 .logFooter {
   justify-content: flex-end;
@@ -132,11 +132,11 @@ dialog[data-page="Log"] .content > .eventList {
 @media (max-width: 820px) {
   .eventRow summary {
     grid-template-columns: 5.7em 6.3em 7.8em minmax(0, 1fr) 16px;
-    gap: 6px;
-    padding-inline: 3px;
+    gap: var(--space-6);
+    padding-inline: var(--space-2);
   }
   .eventLevels button {
-    padding-inline: 7px;
+    padding-inline: var(--space-6);
   }
 }
 @media (max-width: 680px) {

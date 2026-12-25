@@ -5,6 +5,7 @@ import type {
   RangeInfo,
   RangeEvent,
   PauseEvent,
+  Checkpoint,
 } from "./model";
 import type { Samples, XYPoint } from "./samples";
 export type Chunk = {
@@ -20,6 +21,7 @@ export type Chunk = {
   pausedGaps?: number[];
   activeElapsedS?: number;
   backupSaved?: boolean;
+  checkpoint?: Checkpoint;
   backupError?: string;
   rangeEvents?: RangeEvent[];
   pauseEvents?: PauseEvent[];

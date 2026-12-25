@@ -212,8 +212,10 @@ function Options({ b, section }: Props & { section: Section }) {
               set={(autoBackup) => patch({ autoBackup })}
             />
             <p>
-              Stopped or interrupted measurements still attempt a backup when
-              readings are available.
+              Also saves batches during Time measurements. After an
+              interruption, check instrument output and open Restore to review
+              saved readings. Even when off, Stop and handled errors still
+              trigger a final backup if there are readings.
             </p>
             <p>
               Default Windows folder

@@ -47,7 +47,7 @@ export async function inspectUpdates(browser, url) {
     const ok = (data) => ({ id: q.id, ok: true, data });
     switch (q.op) {
       case "hello":
-        return ok({ version: "fixture", models: [model], ports: [] });
+        return ok({ version: "1.2b24", models: [model], ports: [] });
       case "preview":
         return ok({ min: 0, max: 1, last: 1, values: [0, 1], total: 2 });
       case "connect":
@@ -126,6 +126,13 @@ export async function inspectUpdates(browser, url) {
     );
     await close();
     await badge.click();
+    const versions = panel.locator("dd");
+    assert.equal(await versions.nth(0).innerText(), "1.2b24");
+    assert.equal(await versions.nth(1).innerText(), "1.2b25");
+    const lastCheck = panel.locator("dd time");
+    const checkedAt = await lastCheck.getAttribute("datetime");
+    assert.ok(Date.parse(checkedAt) > 0);
+    assert.ok(await panel.evaluate((p) => p.scrollWidth <= p.clientWidth + 1));
     assert.equal(count("open_project_link"), 0);
     for (const [label] of links) await button(label).click();
     assert.deepEqual(
@@ -163,12 +170,48 @@ export async function inspectUpdates(browser, url) {
       "Second startup within a day checked again",
     );
     await button("About").click();
+    // A cached result is history only, never an install offer.
+    assert.equal(await review.count(), 0);
+    assert.equal(await versions.nth(1).innerText(), "1.2b25");
+    assert.equal(await lastCheck.getAttribute("datetime"), checkedAt);
     reply = { status: "unpublished", installed: true };
     await check.click();
-    await panel.getByText(/No update has been published/).waitFor();
+    await panel.getByText(/update feed is unavailable/).waitFor();
+    assert.equal(await versions.nth(1).innerText(), "1.2b25");
+    assert.equal(
+      await panel.locator("small time").getAttribute("datetime"),
+      checkedAt,
+    );
+    assert.ok(await button("Open GitHub Releases").isEnabled());
+    reply = { status: "current", installed: true, version: "1.2.0-beta.23" };
+    await check.click();
+    await panel.getByText(/reports an older version/).waitFor();
+    reply = { ...reply, version: "1.2.0-beta.24" };
+    await check.click();
+    await panel.getByText(/up to date/).waitFor();
+    assert.equal(await versions.nth(1).innerText(), "1.2b24");
+    assert.equal(await panel.locator("small time").count(), 0);
+    reply = release;
+    await check.click();
+    await review.waitFor();
     failCheck = true;
     await check.click();
     await panel.getByText(/Offline/).waitFor();
+    assert.equal(await review.count(), 0);
+    assert.equal(await badge.count(), 0);
+    assert.equal(await versions.nth(1).innerText(), "1.2b25");
+    await button("Open GitHub Releases").click();
+    assert.equal(count("open_releases"), 1);
+    const history = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("hm:updateHistory")),
+    );
+    assert.equal(history.status, "failed");
+    assert.deepEqual(Object.keys(history).sort(), [
+      "checkedAt",
+      "feed",
+      "status",
+    ]);
+    assert.deepEqual(Object.keys(history.feed).sort(), ["seenAt", "version"]);
     failCheck = false;
     for (const [installed, installable] of [
       [false, false],
@@ -183,7 +226,7 @@ export async function inspectUpdates(browser, url) {
       assert.equal(await review.count(), 0);
       await button("Open GitHub Releases").click();
     }
-    assert.equal(count("open_releases"), 3);
+    assert.equal(count("open_releases"), 4);
     reply = release;
     await check.click();
     await review.waitFor();
@@ -269,6 +312,13 @@ export async function inspectUpdates(browser, url) {
       0,
     );
     assert.ok(await page.locator("footer .start").isEnabled());
+    await button("About").click();
+    await panel.getByText(/Offline/).waitFor();
+    await page.reload();
+    await ready();
+    await button("About").click();
+    await panel.getByText(/last check failed/).waitFor();
+    assert.equal(count("check_update"), before + 1);
     assert.deepEqual(errors, []);
     console.log(
       "HM_UPDATE_OK fixed project links, daily reminder, offline, Later, manual-only builds, confirmation, active Stop, pending data and failed install",

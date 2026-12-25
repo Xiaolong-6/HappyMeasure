@@ -1,46 +1,46 @@
 .backupDate {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   color: var(--mid);
   font-size: 0.95em;
 }
 .backupDate input[type="date"] {
   width: auto;
-  height: 34px;
+  height: var(--control-default);
 }
 .backupSplit {
   align-items: stretch;
 }
 .backupHead {
-  min-height: 33px;
-  padding: 0 10px 6px;
+  min-height: var(--control-default);
+  padding: 0 var(--space-10) var(--space-6);
 }
 .backupHead strong span {
-  margin-left: 5px;
+  margin-left: var(--space-4);
   font-weight: 500;
 }
 .backupHead span {
   color: var(--muted);
-  font-size: max(11px, 0.88em);
+  font-size: max(var(--text-micro), 0.88em);
 }
 .backupHead button {
   font-size: 0.92em;
   color: var(--teal);
-  height: 26px;
+  height: var(--control-compact);
 }
 .backupRows {
   max-height: clamp(195px, 42vh, 384px);
   overflow: auto;
   scrollbar-width: thin;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
 }
 .backupEntry {
   display: flex;
   align-items: center;
-  padding: 0 4px 0 12px;
-  gap: 4px;
+  padding: 0 var(--space-4) 0 var(--space-12);
+  gap: var(--space-4);
 }
 .backupEntry + .backupEntry {
   border-top: 1px solid var(--edge);
@@ -59,14 +59,14 @@
   text-align: left;
   height: auto;
   line-height: 1.4;
-  padding: 10px 8px;
+  padding: var(--space-10) var(--space-8);
   outline-offset: -2px;
   color: var(--ink);
 }
 .backupOpen span {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 .backupOpen span + span {
   flex: none;
@@ -99,7 +99,7 @@
 }
 .backupMore,
 .backupRows > .deskNote {
-  padding: 10px;
+  padding: var(--space-10);
   width: 100%;
   text-align: center;
   color: var(--teal);
@@ -107,8 +107,8 @@
 .backupDetail {
   background: var(--soft);
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: var(--radius-panel);
+  padding: var(--space-16);
   align-self: start;
   overflow-wrap: anywhere;
 }
@@ -116,21 +116,21 @@
   font-size: 1.1em;
 }
 .backupDetail .deskNote {
-  margin-top: 5px;
+  margin-top: var(--space-4);
 }
 .backupPlot {
-  margin-block: 14px;
+  margin-block: var(--space-12);
 }
 .backupPlot svg {
   display: block;
   width: 100%;
   height: clamp(100px, 17vh, 164px);
-  margin: 7px 0;
-  border-radius: 4px;
+  margin: var(--space-6) 0;
+  border-radius: var(--radius-small);
   background: var(--paper);
 }
 .backupPlot .deskRow {
-  font: max(11px, 0.88em) var(--mono);
+  font: max(var(--text-micro), 0.88em) var(--mono);
   color: var(--mid);
 }
 .backupPlot .deskRow > strong {
@@ -140,13 +140,13 @@
 }
 .backupFile {
   border-top: 1px solid var(--edge);
-  padding-top: 10px;
+  padding-top: var(--space-10);
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: var(--space-6);
   line-height: 1.5;
   color: var(--muted);
-  font-size: max(11px, 0.9em);
+  font-size: max(var(--text-micro), 0.9em);
   user-select: text;
 }
 .backupFile svg {
@@ -156,32 +156,32 @@
 }
 .backupLarge {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
   justify-content: center;
   text-align: center;
   padding: 40px 0;
 }
 .backupFooter {
   border-top: 1px solid var(--edge);
-  padding-top: 14px;
+  padding-top: var(--space-12);
 }
 @media (max-width: 900px), (max-height: 700px) {
   .backupSplit {
-    gap: 12px;
+    gap: var(--space-12);
   }
   .backupDetail {
-    padding: 12px;
+    padding: var(--space-12);
   }
   .backupHead {
-    padding: 0 4px 5px;
+    padding: 0 var(--space-4) var(--space-4);
   }
   .backupEntry {
-    padding-left: 9px;
+    padding-left: var(--space-8);
   }
   .backupEntry .backupOpen {
-    padding: 8px 6px;
+    padding: var(--space-8) var(--space-6);
   }
   .backupPlot {
-    margin-block: 10px;
+    margin-block: var(--space-10);
   }
 }

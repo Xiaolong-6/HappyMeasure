@@ -2,41 +2,41 @@
    the sample under the pointer for B. */
 .cursorReadout {
   flex: none;
-  padding: 5px 13px;
+  padding: var(--space-4) var(--space-12);
   background: var(--soft);
   border-bottom: 1px solid var(--edge);
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--text-caption);
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 0.96fr) 1fr 28px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 0.96fr) 1fr var(--control-compact);
+  gap: var(--space-12);
 }
 .cursorChips {
   display: grid;
   grid-template-columns: auto repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .cursorTarget {
   font-weight: 590;
-  margin-right: 4px;
+  margin-right: var(--space-4);
   font-variant-numeric: tabular-nums;
 }
 .cursorReadout > button {
-  width: 28px;
-  height: 28px;
+  width: var(--control-compact);
+  height: var(--control-compact);
   padding: 0;
 }
 .cursorChips button {
   --pin-color: var(--teal);
   display: flex;
-  gap: 5px;
+  gap: var(--space-4);
   height: 42px;
   border: 1px solid var(--edge);
   background: var(--paper);
-  padding: 0 8px;
-  font: 520 11.5px var(--mono);
+  padding: 0 var(--space-8);
+  font: 520 var(--text-caption) var(--mono);
   color: var(--mid);
 }
 .cursorChips button + button {
@@ -49,12 +49,12 @@
   display: grid;
   place-items: center;
   font:
-    700 11.5px "Inter Variable",
+    700 var(--text-caption) "Inter Variable",
     sans-serif;
   width: 18px;
   height: 18px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--pin-color);
   color: var(--paper);
 }
@@ -71,14 +71,14 @@
 }
 .pinValues {
   display: grid;
-  gap: 3px;
+  gap: var(--space-2);
   margin-left: auto;
   text-align: right;
   min-width: 0;
 }
 .pinValues strong,
 .cursorDeltas strong {
-  font: 560 12px/1.12 var(--mono);
+  font: 560 var(--text-caption)/1.12 var(--mono);
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -87,12 +87,12 @@
 .cursorDeltas {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: var(--space-4);
   text-align: center;
 }
 .cursorDeltas span {
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
   font-weight: 550;
   min-width: 0;
 }
@@ -108,13 +108,13 @@
   position: absolute;
   right: 12px;
   top: 3px;
-  padding: 0 6px;
-  height: 22px;
-  gap: 3px;
-  font-size: 11px;
+  padding: 0 var(--space-6);
+  height: var(--control-tight);
+  gap: var(--space-2);
+  font-size: var(--text-micro);
   color: var(--teal);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--paper);
 }
 .plotArea .resumeFit svg {
@@ -123,15 +123,15 @@
 }
 @container (max-width: 1020px) {
   .cursorReadout {
-    grid-template-columns: minmax(0, 1.3fr) 1fr 28px;
-    gap: 6px;
-    padding-inline: 8px;
+    grid-template-columns: minmax(0, 1.3fr) 1fr var(--control-compact);
+    gap: var(--space-6);
+    padding-inline: var(--space-8);
   }
   .cursorChips {
-    gap: 4px;
+    gap: var(--space-4);
   }
   .cursorChips button {
-    padding-inline: 5px;
+    padding-inline: var(--space-4);
   }
   .cursorDeltas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -144,13 +144,13 @@
   }
   .cursorDeltas strong,
   .pinValues strong {
-    font-size: 11.5px;
+    font-size: var(--text-caption);
   }
 }
 @container (max-width: 805px) {
   .cursorReadout {
-    grid-template-columns: 1fr 28px;
-    gap: 3px 6px;
+    grid-template-columns: 1fr var(--control-compact);
+    gap: var(--space-2) var(--space-6);
     grid-template-rows: 40px 18px;
   }
   .cursorReadout > button {
@@ -175,17 +175,17 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .cursorTarget {
-    font-size: 11px;
+    font-size: var(--text-micro);
     width: 34px;
     text-align: center;
   }
   .cursorChips button {
-    font-size: 10px;
-    gap: 3px;
-    padding-inline: 4px;
+    font-size: var(--text-tag);
+    gap: var(--space-2);
+    padding-inline: var(--space-4);
   }
   .pinValues strong,
   .cursorDeltas strong {
-    font-size: 11px;
+    font-size: var(--text-micro);
   }
 }
