@@ -102,6 +102,15 @@ export async function checkExperiment(page, resize, snapshot, theme = "Light") {
       await dialog.waitFor({ state: "hidden" });
       await resize([1366, 768, 1]);
       assert.equal(await rows.count(), before * (apply ? 3 : 2));
+      // Shared X subtracts the lower trace number from the higher one.
+      // The newest-first file order must survive fresh ID allocation.
+      const numbers = (
+        await rows.locator(".trace-name > span").allTextContents()
+      )
+        .slice(0, before)
+        .map(Number);
+      assert.equal(numbers.length, before);
+      assert.ok(numbers.every((n, i) => n > 0 && (!i || numbers[i - 1] > n)));
       const restored = await rows.evaluateAll((list) =>
         list.map((r) => ({
           selected: r.getAttribute("aria-selected") === "true",

@@ -4,13 +4,15 @@
 
 The measurement process owns the full trace until it is removed or the process exits. An acquisition failure preserves accepted readings and the original error. The worker retries output-off cleanup on an exception. A failed cleanup is reported alongside the measurement error. **Check the physical instrument immediately if the link fails or output is uncertain.** A software Stop waits for the current transaction to return.
 
-If shutdown is unconfirmed after a disconnect, choose **Review shutdown** in the footer. The warning remains available while reviewing the trace. A late serial reply cannot resolve an out-of-sequence shutdown check. Record a manual check only after confirming the state on the instrument.
+If output off is unconfirmed while connecting, starting a run or disconnecting, choose **Review shutdown** in the footer. The warning remains available while reviewing the trace. A late serial reply cannot resolve an out-of-sequence shutdown check. Record a manual check only after confirming the state on the instrument.
 
 ### Interrupted Time measurements
 
 Check the physical output directly after a crash. A recovered trace cannot verify the meter. Relaunch the desktop and choose **Review backups**, or search **Interrupted** in **Restore**. Inspect the preview and point count, choose **Restore trace**, then export the recovered run as CSV. Recovery never starts a measurement or changes the connection. The original file stays in the backups directory. Preserve it until you have verified the export.
 
 With automatic backup enabled, a Time worker has a background writer that checks for new data about once a second. Each complete batch carries at most 2,048 readings. **Saved** advances after the batch is flushed and synced. If storage falls behind for about five seconds, check free space. On a write error keep the application open, stop when appropriate, and export to a writable destination. The normal final backup is attempted independently. If it fails, follow the close review below.
+
+Each synced batch records cumulative overflow and invalid-reading counts for the saved prefix. After the first complete batch, additional skip counts may be saved even without a new valid point. Older files may lack these counts. Check the recovery warning before drawing conclusions about sampling continuity.
 
 A local `.hmrecover` file can be larger than the CSV. Allow space for both. Files held by another writer stay out of Restore. A recovery stops at the first unreadable or damaged batch and preserves the earlier verified readings. There is no guarantee of a complete final second or any recovery before the first good batch. A crash during final saving can leave both a partial file and a complete CSV. Check counts and outcomes before choosing which to use. Never concatenate overlapping copies.
 
@@ -26,6 +28,7 @@ Closing the main window asks the engine to stop and join the worker, disconnect 
 | --- | --- |
 | Output off could not be confirmed during disconnect | Verify physical output off at the instrument before acknowledging the alert. Connect, Start, diagnostics and normal close remain blocked until acknowledgement. |
 | Automatic backup was off and a completed run has unsaved readings | Choose **Back up now** or **Save CSV as…**. To close without saving that trace, choose **Discard…** and confirm. Cancel keeps the warning. |
+| A recovery copy is still writing | Wait for the write to finish, or choose **Save CSV as…** on another working volume. Repeated backup and discard are disabled while the write is pending. |
 | A recovery write failed | Retry backup or export the affected traces to a writable folder. A cancelled save or failed write leaves the warning pending. |
 | Both conditions apply | Resolve both. A physical output check cannot acknowledge a file save. |
 | The engine or its pipe was lost | Check the instrument directly and inspect existing recovery files. The process may no longer be able to answer requests or save its remaining data. |
@@ -34,7 +37,7 @@ A failed backup is distinct from a failed measurement. The engine records the te
 
 Automatic backup stages and syncs a file in the backup directory. For Save As, the native window chooses a destination before asking the engine for CSV text. The engine sends CSV text in frames. Rust checks the byte offsets, writes and syncs a temporary file beside the selected destination, then atomically replaces it. Allow disk space on the destination volume and memory for the resident readings. The separate full-text export API still constructs the entire CSV in memory. Restore lists finished CSV files. Select a row for a read-only preview. Restore creates new records and preserves the current setup. A failed file blocks the whole batch. Refresh, deselect any broken file and retry with the remaining files. Review duplicates within the selection and against existing records. For storage paths and the command protocol see [React desktop](REACT_DESKTOP.md).
 
-On end-of-input the engine requests Stop and joins the worker. A missing heartbeat independently raises a run error at a cooperative check. A blocked serial transaction can delay either path. Abrupt termination and power loss can prevent the final write. Check for an interrupted Time file even if there is no final CSV. These paths cannot offer interactive recovery after the UI has gone.
+After a short wait for a slow final CSV, the worker reports its measurement outcome and the backup continues separately. A slow write alone cannot confirm a save. On end-of-input the engine requests Stop, joins the worker, disconnects and waits for unresolved file writes. A missing heartbeat independently raises a run error at a cooperative check. A blocked serial transaction can delay either path. Abrupt termination and power loss can prevent the final write. Check for an interrupted Time file even if there is no final CSV. These paths cannot offer interactive recovery after the UI has gone.
 
 ## Shared serial rules
 

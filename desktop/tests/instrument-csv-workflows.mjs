@@ -34,6 +34,17 @@ export async function checkInstrumentCsv(page, snapshot = async () => {}) {
   await dialog.getByText(/empty first value/).waitFor();
   assert.ok(await add.isDisabled());
   await picker.setInputFiles({
+    name: "cross-channel.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Voltage(1) [V],Current(2) [mA],Time(2) [s]\n0.1,2,1\n0.2,3,2\n",
+    ),
+  });
+  await choose("Source direction", "VOLT");
+  await dialog.getByText(/same SMU channel/).waitFor();
+  assert.ok(await add.isDisabled());
+  assert.equal(await rows.count(), count);
+  await picker.setInputFiles({
     name: "sample-B2900A.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(

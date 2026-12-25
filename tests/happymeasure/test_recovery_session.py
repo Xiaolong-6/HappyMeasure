@@ -225,14 +225,15 @@ def test_removing_unsaved_trace_requires_successful_recovery(session, recovery):
     with pytest.raises(ValueError, match="Retry backup or save the CSV"):
         send(session, "remove", runId=rid)
     assert send(session, "recovery_state")["pending"][0]["runId"] == rid
-    assert session.store.get(int(rid)) is not None
+    trace_id = session.runs[rid].trace_id
+    assert session.store.get(trace_id) is not None
     if recovery == "export":
         send(session, "export_saved", runIds=[rid])
     else:
         session.folder.unlink()
         send(session, "backup", runId=rid)
     send(session, "remove", runId=rid)
-    assert session.store.get(int(rid)) is None and rid not in session.runs
+    assert session.store.get(trace_id) is None and rid not in session.runs
     assert not send(session, "recovery_state")["pending"]
 
 
@@ -340,3 +341,135 @@ def test_removing_latest_releases_buffer_and_preserves_reconnect(session):
         session._start(cfg, {"confirmHardware": True})
     send(session, "connect", config=CONFIG)
     assert not session._reconnect_required
+
+
+def test_new_engine_cannot_resolve_old_handle_or_export_a_column_twice(session, monkeypatch):
+    from itertools import count
+    from keith_ivt.data import dataset_store
+
+    def first(s):
+        monkeypatch.setattr(dataset_store, "_id_counter", count(1))
+        send(s, "connect", config=CONFIG)
+        return measure(s, "curve")
+
+    a = first(session)
+    initial = send(session, "hello")["engineId"]
+    assert send(session, "recovery_state")["engineId"] == initial
+    send(session, "shutdown")
+    replacement = Session(session.folder)
+    try:
+        b = first(replacement)
+        assert a != b and send(replacement, "hello")["engineId"] != initial
+        for op in ("export", "export_stream"):
+            for ids, reason in (([a], "Unknown"), ([a, b], "Unknown"), ([b, b], "Repeated")):
+                with pytest.raises(ValueError, match=reason):
+                    send(replacement, op, runIds=ids)
+        with pytest.raises(ValueError, match="Unknown"):
+            send(replacement, "remove", runId=a)
+        assert send(replacement, "export", runIds=[b])["csv"]
+    finally:
+        replacement.shutdown()
+
+
+@pytest.mark.parametrize("eventual_failure", [True, False])
+def test_slow_disk_allows_other_save_but_blocks_unresolved_close(
+    session, monkeypatch, eventual_failure
+):
+    from threading import Event
+    from happymeasure.engine import run
+
+    entered, release, done = Event(), Event(), Event()
+
+    def stall(*_):
+        entered.set()
+        try:
+            assert release.wait(5)
+            if eventual_failure:
+                raise OSError("Unreachable drive")
+        finally:
+            done.set()
+
+    monkeypatch.setattr(storage, "backup", stall)
+    monkeypatch.setattr(run, "BACKUP_WAIT_S", 0.02)
+    send(session, "connect", config=CONFIG)
+    try:
+        rid = send(session, "start", config=CONFIG)["runId"]
+        assert entered.wait(2)
+        session.latest.worker.join(1)
+        result = send(session, "poll", runId=rid)
+        assert result["state"] == "completed" and result["output"] is False
+        assert result["backupPending"] and not result["backupSaved"]
+        assert send(session, "recovery_state")["pending"][0]["writing"]
+        for op in ("remove", "discard_unsaved", "backup"):
+            with pytest.raises(ValueError):
+                send(session, op, runId=rid, confirmed=True)
+        for op in ("shutdown", "update_ready"):
+            with pytest.raises(RuntimeError):
+                send(session, op)
+        exported = send(session, "export", runIds=[rid])
+        assert len(storage.import_csv(exported["csv"])[0].points) == result["count"] == 3
+        with pytest.raises(RuntimeError):
+            send(session, "shutdown")
+        send(session, "export_saved", runIds=[rid])
+        assert not send(session, "recovery_state")["pending"]
+        assert send(session, "shutdown") == {}
+    finally:
+        release.set()
+    assert done.wait(1)
+    for _ in range(100):
+        if not session.latest.backup_pending:
+            break
+        time.sleep(0.01)
+    assert not session.latest.backup_pending and not session.latest.backup_error
+    assert session.latest.backup_saved != eventual_failure
+    assert send(session, "remove", runId=rid) == {}
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_manual_save_never_acknowledges_a_previous_write(session, monkeypatch, repeat):
+    from threading import Event
+    from happymeasure.engine import run
+
+    rid = send(session, "import", csv="Voltage_V,Current_A\n0,0\n")["runs"][0]["runId"]
+    if repeat:
+        assert send(session, "backup", runId=rid)["saved"]
+    release = Event()
+    monkeypatch.setattr(run, "BACKUP_WAIT_S", 0.02)
+    monkeypatch.setattr(storage, "backup", lambda *_: release.wait(5))
+    try:
+        assert not send(session, "backup", runId=rid)["saved"]
+        assert send(session, "recovery_state")["pending"][0]["writing"]
+        with pytest.raises(RuntimeError, match="Backup in progress"):
+            send(session, "shutdown")
+    finally:
+        release.set()
+    session.runs[rid].wait_for_unattended_save()
+    assert not send(session, "recovery_state")["pending"]
+
+
+def test_pipe_loss_preserves_slow_final_save_after_meter_disconnect(session, monkeypatch):
+    from threading import Event, Thread
+    from happymeasure.engine import run
+
+    release, disconnected = Event(), Event()
+    save = storage.backup
+
+    def slow(*args):
+        assert release.wait(5)
+        save(*args)
+
+    monkeypatch.setattr(run, "BACKUP_WAIT_S", 0.02)
+    monkeypatch.setattr(storage, "backup", slow)
+    send(session, "connect", config=CONFIG)
+    monkeypatch.setattr(session.meter, "close", disconnected.set)
+    measure(session, "keep")
+    pipe = Thread(target=serve, args=(session, BytesIO(), BytesIO()))
+    pipe.start()
+    try:
+        assert disconnected.wait(1)
+        assert pipe.is_alive()
+    finally:
+        release.set()
+        pipe.join(3)
+    assert not pipe.is_alive()
+    assert len(storage.list_backups(session.folder)) == 1

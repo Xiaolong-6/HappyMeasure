@@ -30,10 +30,14 @@ export function sampling(
   const median = percentile(0.5);
   let over2 = 0,
     over5 = 0;
-  // Strict thresholds. A pause is a timing fact, never evidence of sample loss.
+  // Subtracting elapsed times perturbs both a gap and its median threshold.
+  // Allow a few timestamp ulps, capped for unusually large time offsets.
+  const resolution = Math.min(Number.EPSILON * times[count], 1e-8 * median);
+  const twice = 2 * median + 4 * resolution;
+  const fivefold = 5 * median + 8 * resolution;
   for (const gap of gaps) {
-    if (gap > 2 * median) over2++;
-    if (gap > 5 * median) over5++;
+    if (gap > twice) over2++;
+    if (gap > fivefold) over5++;
   }
   // Right endpoints are zero-based, matching the plot and pause marker indices.
   // Summaries omit the list. Only allocate enough for potential matches.
@@ -44,8 +48,7 @@ export function sampling(
   let n = 0;
   if (list) {
     for (let i = 1; i <= count; i++)
-      if (gap(i) > 2 * median || pauses.has(i) || i === longest)
-        indices[n++] = i;
+      if (gap(i) > twice || pauses.has(i) || i === longest) indices[n++] = i;
   }
   const rights = indices.subarray(0, n);
   rights.sort((a, b) => gap(b) - gap(a) || a - b);

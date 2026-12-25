@@ -16,6 +16,7 @@ export async function inspectConnections(browser, url, capture) {
   const unexpected = [];
   let ports = ["COM8"];
   let failure = "";
+  let outputAlert = "";
   let key = identity;
   page.on("pageerror", (e) => unexpected.push(e.message));
   await page.exposeFunction("__hmTestExchange", (req) => {
@@ -51,13 +52,18 @@ export async function inspectConnections(browser, url, capture) {
         if (!req.confirmHardware || !req.launchId || req.config.debug) {
           unexpected.push("Invalid physical start request");
         }
+        if (outputAlert)
+          return {
+            ...error("Instrument verification failed. Readback unavailable."),
+            outputAlert,
+          };
         return error(
           "Instrument verification failed. Instrument identity changed.",
         );
       case "disconnect":
         return ok({});
       case "recovery_state":
-        return ok({ pending: [], outputAlert: "" });
+        return ok({ pending: [], outputAlert });
       default:
         unexpected.push(req.op);
         return error("Unexpected fixture request");
@@ -176,6 +182,16 @@ export async function inspectConnections(browser, url, capture) {
     await unverified();
     assert.deepEqual(attempts(), []);
 
+    await restart(profile);
+    await ready();
+    outputAlert = "Output OFF unconfirmed. Verify physical output.";
+    await start.click();
+    await button("Enable output and start").click();
+    await page.locator('dialog[aria-label="Recovery"][open]').waitFor();
+    await button("Done").click();
+    await page.locator("footer .reviewAction").waitFor();
+    assert.equal(await start.count(), 0);
+    outputAlert = "";
     await restart(profile.replace(identity, "invalid"));
     await unverified();
     assert.deepEqual(

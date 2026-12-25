@@ -8,6 +8,7 @@ import io
 from pathlib import Path
 import re
 from typing import Any
+from uuid import uuid4
 
 from keith_ivt.data.dataset_store import DatasetStore
 from keith_ivt.data.exporters import write_csv_stream
@@ -81,6 +82,7 @@ def _expected_identity(msg: dict[str, Any], config: SweepConfig) -> str | None:
 class Session:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or storage.backup_dir()
+        self._engine_id = uuid4().hex
         self.meter: SourceMeter | None = None
         self.target: tuple[str, ...] = ()
         self._fingerprint: bytes | None = None
@@ -142,17 +144,21 @@ class Session:
         finally:
             self._discard_upload()
 
-    def _unwritten(self) -> list[dict[str, str]]:
+    def _unwritten(self) -> list[dict[str, Any]]:
         return [
-            {"runId": r.id, "name": r.result.config.device_name, "error": r.backup_error}
-            for r in self.runs.values()
-            if not r.backup_saved
-            and r.id not in self._resolved
-            and (
-                r.backup_error
-                or (r.worker is not None and r.state not in ACTIVE and r.result.points)
-            )
+            item
+            for run in self.runs.values()
+            if (item := run.pending_save(run.id in self._resolved)) is not None
         ]
+
+    def _require_idle_output(self, meter: SourceMeter) -> None:
+        # The target has been identified. Never send OFF to establish a
+        # connection or authorize Start. A failed query also needs review.
+        try:
+            verify_off(meter)
+        except Exception as exc:
+            self.output_alert = "Output OFF unconfirmed. Verify physical output at the instrument."
+            raise RuntimeError(self.output_alert) from exc
 
     def _connect(self, config: SweepConfig, expected: str | None) -> dict[str, Any]:
         self._disconnect()
@@ -182,7 +188,7 @@ class Session:
                         "Instrument identity does not match the saved device. "
                         "Check the port and verify manually."
                     )
-                verify_off(serial)
+                self._require_idle_output(serial)
                 serial.context_idn = idn
                 self._fingerprint = _session_fingerprint(idn)
                 self.fast = model == "2401"
@@ -210,7 +216,7 @@ class Session:
                 raise ValueError("Instrument identity changed. Verify the selected instrument.")
             if (model == "2401") != self.fast:
                 raise ValueError("Instrument capabilities changed. Verify the selected instrument.")
-            verify_off(meter)
+            self._require_idle_output(meter)
         except Exception as exc:
             # Never run the ordinary disconnect sequence on an unknown target.
             self.meter = None
@@ -236,7 +242,7 @@ class Session:
         if not config.debug:
             self._verify_before_start(self.meter)
         trace = self.store.add_result(SweepResult(config, storage.new_points()))
-        run = Run(trace, total)
+        run = Run(trace, total, engine_id=self._engine_id)
         run.auto_backup = msg.get("autoBackup") is not False
         try:
             run.start(self.meter, self.folder)
@@ -255,7 +261,7 @@ class Session:
         runs = []
         for result in results:
             trace = self.store.add_result(result)
-            run = Run(trace, result.planned_total)
+            run = Run(trace, result.planned_total, engine_id=self._engine_id)
             self.runs[run.id] = run
             config = asdict(result.config)
             known = result.known_settings
@@ -301,6 +307,8 @@ class Session:
             if self.output_alert:
                 raise RuntimeError(self.output_alert)
             pending = self._unwritten()
+            if any(item.get("writing") for item in pending):
+                raise RuntimeError("Backup in progress. Wait or save another copy before closing.")
             if any(item["error"] for item in pending):
                 raise RuntimeError(
                     "Backup failed. Save the pending traces to another folder before closing."
@@ -311,7 +319,11 @@ class Session:
                 )
             return {}
         if op == "recovery_state":
-            return {"pending": self._unwritten(), "outputAlert": self.output_alert}
+            return {
+                "pending": self._unwritten(),
+                "outputAlert": self.output_alert,
+                "engineId": self._engine_id,
+            }
         if op == "verified_by_operator":
             if msg.get("confirmed") is not True:
                 raise ValueError("Check output at the instrument first.")
@@ -350,6 +362,7 @@ class Session:
             latest = max(checkpoint.interrupted(self.folder), default="")
             return {
                 "version": VERSION,
+                "engineId": self._engine_id,
                 "models": debug_model_names(),
                 "ports": ports,
                 **({"interrupted": latest} if latest else {}),
@@ -393,10 +406,14 @@ class Session:
             ids = msg.get("runIds")
             if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
                 raise ValueError("Select traces to export.")
+            if len(set(ids)) != len(ids):
+                raise ValueError(
+                    "Repeated trace in workspace."
+                    if msg.get("workspace") is not None
+                    else "Repeated trace in export."
+                )
             results = [self._find(i).result for i in ids]
             if msg.get("workspace") is not None:
-                if len(set(ids)) != len(ids):
-                    raise ValueError("Repeated trace in workspace.")
                 if op == "export_stream":
                     if frames is None:
                         raise ValueError("Missing workspace stream.")
@@ -420,16 +437,10 @@ class Session:
             self._pending_export = tuple(ids)
             return {"csv": text}
         if op == "backup":
-            result = self._find(msg["runId"]).result
-            if not result.points:
+            run = self._find(msg["runId"])
+            if not run.result.points:
                 raise ValueError("No points available to back up.")
-            storage.backup(result, self.folder)
-            saved = self._find(msg["runId"])
-            if saved.checkpoint:
-                saved.checkpoint.discard()
-            saved.backup_saved = True
-            saved.backup_error = ""
-            return {"saved": True}
+            return {"saved": run.save_backup(self.folder)}
         if op == "export_saved":
             # The desktop acknowledges a successful atomic Save As. Resolve the
             # entire export before clearing any recovery notices.
@@ -443,9 +454,7 @@ class Session:
             exported = [self._find(rid) for rid in ids]
             self._pending_export = ()
             for run in exported:
-                if run.checkpoint:
-                    run.checkpoint.discard()
-                run.backup_error = ""
+                run.acknowledge_export()
                 self._resolved.add(run.id)
             return {}
         if op == "discard_unsaved":
@@ -453,6 +462,7 @@ class Session:
             if (
                 msg.get("confirmed") is not True
                 or run.backup_error
+                or run.backup_pending
                 or not any(item["runId"] == run.id for item in self._unwritten())
             ):
                 raise ValueError("Confirm an unsaved trace without a backup failure.")
@@ -528,9 +538,9 @@ class Session:
             return self._register(incoming)
         if op == "remove":
             run = self._find(msg["runId"])
-            if run.backup_error:
+            if run.backup_error or (run.backup_pending and run.id not in self._resolved):
                 raise ValueError("Retry backup or save the CSV before removing this trace.")
-            self.store.remove(int(run.id))
+            self.store.remove(run.trace_id)
             del self.runs[run.id]
             self._resolved.discard(run.id)
             if self.latest is run:

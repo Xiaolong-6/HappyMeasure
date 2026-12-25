@@ -275,7 +275,7 @@ function TraceActions({ b }: Props) {
       <button
         className="outline"
         {...tip(dataHelp.backup)}
-        disabled={!t.points.length || !!t.recovering}
+        disabled={!t.points.length || !!t.recovering || t.backupPending}
         onClick={async () => {
           await b.retryBackup(t.id);
         }}
@@ -299,7 +299,7 @@ function TraceActions({ b }: Props) {
       <button
         className="danger"
         {...tip(dataHelp.remove(confirm))}
-        disabled={!!t.backupError || !!t.recovering}
+        disabled={!!t.backupError || !!t.recovering || t.backupPending}
         onClick={() => (confirm ? void b.remove(t.id) : set(true))}
       >
         <Trash2 />

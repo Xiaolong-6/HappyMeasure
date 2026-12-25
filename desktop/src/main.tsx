@@ -160,7 +160,9 @@ function App() {
       {b.recovery.pending.length > 0 && (
         <button className="rescue" onClick={() => b.open("Recovery")}>
           <AlertCircle />
-          Unsaved measurements
+          {b.recovery.pending.every((item) => item.writing)
+            ? "Measurement ended · Backup in progress"
+            : "Unsaved measurements"}
           <u>Review</u>
         </button>
       )}
@@ -192,6 +194,12 @@ function App() {
           {checkpoint.error
             ? "Time backup interrupted. Keep the app open and export after stopping."
             : "Time backup delayed. Recent readings are still in memory."}
+        </div>
+      )}
+      {b.reading.note && (
+        <div className="interruptionNotice writeWarning readingNote">
+          <AlertCircle aria-hidden />
+          {b.reading.note}
         </div>
       )}
       <Header b={b} />

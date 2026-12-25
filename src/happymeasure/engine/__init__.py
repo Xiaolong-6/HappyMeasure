@@ -30,13 +30,24 @@ def serve(session: Session, source: BinaryIO, sink: BinaryIO) -> None:
                 closing = request.get("op") == "shutdown"
                 response = json.dumps({"id": request_id, "ok": True, "data": data}, allow_nan=False)
             except Exception as exc:
-                response = json.dumps({"id": request_id, "ok": False, "error": str(exc)})
+                response = json.dumps(
+                    {
+                        "id": request_id,
+                        "ok": False,
+                        "error": str(exc),
+                        **({"outputAlert": session.output_alert} if session.output_alert else {}),
+                    }
+                )
             sink.write(response.encode("utf-8") + b"\n")
             sink.flush()
             if closing:
                 break
     finally:
-        session.shutdown()
+        try:
+            session.shutdown()
+        finally:
+            for run in session.runs.values():
+                run.wait_for_unattended_save()
 
 
 def main() -> int:

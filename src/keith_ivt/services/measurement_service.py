@@ -7,7 +7,7 @@ import time
 import math
 from typing import TYPE_CHECKING
 
-from keith_ivt.core.sweep_runner import SweepRunner, wait_until_deadline
+from keith_ivt.core.sweep_runner import ReadingProgress, SweepRunner, wait_until_deadline
 from keith_ivt.drivers.base import DriverReadback, SMUDriver
 from keith_ivt.models import SweepPoint, SweepResult, SweepConfig
 from keith_ivt.sweeps.plan import SweepExecutionKind, SweepPlan, plan_from_config
@@ -43,6 +43,7 @@ class MeasurementService:
         *,
         result_buffer: SweepResult | None = None,
         activate_output: Callable[[], bool] | None = None,
+        on_reading: Callable[[ReadingProgress], None] | None = None,
     ) -> SweepResult:
         """Run a legacy instrument through the canonical service facade."""
         return SweepRunner(meter).run(
@@ -53,6 +54,7 @@ class MeasurementService:
             current_range_control=current_range_control,
             result_buffer=result_buffer,
             activate_output=activate_output,
+            on_reading=on_reading,
         )
 
     def run_plan(

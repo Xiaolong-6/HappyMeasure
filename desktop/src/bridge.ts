@@ -20,9 +20,11 @@ export type Chunk = {
   pausePending?: boolean;
   pausedGaps?: number[];
   activeElapsedS?: number;
+  readings?: import("./readingStatus").ReadingProgress;
   backupSaved?: boolean;
   checkpoint?: Checkpoint;
   backupError?: string;
+  backupPending?: boolean;
   rangeEvents?: RangeEvent[];
   pauseEvents?: PauseEvent[];
   started?: string;
@@ -50,14 +52,26 @@ export type Imported = {
   }[];
 };
 type Request = { op: string; id: string };
-type Reply<T> = { id: string; ok: boolean; data: T; error?: string };
+type Reply<T> = {
+  outputAlert?: string;
+  id: string;
+  ok: boolean;
+  data: T;
+  error?: string;
+};
 declare global {
   interface Window {
     __hmTestExchange?: (r: Request) => Promise<Reply<unknown>>;
     __hmTestSave?: (name: string, bytes: number[]) => Promise<string>;
   }
 }
-export class EngineRejected extends Error {}
+export class EngineRejected extends Error {
+  readonly outputAlert?: string;
+  constructor(message: string, alert?: string) {
+    super(message);
+    this.outputAlert = alert;
+  }
+}
 let seq = 0;
 const session = crypto.randomUUID();
 export async function call<T = void>(
@@ -72,7 +86,11 @@ export async function call<T = void>(
   if (reply.id !== request.id) throw Error("Unexpected engine reply.");
   if (reply.ok !== true && reply.ok !== false)
     throw Error("Missing engine acknowledgement.");
-  if (!reply.ok) throw new EngineRejected(reply.error || "Command failed.");
+  if (!reply.ok)
+    throw new EngineRejected(
+      reply.error || "Command failed.",
+      reply.outputAlert,
+    );
   return reply.data;
 }
 export function append(points: Samples, runId: string, batch: Chunk) {

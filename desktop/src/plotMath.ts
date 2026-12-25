@@ -541,42 +541,66 @@ export function cursorDelta(trace: PlotTrace, a: number, b: number) {
   };
 }
 
-// A single screen pixel may contain many real samples. Search across the
-// line width to hit narrow peaks and troughs without interpolating readings.
-// A linked chart has an exact x coordinate and no local pointer ordinate.
+// Search in screen coordinates. A fixed horizontal window can miss the
+// closest reading at a steep edge. A linked chart only has an x coordinate.
 export function sampleAt(
-  { x, y, monotone }: Series,
+  series: Series,
   extent: Extent,
   targetX: number,
   targetY: number | undefined,
   dx: number,
   dy: number,
 ) {
-  let first = monotone ? nearest(x, targetX) : 0,
-    end = monotone ? first + 1 : x.length;
-  if (monotone && targetY !== undefined) {
-    while (first > 0 && Math.abs(x[first - 1] - targetX) <= 3 * dx) first--;
-    while (end < x.length && Math.abs(x[end] - targetX) <= 3 * dx) end++;
-  }
+  const { x, y, monotone } = series;
+  const first = monotone ? nearest(x, targetX) : 0;
+  const pairs =
+    monotone && targetY !== undefined ? blockExtrema(series) : undefined;
   let distance = Infinity,
     best = -1;
-  for (let i = first; i < end; i++) {
-    if (
-      x[i] < extent.x.lo ||
-      x[i] > extent.x.hi ||
-      y[i] < extent.y.lo ||
-      y[i] > extent.y.hi ||
-      !Number.isFinite(y[i])
-    )
-      continue;
-    const d =
-      ((targetX - x[i]) / dx) ** 2 +
-      (targetY === undefined ? 0 : ((targetY - y[i]) / dy) ** 2);
-    if (d < distance) {
-      distance = d;
-      best = i;
+  function scan(start: number, step: number) {
+    for (let i = start; i >= 0 && i < x.length; i += step) {
+      const horizontal = ((targetX - x[i]) / dx) ** 2;
+      if (monotone && horizontal > distance) break;
+      // Reuse the envelope cache on long Time traces. A block can only
+      // be skipped if even its nearest possible ordinate cannot win.
+      if (pairs && targetY !== undefined) {
+        const left = step > 0 ? i : i - BLOCK + 1;
+        if (left >= 0 && left % BLOCK === 0 && left + BLOCK < x.length) {
+          const at = (left / BLOCK) * 2;
+          if (pairs[at] >= 0) {
+            const lo = y[pairs[at]],
+              hi = y[pairs[at + 1]];
+            const gap = Math.max(0, lo - targetY, targetY - hi);
+            if (
+              lo > extent.y.hi ||
+              hi < extent.y.lo ||
+              horizontal + (gap / dy) ** 2 > distance
+            ) {
+              i += step * (BLOCK - 1);
+              continue;
+            }
+          }
+        }
+      }
+      if (
+        x[i] >= extent.x.lo &&
+        x[i] <= extent.x.hi &&
+        y[i] >= extent.y.lo &&
+        y[i] <= extent.y.hi
+      ) {
+        const d =
+          horizontal +
+          (targetY === undefined ? 0 : ((targetY - y[i]) / dy) ** 2);
+        if (d < distance || (d === distance && i < best)) {
+          distance = d;
+          best = i;
+        }
+      }
+      if (monotone && targetY === undefined) break;
     }
   }
+  scan(first, monotone ? -1 : 1);
+  if (monotone && targetY !== undefined) scan(first + 1, 1);
   return best < 0 ? undefined : { i: best, distance };
 }
 

@@ -20,22 +20,33 @@ _UNITS = {q: [p + q for p in _SCALE if q == "A" or p not in {"p", "f"}] for q in
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _SOURCE = {"source", "source value", "sourcevalue", "sourcevalues"}
 _READING = {"reading", "readings", "measure", "measurement"}
-_QUICK = re.compile(r"(voltage|current|time)\s*\(([12])\)", re.I)
+_CHANNEL = re.compile(r"\(\s*([0-9]+)\s*\)$")
+_UNIT = re.compile(r"(?:^|[\s_\[(])\s*([a-zA-Zµμ]?[VAs])\s*[])]?$")
+_UNIT_LABELS = {"V": "voltageunit", "A": "currentunit", "s": "elapsedtimeunit"}
 
 
 def _unit(text: str) -> str:
     return text.strip().replace("u", "µ").replace("μ", "µ")
 
 
+def _split_channel(label: str) -> tuple[str, str]:
+    if match := _CHANNEL.search(label):
+        return label[: match.start()].rstrip(), match[1]
+    return label, ""
+
+
 def _column(label: str) -> dict[str, str]:
     """Recognize unambiguous aliases. Never guess a unit from the data magnitude."""
-    clean = label.strip()
-    if matched := _QUICK.fullmatch(clean):
-        symbol = {"voltage": "V", "current": "A", "time": "s"}[matched[1].lower()]
-        return {"quantity": symbol, "unit": "", "channel": matched[2]}
-    match = re.search(r"(?:^|[\s_\[(])([a-zA-Zµμ]?[VAs])[])]?$", clean)
-    unit = _unit(match[1]) if match else ""
-    key = (clean[: match.start()] if match else clean).strip().lower()
+    # Quick IV channel numbers and SI suffixes can appear in either order.
+    clean, channel = _split_channel(label.strip())
+    unit = ""
+    if match := _UNIT.search(clean):
+        unit = _unit(match[1])
+        clean, inner = _split_channel(clean[: match.start()].rstrip())
+        if inner and channel and inner != channel:
+            raise ValueError("Conflicting SMU channel numbers in the same column.")
+        channel = channel or inner
+    key = clean.lower()
     if key in _SOURCE:
         quantity = "source"
     elif key in _READING:
@@ -56,7 +67,7 @@ def _column(label: str) -> dict[str, str]:
         quantity = "s"
     else:
         quantity = unit[-1:]
-    return {"quantity": quantity, "unit": unit, "channel": ""}
+    return {"quantity": quantity, "unit": unit, "channel": channel}
 
 
 def _header(rows: Iterator[list[str]], line: object) -> list[str]:
@@ -131,15 +142,23 @@ def _axis(labels: list[str], mapping: Any, symbol: str, role: str) -> _Axis:
     quantity = column["quantity"]
     if quantity not in ("", role, symbol):
         raise ValueError(f"Check the {symbol} column and the source direction.")
-    # Source/reading buffer exports can also declare a separate unit for every row.
-    names = {
-        "source": {"source unit", "source units", "sourceunit"},
-        "reading": {"unit", "units", "reading unit", "reading units"},
-    }
-    units = [i for i, v in enumerate(labels) if v.lower() in names.get(quantity, set())]
-    if len(units) > 1:
-        raise ValueError("Ambiguous unit columns.")
-    return _Axis(index, unit, _SCALE[unit[:-1]], units[0] if units else None, column["channel"])
+    # A "Reading Unit" column applies to the measured quantity even when the
+    # value column is named "Current", "Voltage" or a user-mapped alias.
+    names = {role + "unit", _UNIT_LABELS[symbol]}
+    if role == "reading":
+        names.add("unit")
+    unit_index = None
+    axis_channel = column["channel"]
+    for i, label in enumerate(labels):
+        base, channel = _split_channel(label)
+        name = re.sub(r"[\s_-]+", "", base.lower()).removesuffix("s")
+        if name not in names or (channel and column["channel"] and channel != column["channel"]):
+            continue
+        if unit_index is not None:
+            raise ValueError("Ambiguous unit columns.")
+        unit_index = i
+        axis_channel = axis_channel or channel
+    return _Axis(index, unit, _SCALE[unit[:-1]], unit_index, axis_channel)
 
 
 def _read(rows: Iterator[list[str]], options: dict[str, Any]) -> SweepResult:

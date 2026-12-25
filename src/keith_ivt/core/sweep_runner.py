@@ -53,6 +53,25 @@ class SkippedRead(NamedTuple):
     overflow: bool
 
 
+class ReadingProgress(NamedTuple):
+    """One immutable snapshot per completed slot, including rejected Time readings."""
+
+    accepted: int = 0
+    overflow: int = 0
+    invalid: int = 0
+    consecutive_skipped: int = 0
+    last_valid_ns: int | None = None
+    elapsed_s: float = 0.0
+
+
+def skip_warnings(overflow: int, invalid: int) -> list[str]:
+    return [
+        f"Skipped {count} Keithley {kind} measurement(s)."
+        for kind, count in (("overflow", overflow), ("invalid", invalid))
+        if count
+    ]
+
+
 MIN_RANGE_STABILIZATION_ATTEMPTS = 50
 
 
@@ -130,6 +149,7 @@ class SweepRunner:
         *,
         result_buffer: SweepResult | None = None,
         activate_output: Callable[[], bool] | None = None,
+        on_reading: Callable[[ReadingProgress], None] | None = None,
     ) -> SweepResult:
         validate_config(config)
         if config.sweep_kind is SweepKind.MANUAL_OUTPUT:
@@ -156,6 +176,8 @@ class SweepRunner:
         last_actual_range_A: float | None = None
         overflow_count = 0
         invalid_count = 0
+        consecutive_skipped = 0
+        last_valid_ns: int | None = None
 
         def _should_stop() -> bool:
             nonlocal stopped_by_operator
@@ -285,11 +307,14 @@ class SweepRunner:
                     assert t0_ns is not None
                     elapsed_ns = stable_read.received_ns - t0_ns
                     if isinstance(stable_read, SkippedRead):
+                        consecutive_skipped += 1
                         if stable_read.overflow:
                             overflow_count += 1
                         else:
                             invalid_count += 1
                     else:
+                        consecutive_skipped = 0
+                        last_valid_ns = stable_read.received_ns
                         index += 1
                         point = SweepPoint(
                             source_value=stable_read.source,
@@ -300,6 +325,17 @@ class SweepRunner:
                         points.append(point)
                         if on_point is not None:
                             on_point(point, index, total)
+                    if on_reading is not None:
+                        on_reading(
+                            ReadingProgress(
+                                index,
+                                overflow_count,
+                                invalid_count,
+                                consecutive_skipped,
+                                last_valid_ns,
+                                elapsed_ns * 1e-9,
+                            )
+                        )
                     if fast_finite and elapsed_ns - paused_ns >= duration_ns:
                         break
                     if scheduled_finite and slot_index >= total:
@@ -356,6 +392,14 @@ class SweepRunner:
                     points.append(point)
                     if on_point is not None:
                         on_point(point, index, total)
+                    if on_reading is not None:
+                        on_reading(
+                            ReadingProgress(
+                                index,
+                                last_valid_ns=stable_read.received_ns,
+                                elapsed_s=point.elapsed_s,
+                            )
+                        )
         except SerialCancelled:
             stopped_by_operator = True
         finally:
@@ -374,15 +418,7 @@ class SweepRunner:
                         if not hold:
                             self._safe_output_off_preserving_error()
             finally:
-                if overflow_count:
-                    result.warnings.append(
-                        f"Skipped {overflow_count} Keithley overflow measurement(s)."
-                    )
-
-                if invalid_count:
-                    result.warnings.append(
-                        f"Skipped {invalid_count} Keithley invalid measurement(s)."
-                    )
+                result.warnings.extend(skip_warnings(overflow_count, invalid_count))
 
         # Do not delay shutdown for status queries. A late queue error still
         # invalidates completion while preserving the acquired prefix.

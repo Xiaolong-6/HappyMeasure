@@ -1,4 +1,13 @@
-# HappyMeasure 1.2b35
+# HappyMeasure 1.2b36 · development
+
+## Measurement integrity
+
+- Both meters distinguish the last valid reading from a live value during overflow. Interrupted Time files retain skip counts through the last valid batch.
+- If the identified meter cannot confirm output off at connection or Start, review the warning and check the instrument before continuing.
+- A delayed backup leaves the original readings available for a separate CSV save. A replacement engine invalidates previous trace handles.
+- SMU import checks channels and row units together. Workspace comparisons keep their original sign. A/B statistics flag uncertain percentages and varying source voltage. Time analysis and cursor selection handle threshold equality, repeated timestamps and steep curves.
+
+## Previous desktop additions
 
 HappyMeasure can recover saved portions of interrupted Time runs and reopen experiment workspaces. Compare forward and reverse sweeps, measure dark and light current, inspect sampling gaps and export batch statistics. Press Ctrl+K to find a tool. New SMU file imports are for offline analysis only.
 

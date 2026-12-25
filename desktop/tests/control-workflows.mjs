@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 // native package and acquisition tests separately cover real simulator data.
 export async function inspectControl(browser, url) {
   for (const mode of [
+    "overflow",
     "lost-start",
     "cancel-start",
     "lost-stop",
@@ -99,6 +100,15 @@ export async function inspectControl(browser, url) {
             offset: q.offset,
             points: q.offset ? [] : [[0.1, 0.00001, 0.1]],
             backupSaved: stopped,
+            readings:
+              mode === "overflow" && !stopped
+                ? {
+                    overflow: 120,
+                    invalid: 0,
+                    consecutiveSkipped: 120,
+                    lastValidAgeS: 4.4,
+                  }
+                : undefined,
           });
         default:
           errors.push(q.op);
@@ -133,6 +143,39 @@ export async function inspectControl(browser, url) {
         const count = ops.length;
         await page.waitForTimeout(500);
         assert.equal(ops.length, count);
+        continue;
+      }
+      if (mode === "overflow") {
+        await page
+          .locator(".readingNote")
+          .filter({ hasText: /Overflow.*120.*4.4 s ago/ })
+          .waitFor();
+        assert.match(
+          await page.locator(".meter .measured label").innerText(),
+          /Last/i,
+        );
+        const [panel] = await Promise.all([
+          page.waitForEvent("popup"),
+          page.getByRole("button", { name: "Open in separate window" }).click(),
+        ]);
+        try {
+          await panel
+            .locator(".readingNote")
+            .filter({ hasText: /Overflow.*120/ })
+            .waitFor();
+          assert.match(
+            await panel.locator(".remoteDigits label").last().innerText(),
+            /Last/i,
+          );
+          await panel
+            .getByRole("button", { name: "Stop", exact: true })
+            .click();
+          await page.locator("footer .start:enabled").waitFor();
+          assert.ok(stopped);
+          assert.deepEqual(errors, []);
+        } finally {
+          await panel.close();
+        }
         continue;
       }
       if (mode === "cancel-start") {

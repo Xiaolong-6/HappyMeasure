@@ -331,14 +331,19 @@ export function Recovery({ b }: Props) {
       {r.pending.map((item) => {
         const t = b.runs.find((trace) => trace.id === item.runId);
         const name = t ? "Trace " + t.no + " · " + t.name : item.name;
-        const confirming = !item.error && discardId === item.runId;
+        const confirming =
+          !item.writing && !item.error && discardId === item.runId;
         return (
           <section className="stack pendingTrace" key={item.runId}>
             <b>{name}</b>
             <p className="warning">
-              {item.error
-                ? "Backup failed. " + item.error
-                : "Automatic backup was off."}
+              {item.writing
+                ? "Measurement ended. Backup is still writing. Wait or save a CSV in another folder."
+                : item.error
+                  ? item.error.startsWith("Backup failed")
+                    ? item.error
+                    : "Backup failed. " + item.error
+                  : "Automatic backup was off."}
             </p>
             {confirming ? (
               <>
@@ -379,13 +384,13 @@ export function Recovery({ b }: Props) {
                 </button>
                 <button
                   className="outline"
-                  disabled={locked}
+                  disabled={locked || item.writing}
                   {...tip(item.error ? dataHelp.retry : dataHelp.backup)}
                   onClick={() => b.retryBackup(item.runId)}
                 >
                   {item.error ? "Retry backup" : "Back up now"}
                 </button>
-                {!item.error && (
+                {!item.error && !item.writing && (
                   <button
                     disabled={locked || !!t?.recovering}
                     {...tip(dataHelp.discard)}

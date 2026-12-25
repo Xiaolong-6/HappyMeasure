@@ -238,3 +238,29 @@ def test_unsupported_identity_receives_no_command_after_identification(bench, id
         connect(session)
     assert events == ["COM9", "*IDN?", "close"]
     assert session.meter is None and not session.fast
+
+
+@pytest.mark.parametrize("on_start", [False, True])
+def test_unconfirmed_off_is_latched_and_carried_by_pipe_until_manual_review(bench, on_start):
+    from io import BytesIO
+    from happymeasure.engine import serve
+
+    session, events, answers = bench
+    config = dict(SERIAL, mode="VOLT", start=0, stop=0.1, step=0.01, compliance=0.001)
+    if on_start:
+        connect(session)
+    events.clear()
+    answers[":OUTP?"] = "1"
+    request = dict(op="start" if on_start else "connect", config=config, confirmHardware=True)
+    sink = BytesIO()
+    serve(session, BytesIO(json.dumps(request).encode()), sink)
+    error = json.loads(sink.getvalue())
+    assert not error["ok"] and "OFF unconfirmed" in error["outputAlert"]
+    assert session.dispatch({"op": "recovery_state"})["outputAlert"] == error["outputAlert"]
+    for op in ("start", "diagnostic", "connect", "shutdown", "update_ready"):
+        with pytest.raises(RuntimeError, match="OFF unconfirmed"):
+            session.dispatch({"op": op, "config": config})
+    assert events == ([] if on_start else ["COM9"]) + ["*IDN?", ":OUTP?", "close"]
+    session.dispatch({"op": "verified_by_operator", "confirmed": True})
+    assert not session.dispatch({"op": "recovery_state"})["outputAlert"]
+    assert session.dispatch({"op": "shutdown"}) == {}

@@ -115,6 +115,68 @@ def test_keysight_one_channel_curr_source_does_not_merge_other_channels(tmp_path
     assert not s._upload and len(s.runs) == 1
 
 
+@pytest.mark.parametrize(
+    "labels",
+    [
+        "Voltage(1) [V],Current(2) [mA],Time(2) [s]",
+        "Voltage (1)_V,Current(1)(mA),Time (2) s",
+        "Voltage [V](2),Current [mA](1),Time [s](1)",
+    ],
+)
+def test_units_do_not_hide_mismatched_channels(tmp_path, labels):
+    s = Session(tmp_path)
+    text = labels + "\n0.1,2,1\n0.2,3,2\n"
+    preview = _send(s, "instrument_columns", prefix=text, line=1)
+    assert [c["unit"] for c in preview["columns"]] == ["V", "mA", "s"]
+    assert {c["channel"] for c in preview["columns"]} == {"1", "2"}
+    mapping = _mapping(preview["header"], A={"index": 1, "unit": "mA"}, s={"index": 2, "unit": "s"})
+    with pytest.raises(ValueError, match="same SMU channel"):
+        _upload(s, text.encode(), mapping=mapping, review=True)
+    assert not s.runs and not s._upload and not s._pending_import
+
+
+@pytest.mark.parametrize(
+    ("header", "units", "changed", "mode", "col"),
+    [
+        ("Voltage [V],Current,Reading Unit", "mA", "µA", "VOLT", 2),
+        ("Voltage [V],Current [mA],Unit", "mA", "µA", "VOLT", 2),
+        ("Voltage,Current,Current_Units", "mA", "A", "CURR", 2),
+        ("Voltage,Current,Source Unit", "V", "mV", "VOLT", 1),
+        ("Voltage,Current,ReadingUnit", "V", "mV", "CURR", 1),
+        ("X,Y,Reading Units", "mA", "", "VOLT", 2),
+    ],
+)
+def test_validate_row_units_by_selected_role_and_quantity(
+    tmp_path, header, units, changed, mode, col
+):
+    s = Session(tmp_path)
+    text = f"{header}\n0,1,{units}\n1,2,{changed}\n"
+    mapping = _mapping(header.split(","), mode=mode, A={"index": 1, "unit": "mA"})
+    with pytest.raises(ValueError, match=f"CSV row 3: inconsistent units for column {col}"):
+        _upload(s, text.encode(), mapping=mapping, review=True)
+    assert not s.runs and not s._upload and not s._pending_import
+
+
+def test_channel_units_and_micro_aliases_are_compatible(tmp_path):
+    s = Session(tmp_path)
+    header = "Voltage(2) [mV],Current(2) [uA],Time(2) [ms],Reading Unit(1),Reading Unit(2)"
+    text = f"{header}\n100,2,1,mA,μA\n200,3,2,A,µA\n"
+    mapping = _mapping(
+        header.split(","),
+        V={"index": 0, "unit": "mV"},
+        A={"index": 1, "unit": "µA"},
+        s={"index": 2, "unit": "ms"},
+    )
+    (item,) = _upload(s, text.encode(), mapping=mapping)["runs"]
+    assert list(s.runs[item["runId"]].result.points.rows()) == [
+        (0.1, 2e-6, 0.001),
+        (0.2, 3e-6, 0.002),
+    ]
+    with pytest.raises(ValueError, match="inconsistent units"):
+        _upload(s, text.replace("A,µA", "A,mA").encode(), mapping=mapping)
+    assert len(s.runs) == 1
+
+
 def test_source_and_readings_preserve_row_order_and_omit_optional_time(tmp_path):
     text = "sourcevalues,readings [nA],timestamps,Unit\n.1,2.0,12,nA\n.5,1.0,12,nA\n.1,0,12,nA\n"
     table = instrument_csv.preview(text, 1)
@@ -191,6 +253,13 @@ def test_reject_atomic_bad_file_and_mapping(tmp_path, data, options, reason):
         ("X,Y\n1,2", {"A": {"index": 0, "unit": "A"}}, "different column"),
         ("Source,Reading,Unit\n1,2,A\n3,4,mA", {}, "inconsistent units"),
         ("Source,Reading,Unit,Units\n1,2,A,A", {}, "Ambiguous"),
+        ("Voltage(1) [V](2),Current\n1,2", {}, "Conflicting SMU channel"),
+        ("Voltage(1),Current,Reading Unit(2)\n1,2,A", {}, "same SMU channel"),
+        (
+            "Voltage,Current,time,Time Unit\n1,2,1,s\n1,2,2,ms",
+            {"s": {"index": 2, "unit": "s"}},
+            "CSV row 3: inconsistent units for column 3",
+        ),
         ("Voltage,Current,time\n1,2,-1", {"s": {"index": 2, "unit": "s"}}, "non-negative"),
         ("Voltage,Current,time\n1,2,1\n1,2,1", {"s": {"index": 2, "unit": "s"}}, "increasing"),
         ("Voltage,Current,time\n1,2,2\n1,2,1", {"s": {"index": 2, "unit": "s"}}, "increasing"),

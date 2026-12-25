@@ -303,7 +303,7 @@ export function Meter({
   const mini = !b.plot && !enlarge && !!t && t.points.length > 2;
   const ratio = !!t && b.plot && !enlarge;
   const instrument = b.device?.label || "Disconnected";
-  const prefix = live ? "" : t && pt ? "Last " : "";
+  const prefix = pt && (!live || b.reading.historical) ? "Last " : "";
   const first = !t && b.preview?.values[0];
   const lastAtLimit = t && atLimit(t);
   const { range, route, program, limit } = shownSettings(c, t);

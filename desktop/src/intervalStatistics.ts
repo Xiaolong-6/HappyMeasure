@@ -6,6 +6,7 @@ export type Region = {
   first: number;
   last: number;
   mean: number;
+  meanRoundoff?: number;
 };
 
 export function overlaps(a: Region, b: Region) {
@@ -28,7 +29,10 @@ export function photoResponse(dark: Region, light: Region) {
   const delta = light.mean - dark.mean;
   return {
     delta: finite(delta),
-    percent: dark.mean === 0 ? null : finite((delta / dark.mean) * 100),
+    percent:
+      Math.abs(dark.mean) <= (dark.meanRoundoff ?? 0)
+        ? null
+        : finite((delta / dark.mean) * 100),
   };
 }
 
@@ -52,10 +56,16 @@ export async function intervalStats(
   )
     return;
   const count = last - first + 1;
-  const values = points.measured,
+  const source = points.source,
+    values = points.measured,
     times = points.elapsed;
   let min = Infinity,
-    max = -Infinity;
+    max = -Infinity,
+    sourceMin = Infinity,
+    sourceMax = -Infinity;
+  let sum = 0,
+    correction = 0,
+    magnitude = 0;
   let mean = 0,
     m2 = 0,
     tMean = 0,
@@ -75,6 +85,15 @@ export async function intervalStats(
       if (!Number.isFinite(v)) return;
       min = Math.min(min, v);
       max = Math.max(max, v);
+      sourceMin = Math.min(sourceMin, source[i]);
+      sourceMax = Math.max(sourceMax, source[i]);
+      // Neumaier summation keeps cancellation in a zero-centered dark
+      // signal from turning the running mean's residue into a denominator.
+      const next = sum + v;
+      correction +=
+        Math.abs(sum) >= Math.abs(v) ? sum - next + v : v - next + sum;
+      sum = next;
+      magnitude += Math.abs(v);
       // Online centered moments avoid differencing two large raw sums.
       const dy = v - mean;
       mean += dy / n;
@@ -88,13 +107,19 @@ export async function intervalStats(
       covariance += dt * (v - mean);
     }
   }
-  if (!Number.isFinite(mean)) return;
+  const average = (sum + correction) / count;
+  if (!Number.isFinite(mean) || !Number.isFinite(average)) return;
   const duration = validTime ? times[last] - times[first] : null;
   return {
     first,
     last,
     count,
-    mean,
+    mean: average,
+    // Scale with the unsigned readings so even very small, well-resolved
+    // nonzero dark means remain usable. This is purely a roundoff guard.
+    meanRoundoff: 4 * Number.EPSILON * (magnitude / count),
+    sourceMin,
+    sourceMax,
     min,
     max,
     sigma: finite(Math.sqrt(Math.max(0, m2) / count)),

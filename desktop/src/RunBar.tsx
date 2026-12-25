@@ -78,13 +78,15 @@ function ActiveSummary({ b }: { b: Bench }) {
   const rate = (hz === null ? "—" : rateText(hz)) + " Sa/s";
   const duration =
     c.sweep_kind === "TIME" && !c.continuous_time ? c.duration_s : null;
+  const attempted =
+    n + (t.readings?.overflow ?? 0) + (t.readings?.invalid ?? 0);
   const fraction = t.total
-    ? n / t.total
+    ? attempted / t.total
     : duration && seconds != null
       ? seconds / duration
       : null;
   const remaining = t.total
-    ? num(Math.max(0, t.total - n)) + " pts left"
+    ? num(Math.max(0, t.total - attempted)) + " pts left"
     : duration && seconds != null
       ? Math.max(0, duration - seconds).toFixed(1) + " s left"
       : c.continuous_time

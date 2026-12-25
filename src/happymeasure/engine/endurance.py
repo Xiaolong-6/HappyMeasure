@@ -197,6 +197,14 @@ def acquire(
         time.sleep(0.05 if soak else 0.003)
     state = "stopped" if stop else "completed"
     check(reply["state"] == state and reply["output"] is False, "Unexpected final state")
+    # Large Time files can outlive the worker's bounded wait. Verify the
+    # actual file only once the final writer has synced and renamed it.
+    if reply.get("backupPending"):
+        report("writing_backup", run.count)
+        while reply.get("backupPending"):
+            check(time.monotonic() < deadline, "Automatic backup timed out")
+            time.sleep(0.05)
+            reply = run.poll()
     check(reply["backupSaved"] and not reply["backupError"], "Automatic backup missing")
     check(run.count > 0 and reply["count"] == run.count, "Wrong terminal count")
     if not stop and not soak:

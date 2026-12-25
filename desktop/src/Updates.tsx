@@ -72,7 +72,18 @@ export function Updates({ b }: { b: Bench }) {
           return;
         }
         if (!confirm) return setReview(release.version);
-        await invoke("install_update", { version: release.version });
+        try {
+          await invoke("install_update", { version: release.version });
+        } catch (reason) {
+          // A failed handoff can replace the sidecar. Keep the workbench
+          // locked until its session identity has been checked again.
+          const current = await b.reviewRecovery(true);
+          if (current.engineId && current.engineId !== state.engineId)
+            throw Error(
+              "Installation failed. Measurement engine restarted. Reopen saved traces or restore backups and reconnect the instrument.",
+            );
+          throw reason;
+        }
       } catch (reason) {
         setReview("");
         u.setInstalling(false);

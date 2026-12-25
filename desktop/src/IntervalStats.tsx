@@ -57,21 +57,18 @@ function Metrics({
           </div>
         ))}
       </dl>
-      {issue ? (
-        <p>{issue}. Time-based results are unavailable.</p>
-      ) : (
-        crossesPause(s, trace.pauseEnds) && (
-          <p className="intervalPause">
-            Recorded pause in this interval. Duration, rate and drift include
-            the pause.
-          </p>
-        )
+      {issue && <p>{issue}. Time-based results are unavailable.</p>}
+      {crossesPause(s, trace.pauseEnds) && (
+        <p className="intervalPause">
+          Recorded pause in this interval.
+          {!issue && " Duration, rate and drift include the pause."}
+        </p>
       )}
     </>
   );
 }
 
-type Marks = { dark?: Region; light?: Region };
+type Marks = { dark?: IntervalResult; light?: IntervalResult };
 
 function Regions({
   current,
@@ -82,8 +79,34 @@ function Regions({
 }) {
   const [marks, setMarks] = useState<Marks>({});
   const { dark, light } = marks;
-  const response = dark && light && photoResponse(dark, light);
-  const blocked = current && crossesPause(current, trace.pauseEnds);
+  const unresolved =
+    !trace.pauseEnds &&
+    trace.elapsedBasis === "wall_clock" &&
+    trace.pauseEvents?.some((event) => event.end_s > event.start_s);
+  const blocked =
+    unresolved || (current && crossesPause(current, trace.pauseEnds));
+  const invalidMark =
+    (dark && crossesPause(dark, trace.pauseEnds)) ||
+    (light && crossesPause(light, trace.pauseEnds));
+  const response =
+    !unresolved && !invalidMark && dark && light && photoResponse(dark, light);
+  const notes: string[] = [];
+  if (response && dark && light) {
+    if (response.percent === null)
+      notes.push(
+        Math.abs(dark.mean) <= dark.meanRoundoff
+          ? "Dark mean ≈ 0. Ratio undefined."
+          : "Ratio exceeds numeric range.",
+      );
+    else if (dark.sigma !== null && dark.sigma >= Math.abs(dark.mean))
+      notes.push("Dark σ ≥ |mean|. Ratio may be unstable.");
+    if (
+      dark.sourceMin !== dark.sourceMax ||
+      light.sourceMin !== light.sourceMax ||
+      dark.sourceMin !== light.sourceMin
+    )
+      notes.push("Source voltage varies.");
+  }
   const overlapsMark =
     current &&
     ((dark && overlaps(current, dark)) || (light && overlaps(current, light)));
@@ -144,17 +167,19 @@ function Regions({
               </dd>
             </div>
           </dl>
-          {dark?.mean === 0 && (
-            <p>The dark mean is zero. Relative change is undefined.</p>
-          )}
+          {notes.length > 0 && <p>{notes.join(" ")}</p>}
         </>
       ) : (
         <p>
-          {blocked
-            ? "Choose an interval without a recorded pause."
-            : overlapsMark
-              ? "Move A and B to a separate interval for the other region."
-              : "Assign two non-overlapping intervals on this trace. Each uses the mean current."}
+          {unresolved
+            ? "Cannot locate recorded pauses on this timeline."
+            : invalidMark
+              ? "A saved region contains a pause. Clear or replace it."
+              : blocked
+                ? "Choose an interval without a recorded pause."
+                : overlapsMark
+                  ? "Move A and B to a separate interval for the other region."
+                  : "Assign two non-overlapping intervals on this trace. Each uses the mean current."}
         </p>
       )}
     </section>

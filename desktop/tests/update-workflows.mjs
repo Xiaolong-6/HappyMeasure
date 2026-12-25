@@ -17,6 +17,7 @@ export async function inspectUpdates(browser, url) {
     version: "1.2.0-beta.25",
     notes: "Measurement improvements. <em>Plain text</em>",
   };
+  let engineId = "original";
   let reply = release,
     pending = [],
     stopped = false,
@@ -47,13 +48,13 @@ export async function inspectUpdates(browser, url) {
     const ok = (data) => ({ id: q.id, ok: true, data });
     switch (q.op) {
       case "hello":
-        return ok({ version: "1.2b24", models: [model], ports: [] });
+        return ok({ engineId, version: "1.2b24", models: [model], ports: [] });
       case "preview":
         return ok({ min: 0, max: 1, last: 1, values: [0, 1], total: 2 });
       case "connect":
         return ok({ debug: true, label: model, fast: true });
       case "recovery_state":
-        return ok({ pending, outputAlert: "" });
+        return ok({ engineId, pending, outputAlert: "" });
       case "start":
         return ok({ runId: "A", total: 2 });
       case "stop":
@@ -287,6 +288,26 @@ export async function inspectUpdates(browser, url) {
       "Install ignored a new unsaved result",
     );
     await button("Cancel").click();
+    const rows = page.locator(".trace-name");
+    assert.equal(await rows.count(), 1);
+    // A refused close keeps the engine alive. A failed installer launch
+    // after shutdown replaces it, so no old trace may remain exportable.
+    pending = [];
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("hm-close-blocked")),
+    );
+    await page.locator(".rescue").waitFor({ state: "hidden" });
+    assert.equal(await rows.count(), 1);
+    engineId = "replacement";
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("hm-close-blocked")),
+    );
+    await rows.waitFor({ state: "detached" });
+    await page
+      .getByText(/Measurement engine restarted/)
+      .first()
+      .waitFor();
+    assert.ok(await page.locator("footer .start").isDisabled());
     await button("Settings").click();
     await button("Updates").click();
     await page.getByLabel("Check GitHub for updates daily when idle").uncheck();

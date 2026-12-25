@@ -135,3 +135,23 @@ def test_simulated_soak_restores_backup_in_another_session(monkeypatch, capsys):
     assert result["verified_rows"] == result["recovered_rows"] > 0
     assert result["backup_and_export_checked"]
     assert sessions["start"] is not sessions["restore"]
+
+
+def test_endurance_waits_for_terminal_backup_before_verifying_rows(tmp_path, monkeypatch):
+    from happymeasure.engine import endurance
+
+    original = Session.dispatch
+    pending = 0
+
+    def slow_report(self, request):
+        nonlocal pending
+        reply = original(self, request)
+        if request["op"] == "poll" and reply.get("backupSaved") and not pending:
+            pending += 1
+            reply.update(backupPending=True, backupSaved=False)
+        return reply
+
+    monkeypatch.setattr(Session, "dispatch", slow_report)
+    result = endurance.exercise(tmp_path, "cycles", 2, endurance.quiet)
+    assert pending == 1
+    assert result["backups_checked"] == result["exports_checked"] == 2

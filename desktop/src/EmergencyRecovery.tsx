@@ -102,13 +102,13 @@ export function EmergencyRecovery() {
           </button>
         </div>
       )}
-      {report?.pending.map(({ runId, name, error }) => (
+      {report?.pending.map(({ runId, name, error, writing }) => (
         <section key={runId}>
           <p>
-            Unsaved trace {runId} · {name} {error}
+            Unsaved trace · {name} {writing ? "Backup in progress" : error}
           </p>
           <button
-            disabled={busy}
+            disabled={busy || writing}
             onClick={() => void review(() => call("backup", { runId }))}
           >
             Retry backup

@@ -49,7 +49,8 @@ function snapshot(b: Bench) {
   const { route, limit, range } = shownSettings(c, t);
   return {
     run: b.active || b.starting,
-    historical: !b.active || t?.id !== b.active,
+    historical: !b.active || t?.id !== b.active || b.reading.historical,
+    readingNote: b.reading.note,
     updated: b.active ? b.updated : Date.now(),
     state: b.starting
       ? "Pending"
@@ -223,6 +224,9 @@ export function DetachedPanel() {
                 }
               />
             </div>
+          )}
+          {!stale && v.readingNote && (
+            <div className="sourcing readingNote">{v.readingNote}</div>
           )}
           {v.problem && <div className="warning">{v.problem}</div>}
           <div className="between">

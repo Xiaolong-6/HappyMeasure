@@ -8,7 +8,7 @@ First launch opens **Instrument setup** with no active target. A remembered simu
 
 Verification never authorizes output. A Time run with **Run until stopped** uses the same launch, control, recovery and shutdown states as other measurements. There is no independent manual output state. Each physical **Start** requires the same target as the verified session, a successful plan, explicit **Review output** confirmation and a valid acquisition profile for that target. The engine rejects a configuration that would leave output enabled after acquisition. After a physical run error, the operator must check output and reconnect before starting another physical run.
 
-Before a physical Start, the engine re-reads identity, model capabilities and output status on the open handle. A mismatch drops the handle before any configuration command. Deleting the latest trace releases its sample buffer while retaining any requirement to reconnect after an error.
+Before a physical Start, the engine re-reads identity, model capabilities and output status on the open handle. A mismatch drops the handle before any configuration command. If the identified meter does not confirm output off at connection or Start, the engine closes the handle without issuing output commands. It latches an output alert, returned as a separate field on command errors. Start, connection, diagnostics, update and normal close stay blocked until operator review. Deleting the latest trace releases its sample buffer while retaining any requirement to reconnect after an error.
 
 React clears the output indication before sending Start. It allocates a unique launch ID and keeps Stop available pending acknowledgement. An uncertain Start uses `abort_start` with that ID. A cancellation received first prevents a delayed Start. A cancellation received later stops just the matching worker and returns its run ID for recovery. The session retains only IDs for this purpose. The UI never retries Start automatically.
 
@@ -18,7 +18,7 @@ Worker state, storage status and shutdown review are independent. A Time checkpo
 | --- | --- |
 | `running` | Includes reset, configuration and the first setpoint before output enable. A pause request sets `pausePending` until the worker reaches a safe boundary. |
 | `paused` | The worker acknowledged the request. Before enable, it waits with output off. During acquisition, it holds the current source. Resume clears the request and returns to `running`. |
-| `stopping` | Stop cancels a pending pause. The worker also uses this state while finalizing metadata and attempting backup. A repeated Stop is harmless. |
+| `stopping` | Stop cancels a pending pause. The worker also uses this state while finalizing metadata and briefly waiting for the backup writer. A delayed file write can remain pending after the acquisition reports its terminal state. A repeated Stop is harmless. |
 | `completed` | The worker finished without a stop request or measurement error. Check warnings for skipped readings. |
 | `stopped` | The operator or shutdown requested Stop before finalization. There can be zero readings. |
 | `error` | Acquisition, heartbeat or cleanup failed. An error takes precedence over a simultaneous Stop. |

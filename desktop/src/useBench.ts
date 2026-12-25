@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { editDraft, labelError, splitDraft } from "./draft";
+import { readingStatus } from "./readingStatus";
 import { useDesktopUpdates } from "./useDesktopUpdates";
 import {
   readProfile,
@@ -72,6 +73,7 @@ export function useBench() {
     ports: [],
     version: "",
   });
+  const engineId = useRef<string | undefined>(undefined);
   const [device, setDevice] = useState<Connection>();
   const programs = useRef<Partial<Record<Config["mode"], Partial<Config>>>>({});
   // Logic uses an empty segment string on the wire. Retain the inactive
@@ -222,10 +224,55 @@ export function useBench() {
   }
   async function reviewRecovery(show = false) {
     const report = await call<Recovery>("recovery_state");
+    if (
+      report.engineId &&
+      engineId.current &&
+      engineId.current !== report.engineId
+    ) {
+      // Only a successful engine shutdown may precede replacement. The
+      // previous in-memory traces and instrument handle no longer exist.
+      engineId.current = report.engineId;
+      setDevice(undefined);
+      setOutput(null);
+      setVerified(false);
+      setRuns([]);
+      select("");
+      setReference("");
+      setDuplicates(0);
+      jumpTo(undefined);
+      setOrigin(undefined);
+      setBaselineOrigin(undefined);
+      setPlotFocus(false);
+      error(
+        "Measurement engine restarted. Reopen saved traces or restore backups and reconnect the instrument.",
+        "Files",
+      );
+    }
     setRecovery(report);
+    setRuns((list) =>
+      list.map((t) => {
+        if (!t.backupPending) return t;
+        const item = report.pending.find((p) => p.runId === t.id);
+        if (item?.writing) return t;
+        return {
+          ...t,
+          backupPending: false,
+          backedUp: !item && !t.exported,
+          backupError: item?.error ?? "",
+        };
+      }),
+    );
     if (show && (report.outputAlert || report.pending.length)) open("Recovery");
     return report;
   }
+  useEffect(() => {
+    if (busy || active || !recovery.pending.some((item) => item.writing))
+      return;
+    const timer = window.setTimeout(() => {
+      if (!locked.current) void reviewRecovery().catch(error);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [busy, active, recovery]);
   useEffect(() => {
     function blocked() {
       setDevice(undefined);
@@ -248,13 +295,16 @@ export function useBench() {
     try {
       await f();
     } catch (e) {
-      error(
-        e,
-        String(e).includes("Output OFF unconfirmed") ? "Output" : category,
-        run,
-      );
-      if (String(e).includes("Output OFF unconfirmed"))
-        void reviewRecovery(true).catch(error);
+      const alert = e instanceof EngineRejected && e.outputAlert;
+      error(e, alert ? "Output" : category, run);
+      if (alert) {
+        setRecovery((old) => ({ ...old, outputAlert: alert }));
+        setDevice(undefined);
+        setOutput(null);
+        setVerified(false);
+        open("Recovery");
+        await reviewRecovery(true).catch(error);
+      }
     } finally {
       setBusy(false);
       setLoading("");
@@ -381,6 +431,7 @@ export function useBench() {
         !import.meta.env.DEV && (await invoke<boolean>("desktop_ready"));
       setPackageTest(probe);
       const data = await call<DeviceInfo>("hello");
+      engineId.current = data.engineId;
       infoSet(data);
       if (probe) return verify(defaults, false, undefined, true);
       const saved = readProfile(load<unknown>("instrument", null));
@@ -566,8 +617,11 @@ export function useBench() {
               ? recordedPauseEnds(run.points, b.pauseEvents, "wall_clock")
               : pauseEnds,
           activeElapsedS: b.activeElapsedS,
+          readings: b.readings,
+          catchingUp: more,
           error: b.error,
           backupError: b.backupError,
+          backupPending: b.backupPending,
           backedUp: b.backupSaved,
           recovering: recovering && !(final && !more),
           ...(final
@@ -619,7 +673,15 @@ export function useBench() {
                 : "Info",
             run,
           );
-          if (b.backupError) {
+          if (b.backupPending) {
+            record(
+              "Measurement ended. Backup still writing.",
+              "Backup",
+              "Warning",
+              run,
+            );
+            void reviewRecovery().catch(error);
+          } else if (b.backupError) {
             record(b.backupError, "Backup", "Error", run);
             void reviewRecovery(true).catch(error);
           } else if (b.backupSaved)
@@ -636,7 +698,12 @@ export function useBench() {
                 "Measurement",
                 run,
               );
-          } else if (state === "stopped" && !b.count)
+          } else if (
+            state === "stopped" &&
+            !b.count &&
+            (!b.warning ||
+              b.warning === "Acquisition stopped before completion.")
+          )
             say("Stopped · no readings to save", "Measurement", run);
           else if (
             state === "stopped" &&
@@ -771,6 +838,7 @@ export function useBench() {
               "Start cancelled. Verify output and reconnect before starting.",
               "Output",
             );
+            await reviewRecovery(true).catch(error);
           }
         } catch {
           pendingLaunch.current = () => {
@@ -947,7 +1015,11 @@ export function useBench() {
       const { runs: list } = await upload(file, setLoading, layout);
       // Keep every original and publish the new group only after every page
       // is checked. Assign fresh IDs without trusting file-supplied identifiers.
-      const received = await receiveTraces(list, "Workspace");
+      // Workspaces store newest first, while trace numbers are allocated
+      // oldest first. Keep display order, references and the Shared X sign.
+      const received = (
+        await receiveTraces([...list].reverse(), "Workspace")
+      ).reverse();
       if (
         received.length !== layout.traces.length ||
         received.some((t, i) => t.points.length !== layout.traces[i].count)
@@ -1079,7 +1151,9 @@ export function useBench() {
             ),
           );
           await call("export_saved", { runIds });
-          items.forEach((t) => change(t.id, { backupError: "" }));
+          items.forEach((t) =>
+            change(t.id, { backupError: "", backupPending: false }),
+          );
           await reviewRecovery();
         }
       },
@@ -1100,7 +1174,12 @@ export function useBench() {
   const retryBackup = (runId: string) =>
     guard(
       async () => {
-        await call("backup", { runId });
+        const result = await call<{ saved: boolean }>("backup", { runId });
+        if (result.saved === false) {
+          change(runId, { backupPending: true });
+          await reviewRecovery(true);
+          return;
+        }
         change(runId, { backupError: "", backedUp: true });
         await reviewRecovery();
         say(
@@ -1159,6 +1238,7 @@ export function useBench() {
     busy: busy || !!starting || updates.installing,
     starting,
     updated,
+    reading: readingStatus(active ? current : undefined),
     output: recovery.outputAlert || !device ? null : output,
     problem,
     setProblem,

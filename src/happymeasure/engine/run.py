@@ -11,6 +11,7 @@ from typing import Any
 
 from keith_ivt.acquisition import resolve_time_acquisition
 from keith_ivt.core.current_range import CURRENT_RANGE_OPTIONS_A, CurrentRangeControl
+from keith_ivt.core.sweep_runner import ReadingProgress, skip_warnings
 from keith_ivt.data.dataset_store import DeviceTrace
 from keith_ivt.instrument.base import SourceMeter
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
@@ -24,6 +25,7 @@ from .checkpoint import Checkpoint
 from .config import require_measurement
 
 HEARTBEAT_S = 10.0
+BACKUP_WAIT_S = 1.5
 CHUNK = 2048
 ACTIVE = ("running", "paused", "stopping")
 
@@ -34,10 +36,14 @@ def verify_off(meter: SourceMeter) -> None:
 
 
 class Run:
-    def __init__(self, trace: DeviceTrace, total: int | None):
+    def __init__(self, trace: DeviceTrace, total: int | None, *, engine_id: str = ""):
         self.auto_backup = True
         self.checkpoint: Checkpoint | None = None
-        self.id = str(trace.trace_id)
+        self._readings: ReadingProgress | None = None
+        # Dataset numbers restart in a replacement sidecar. A run handle
+        # must never resolve to the next process's trace with the same number.
+        self.trace_id = trace.trace_id
+        self.id = f"{engine_id}-{self.trace_id}"
         self._trace = trace
         self.result = trace.result
         planned = self.result.planned_total
@@ -47,6 +53,9 @@ class Run:
         self.output: bool | None = None
         self.output_verified = False
         self.backup_saved = False
+        self.backup_pending = False
+        self._exported = False
+        self._backup_writer: threading.Thread | None = None
         self.backup_error = ""
         self._finishing = False
         self.control: CurrentRangeControl | None = None
@@ -63,6 +72,7 @@ class Run:
             self.control = CurrentRangeControl()
         if self.auto_backup and self.result.config.sweep_kind is SweepKind.CONSTANT_TIME:
             self.checkpoint = Checkpoint()
+        self._readings = ReadingProgress()
         self.state = "running"
         self.worker = threading.Thread(target=self._measure, args=(meter, folder), daemon=False)
         self.worker.start()
@@ -127,6 +137,12 @@ class Run:
             self.output = False
             self.output_verified = isinstance(meter, Keithley2400Serial)
 
+    def _publish_reading(self, readings: ReadingProgress) -> None:
+        # Publish only after the accepted point (if any). Never wait on the UI or disk.
+        self._readings = readings
+        if self.checkpoint is not None:
+            self.checkpoint.observe(readings)
+
     def _measure(self, meter: SourceMeter, folder: Path) -> None:
         config = self.result.config
         error = ""
@@ -142,6 +158,7 @@ class Run:
                     activate_output=lambda: self._activate_output(meter),
                     current_range_control=self.control,
                     result_buffer=self.result,
+                    on_reading=self._publish_reading,
                 )
                 self._verify_shutdown(meter)
         except Exception as exc:
@@ -178,16 +195,97 @@ class Run:
         # A partial trace remains recoverable even when normal autosave is disabled.
         if self.result.points and (self.auto_backup or error or stopped):
             try:
-                storage.backup(self.result, folder)
-                self.backup_saved = True
+                self.save_backup(folder)
             except Exception as exc:
                 self.backup_error = f"Backup failed. Export this trace manually. {exc}"
                 self.result.warnings.append(self.backup_error)
         if self.checkpoint:
-            self.checkpoint.finish(self.backup_saved)
+            # Successful writers own journal retirement, even if the final
+            # CSV outlives this worker. Never unlink from the meter thread.
+            self.checkpoint.finish(False)
         with self._lock:
             self.error = error
             self.state = terminal
+
+    def save_backup(self, folder: Path) -> bool:
+        # Only called with a frozen measurement. A stuck disk must not hold
+        # the meter worker or the command pipe hostage. Closing stays blocked
+        # until this file completes or a separate export is acknowledged.
+        with self._lock:
+            if self.backup_pending:
+                raise ValueError("Backup in progress. Use Save CSV as to save another copy.")
+            self.backup_pending = True
+            self._exported = False
+        failure: list[Exception] = []
+
+        def write() -> None:
+            try:
+                storage.backup(self.result, folder)
+            except Exception as exc:
+                failure.append(exc)
+                with self._lock:
+                    if not self._exported and not self.backup_saved:
+                        self.backup_error = f"Backup failed. Export this trace manually. {exc}"
+                    self.backup_pending = False
+            else:
+                with self._lock:
+                    self.backup_saved = True
+                    self.backup_error = ""
+                    self.backup_pending = False
+                if self.checkpoint:
+                    self.checkpoint.discard()
+
+        writer = threading.Thread(target=write, name="Final CSV", daemon=True)
+        self._backup_writer = writer
+        try:
+            writer.start()
+        except RuntimeError:
+            self._backup_writer = None
+            self.backup_pending = False
+            raise
+        writer.join(BACKUP_WAIT_S)
+        if failure:
+            raise failure[0]
+        with self._lock:
+            return self.backup_saved and not self.backup_pending
+
+    def wait_for_unattended_save(self) -> None:
+        # Only on pipe loss, after Stop and disconnection. Without a UI
+        # there is no alternate Save As for an unresolved measurement.
+        if self._backup_writer and self.backup_pending and not self._exported:
+            self._backup_writer.join()
+
+    def pending_save(self, resolved: bool) -> dict[str, Any] | None:
+        with self._lock:
+            if self.state in ACTIVE:
+                return None
+            writing = self.backup_pending and not self._exported
+            if not writing and (
+                self.backup_saved
+                or resolved
+                or not (self.backup_error or (self.worker is not None and self.result.points))
+            ):
+                return None
+            return {
+                "runId": self.id,
+                "name": self.result.config.device_name,
+                "error": self.backup_error,
+                **({"writing": True} if writing else {}),
+            }
+
+    def acknowledge_export(self) -> None:
+        with self._lock:
+            self._exported = True
+            self.backup_error = ""
+        if self.checkpoint:
+            # Even unlinking a stale journal on the stalled volume can block.
+            cleanup = threading.Thread(target=self.checkpoint.discard, daemon=True)
+            try:
+                cleanup.start()
+            except RuntimeError:
+                self.checkpoint.error = "Check for an extra recovery copy."
+            else:
+                cleanup.join(timeout=0.05)
 
     def request(self, op: str, message: dict[str, Any]) -> None:
         with self._lock:
@@ -235,17 +333,27 @@ class Run:
             # Snapshot state *before* count. A terminal reply always carries
             # the final count. Slicing never consumes points, even on a retry.
             state = self.state
-            count = len(self.result.points)
+            warnings = list(self.result.warnings)
+            readings = self._readings
+            live = readings if state in ACTIVE else None
+            count = live.accepted if live is not None else len(self.result.points)
             if type(offset) is not int or not 0 <= offset <= count:
                 raise ValueError("Invalid result offset.")
             self._last_request = time.monotonic()
             output = self.output
             verified = self.output_verified
+            backup_saved = self.backup_saved
+            backup_error = self.backup_error
+            backup_pending = self.backup_pending and not self._exported
             pause_pending = self._pause.is_set() and state == "running"
         points = self.result.points[offset : min(offset + CHUNK, count)]
-        # Pauses change the Fast duration budget, never the timestamps in
-        # storage. A pause after the last acquired point costs it no time.
-        elapsed = self.result.points[count - 1].elapsed_s if count else 0.0
+        # Time slots count toward the Fast duration even if the meter overflowed.
+        # Never synthesize a point or modify stored timestamps for these slots.
+        elapsed = (
+            readings.elapsed_s
+            if readings is not None
+            else self.result.points[count - 1].elapsed_s if count else 0.0
+        )
         active_elapsed = elapsed
         # Report only the zero-based right endpoints on this page. A pause
         # between two pages belongs to the page containing the next reading.
@@ -266,9 +374,9 @@ class Run:
                         if index and (not paused_gaps or index != paused_gaps[-1]):
                             paused_gaps.append(index)
         # Keep terminal metadata off paginated replies until the last slice.
-        terminal = {}
+        metadata: dict[str, Any] = {}
         if state not in ACTIVE and offset + len(points) == count:
-            terminal = {
+            metadata = {
                 "started": self.result.start_time,
                 "rangeEvents": self.result.range_events,
                 "pauseEvents": self.result.pause_events,
@@ -278,6 +386,20 @@ class Run:
         if self.control is not None:
             current = asdict(self.control.snapshot())
             current["telemetry"] = resolve_time_acquisition(self.result.config).range_telemetry
+        if live is not None:
+            for warning in skip_warnings(live.overflow, live.invalid):
+                if warning not in warnings:
+                    warnings.append(warning)
+            metadata["readings"] = {
+                "overflow": live.overflow,
+                "invalid": live.invalid,
+                "consecutiveSkipped": live.consecutive_skipped,
+                "lastValidAgeS": (
+                    max(0.0, (time.perf_counter_ns() - live.last_valid_ns) * 1e-9)
+                    if live.last_valid_ns is not None
+                    else None
+                ),
+            }
         return {
             "runId": self.id,
             "state": state,
@@ -285,16 +407,17 @@ class Run:
             "points": [(p.source_value, p.measured_value, p.elapsed_s) for p in points],
             "count": count,
             "total": self.total,
-            "warning": " ".join(self.result.warnings),
+            "warning": " ".join(warnings),
             "error": self.error,
             "output": output,
             "outputVerified": verified,
             "pausePending": pause_pending,
             "pausedGaps": paused_gaps,
             "activeElapsedS": max(0.0, active_elapsed),
-            **terminal,
+            **metadata,
             **({"checkpoint": self.checkpoint.status(count)} if self.checkpoint else {}),
-            "backupSaved": self.backup_saved,
-            "backupError": self.backup_error,
+            "backupSaved": backup_saved,
+            "backupError": backup_error,
+            "backupPending": backup_pending,
             "range": current,
         }

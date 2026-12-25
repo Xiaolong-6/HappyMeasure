@@ -303,6 +303,8 @@ export function differenceTip(
 }
 
 const storage = {
+  Saving:
+    "The measurement ended. Waiting for the recovery copy to finish. You can save a CSV in another folder.",
   Recording: "The run is active. Check storage again after it finishes.",
   "Save needed":
     "The recovery write failed. Retry backup or save the CSV in another folder before closing.",

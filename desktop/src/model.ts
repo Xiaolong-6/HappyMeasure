@@ -65,7 +65,8 @@ export type Plan = {
   last?: number;
 };
 export type Recovery = {
-  pending: { runId: string; name: string; error: string }[];
+  engineId?: string;
+  pending: { runId: string; name: string; error: string; writing?: boolean }[];
   outputAlert: string;
 };
 export type RangeEvent = {
@@ -89,6 +90,7 @@ export type Checkpoint = {
   error: string;
 };
 export type DeviceInfo = {
+  engineId?: string;
   interrupted?: string;
   models: string[];
   ports: string[];
@@ -116,8 +118,11 @@ export type Trace = Omit<PlotTrace, "points"> & {
   range?: RangeInfo;
   pausePending?: boolean;
   activeElapsedS?: number;
+  readings?: import("./readingStatus").ReadingProgress;
+  catchingUp?: boolean;
   checkpoint?: Checkpoint & { pending: number };
   backupError?: string;
+  backupPending?: boolean;
   backedUp?: boolean;
   exported?: boolean;
   loadedFrom?: "CSV" | "Backup" | "Workspace";
@@ -612,6 +617,7 @@ export function atLimit(t: Trace) {
 export function storageState(t: Trace) {
   if (t.recovering) return "Incomplete";
   if (["running", "paused", "stopping"].includes(t.state)) return "Recording";
+  if (t.backupPending) return "Saving";
   if (t.backupError) return "Save needed";
   if (t.exported) return "Exported";
   if (t.backedUp) return "Backed up";

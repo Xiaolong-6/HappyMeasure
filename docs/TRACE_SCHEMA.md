@@ -63,6 +63,8 @@ Use **Restore → Instrument CSV** for a local SMU table. Use **Import CSV** for
 3. Check the first values against the instrument export. Choose a distinct column and file unit for each quantity. Check any status flags and compliance indicators in the original file. Only the mapped numeric columns are stored.
 4. Choose **Add trace**. The engine converts readings to V, A and s in file order. Review duplicates if prompted. For another channel, reopen the file and select the other set of columns.
 
+Channel and unit suffixes are checked independently. For example, `Voltage(1) [V]` cannot be paired with `Current(2) [mA]`. When unit columns such as `Reading Unit`, `Unit`, `Source Unit`, `Voltage Unit` or `Current Unit` are present, their values must agree with the corresponding mapping on every row. The source direction determines which measurement each generic unit describes. Split mixed-unit exports or convert them to a consistent unit before import.
+
 | Example table | Mapping |
 | --- | --- |
 | Keithley 2450 or 2460 reading table | Pair `Source Value` with `Reading`. When present, `Source Unit` and `Unit` must match the selected units on every row. |

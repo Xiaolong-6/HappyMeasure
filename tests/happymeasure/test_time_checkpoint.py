@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 import errno
 from pathlib import Path
+from queue import Queue
 import threading
 import time
 
@@ -12,8 +13,10 @@ import pytest
 
 from happymeasure.engine import Session, checkpoint, storage
 from happymeasure.engine.config import decode_config
+from keith_ivt.core.sweep_runner import ReadingProgress
 from keith_ivt.instrument.simulator import TIMING_MODEL
 from keith_ivt.models import SweepPoint, SweepResult
+from keith_ivt.services.serial_safety import SerialCancelled
 
 CFG = dict(
     debug=True,
@@ -127,6 +130,131 @@ def full(*args, **kwargs):
     raise OSError(errno.ENOSPC, "simulated full disk")
 
 
+def test_live_skips_before_and_after_first_valid_read_survive_interruption(session, monkeypatch):
+    # Control exactly when a reading arrives. The writer must keep running
+    # even with no new valid point to append after the first synced batch.
+    commands = Queue()
+    meter = session.meter
+    current = ""
+
+    def read():
+        nonlocal current
+        current = commands.get(timeout=10)
+        if current == "end":
+            raise SerialCancelled()
+        return 0.02, 1.23e-6 if current == "valid" else float("nan")
+
+    monkeypatch.setattr(meter, "read_source_and_measure", read)
+    monkeypatch.setattr(
+        meter, "consume_measurement_overflow", lambda: current == "overflow", raising=False
+    )
+    monkeypatch.setattr(
+        meter, "consume_measurement_invalid", lambda: current == "invalid", raising=False
+    )
+    monkeypatch.setattr(storage, "backup", full)
+    rid = start(session)
+
+    def poll():
+        return send(session, "poll", runId=rid)
+
+    try:
+        commands.put("overflow")
+        commands.put("invalid")
+        until(lambda: poll()["readings"]["consecutiveSkipped"] == 2)
+        empty = poll()
+        assert empty["count"] == 0 and not empty["points"]
+        assert empty["activeElapsedS"] > 0 and empty["output"] is True
+        assert empty["readings"] == {
+            "overflow": 1,
+            "invalid": 1,
+            "consecutiveSkipped": 2,
+            "lastValidAgeS": None,
+        }
+        assert (
+            "1 Keithley overflow" in empty["warning"] and "1 Keithley invalid" in empty["warning"]
+        )
+        commands.put("valid")
+        until(lambda: poll()["checkpoint"]["saved"] == 1)
+        first = poll()
+        assert first["readings"]["consecutiveSkipped"] == 0
+        assert first["readings"]["lastValidAgeS"] >= 0
+        assert first["readings"]["overflow"] == first["readings"]["invalid"] == 1
+        commands.put("overflow")
+        until(lambda: session.latest.checkpoint._synced_skips == 3)
+        late = poll()
+        assert late["state"] == "running" and late["points"] == first["points"]
+        assert late["checkpoint"]["saved"] == 1
+        assert late["readings"]["consecutiveSkipped"] == 1
+        assert late["readings"]["lastValidAgeS"] > first["readings"]["lastValidAgeS"]
+        assert late["activeElapsedS"] > first["activeElapsedS"]
+    finally:
+        send(session, "stop", runId=rid)
+        commands.put("end")
+        session.latest.worker.join(5)
+    final = poll()
+    assert final["state"] == "stopped" and final["output"] is False
+    assert final["warning"].count("2 Keithley overflow") == 1
+    assert final["warning"].count("1 Keithley invalid") == 1
+    until(lambda: send(session, "backups")["names"])
+    (name,) = send(session, "backups")["names"]
+    path = session.folder / name
+    recovered = checkpoint.restore(path)
+    assert recovered.points[:] == session.latest.result.points[:]
+    assert "Skipped 2 Keithley overflow measurement(s)." in recovered.warnings
+    assert "Skipped 1 Keithley invalid measurement(s)." in recovered.warnings
+    # Damage just the trailing metadata-only update. The earlier saved counts
+    # still apply to the intact prefix, with explicit notice of the damaged tail.
+    path.write_bytes(path.read_bytes()[:-1])
+    prefix = checkpoint.restore(path)
+    assert prefix.points[:] == recovered.points[:]
+    assert "Skipped 1 Keithley overflow measurement(s)." in prefix.warnings
+    assert "damaged" in prefix.warnings[-1]
+
+
+@pytest.mark.parametrize("totals", [(2, 1), (1, 2), (-1, 5), (True, 5), (2, 1.5), (2, 2**64)])
+def test_metadata_only_frame_requires_valid_advancing_counts(tmp_path, totals):
+    result = SweepResult(decode_config(CFG), storage.new_points())
+    result.points.append_values(1, 1, 1)
+    path = tmp_path / "counters.hmrecover"
+    with path.open("xb") as stream:
+        cursor = checkpoint._Cursor()
+        cursor.append(stream, result, None, ReadingProgress(1, 2, 1))
+        cursor.append(stream, result, None, ReadingProgress(1, *totals))
+    prefix = checkpoint.restore(path)
+    assert prefix.points[:] == result.points[:]
+    assert "Skipped 2 Keithley overflow measurement(s)." in prefix.warnings
+    assert "Skipped 1 Keithley invalid measurement(s)." in prefix.warnings
+    assert "damaged" in prefix.warnings[-1]
+
+
+@pytest.mark.parametrize("count", [8, 9])
+def test_skip_totals_with_a_writer_several_pages_behind(tmp_path, monkeypatch, count):
+    monkeypatch.setattr(checkpoint, "BATCH", 3)
+    monkeypatch.setattr(checkpoint, "PERIOD_S", 0.01)
+    result = SweepResult(decode_config(CFG), storage.new_points())
+    writer = checkpoint.Checkpoint()
+    for i in range(1, count + 1):
+        writer.observe(ReadingProgress(i - 1, i, 0, 1))
+        result.points.append_values(1, 1, i)
+        writer.observe(ReadingProgress(i, i))
+    writer.observe(ReadingProgress(count, count, 3, 3))
+    writer.start(tmp_path, result, None)
+    try:
+        until(lambda: writer.status(count)["saved"] == count)
+    finally:
+        writer.finish(False)
+    (path,) = tmp_path.glob("*.hmrecover")
+    recovered = checkpoint.restore(path)
+    assert f"Skipped {count} Keithley overflow measurement(s)." in recovered.warnings
+    assert "Skipped 3 Keithley invalid measurement(s)." in recovered.warnings
+    path.write_bytes(path.read_bytes()[:-1])
+    prefix = checkpoint.restore(path)
+    assert prefix.points[:] == result.points[:6]
+    assert "Skipped 6 Keithley overflow measurement(s)." in prefix.warnings
+    assert not any("invalid measurement" in warning for warning in prefix.warnings)
+    assert "damaged" in prefix.warnings[-1]
+
+
 def test_sync_failure_is_visible_and_leaves_final_backup_independent(session, monkeypatch):
     sync = checkpoint._sync
     writes = 0
@@ -195,8 +323,10 @@ def test_failed_final_csv_preserves_checkpoint_until_a_confirmed_save(session, m
         send(session, "export", runIds=[rid])
         assert (session.folder / name).is_file()
         send(session, "export_saved", runIds=[rid])
-    assert not (session.folder / name).exists()
+    # An acknowledged alternate save clears the recovery gate immediately.
+    # Journal deletion completes independently on the backup volume.
     assert not send(session, "recovery_state")["pending"]
+    until(lambda: not (session.folder / name).exists())
 
 
 def journal(tmp_path):
@@ -236,6 +366,7 @@ def test_interrupted_restore_preserves_metadata_prefix_and_never_arms_instrument
     assert not session.runs
     (row,) = send(session, "restore", names=[path.name])["runs"]
     assert "Interrupted" in row["error"] and "Later readings" in row["warning"]
+    assert "Skip counts are unavailable" in row["warning"]  # b35 journal
     assert row["state"] == "error" and row["count"] == 6 and row["total"] == 21
     assert row["rangeEvents"] == source.range_events[:1]
     assert row["pauseEvents"] == source.pause_events[:1]
@@ -362,3 +493,34 @@ def test_unlink_failure_does_not_invalidate_complete_csv(session, monkeypatch):
         )
     (csv,) = session.folder.glob("*.csv")
     assert len(storage.read_csv(csv)[0].points) == final["count"]
+
+
+def test_stalled_checkpoint_cleanup_cannot_block_alternate_export(session, monkeypatch):
+    rid = start(session)
+    until(lambda: send(session, "poll", runId=rid)["checkpoint"]["saved"])
+    monkeypatch.setattr(storage, "backup", full)
+    assert stop(session, rid)["backupError"]
+    writer = session.latest.checkpoint
+    until(writer._closed.is_set)
+    (path,) = session.folder.glob("*.hmrecover")
+    entered, release = threading.Event(), threading.Event()
+    unlink = writer._remove
+
+    def stalled():
+        entered.set()
+        if release.wait(5):
+            unlink()
+
+    monkeypatch.setattr(writer, "_remove", stalled)
+    send(session, "export", runIds=[rid])
+    ack = threading.Thread(target=lambda: send(session, "export_saved", runIds=[rid]))
+    ack.start()
+    try:
+        assert entered.wait(1)
+        ack.join(1)
+        assert not ack.is_alive() and path.exists()
+        assert send(session, "shutdown") == {}
+    finally:
+        release.set()
+        ack.join(1)
+    until(lambda: not path.exists())

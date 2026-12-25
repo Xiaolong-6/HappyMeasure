@@ -1,6 +1,5 @@
 import type { Samples } from "./samples";
 import type { PauseEvent } from "./model";
-import { timingIssue } from "./plotMath.ts";
 
 // Called for traces with a validated, strictly increasing timeline.
 // Keep the lifetime maximum, but bound the drawing to recent gaps.
@@ -45,14 +44,12 @@ export function recordedPauseEnds(
   events?: PauseEvent[],
   basis?: string,
 ) {
-  if (
-    !events?.length ||
-    basis !== "wall_clock" ||
-    points.length < 2 ||
-    timingIssue(points)
-  )
-    return;
+  if (!events?.length || basis !== "wall_clock" || points.length < 2) return;
   const times = points.elapsed;
+  // Equal timestamps suppress rates, but a nondecreasing timeline still
+  // locates pauses. Search for the first reading at or after the pause end.
+  if (times[0] < 0 || times.at(-1) === 0) return;
+  for (let i = 1; i < times.length; i++) if (times[i] < times[i - 1]) return;
   const ends = new Set<number>();
   for (const { start_s, end_s } of events) {
     if (!(start_s < end_s)) continue;
