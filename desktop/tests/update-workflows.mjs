@@ -77,6 +77,15 @@ export async function inspectUpdates(browser, url) {
     }
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
+  // The update badge and the disconnected instrument label can move
+  // Settings or About into More, even on a wide Windows desktop.
+  async function openCommand(name) {
+    const header = page.locator("header");
+    const command = header.getByRole("button", { name, exact: true });
+    if (!(await command.isVisible()))
+      await header.getByRole("button", { name: "More", exact: true }).click();
+    await command.click();
+  }
   const ready = () => page.locator("footer .start:enabled").waitFor();
   const badge = button("Update available · " + release.version);
   const panel = page.locator("dialog .updateSection");
@@ -170,7 +179,7 @@ export async function inspectUpdates(browser, url) {
       1,
       "Second startup within a day checked again",
     );
-    await button("About").click();
+    await openCommand("About");
     // A cached result is history only, never an install offer.
     assert.equal(await review.count(), 0);
     assert.equal(await versions.nth(1).innerText(), "1.2b25");
@@ -234,7 +243,7 @@ export async function inspectUpdates(browser, url) {
     await close();
     await page.locator("footer .start").click();
     await page.locator("footer .stop:enabled").waitFor();
-    await button("About").click();
+    await openCommand("About");
     await page.setViewportSize({ width: 800, height: 600 });
     assert.ok(await review.isDisabled());
     assert.ok(
@@ -298,6 +307,8 @@ export async function inspectUpdates(browser, url) {
     );
     await page.locator(".rescue").waitFor({ state: "hidden" });
     assert.equal(await rows.count(), 1);
+    // Exercise overflow navigation deterministically, regardless of fonts.
+    await page.setViewportSize({ width: 1024, height: 768 });
     engineId = "replacement";
     await page.evaluate(() =>
       window.dispatchEvent(new Event("hm-close-blocked")),
@@ -308,17 +319,19 @@ export async function inspectUpdates(browser, url) {
       .first()
       .waitFor();
     assert.ok(await page.locator("footer .start").isDisabled());
-    await button("Settings").click();
+    assert.ok(!(await button("Settings").isVisible()));
+    await openCommand("Settings");
     await button("Updates").click();
     await page.getByLabel("Check GitHub for updates daily when idle").uncheck();
     await close();
     await page.evaluate(() => localStorage.removeItem("hm:lastUpdateCheck"));
+    await page.setViewportSize({ width: 1380, height: 900 });
     const before = count("check_update");
     await page.reload();
     await ready();
     await page.waitForTimeout(1800);
     assert.equal(count("check_update"), before);
-    await button("Settings").click();
+    await openCommand("Settings");
     await button("Updates").click();
     await page.getByLabel("Check GitHub for updates daily when idle").check();
     failCheck = true;
@@ -333,17 +346,22 @@ export async function inspectUpdates(browser, url) {
       0,
     );
     assert.ok(await page.locator("footer .start").isEnabled());
-    await button("About").click();
+    await openCommand("About");
     await panel.getByText(/Offline/).waitFor();
     await page.reload();
     await ready();
-    await button("About").click();
+    await openCommand("About");
     await panel.getByText(/last check failed/).waitFor();
     assert.equal(count("check_update"), before + 1);
     assert.deepEqual(errors, []);
     console.log(
       "HM_UPDATE_OK fixed project links, daily reminder, offline, Later, manual-only builds, confirmation, active Stop, pending data and failed install",
     );
+  } catch (error) {
+    // Identify the failing action without exposing local paths or page data.
+    const line = error.stack?.match(/update-workflows\.mjs:(\d+):/);
+    if (line) console.error("HM_UPDATE_FAILED line " + line[1]);
+    throw error;
   } finally {
     await page.close();
   }

@@ -1,4 +1,4 @@
-# HappyMeasure 1.2b36 · development
+# HappyMeasure 1.2b37 · development
 
 ## Measurement integrity
 
