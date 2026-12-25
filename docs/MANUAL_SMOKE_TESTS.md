@@ -28,6 +28,10 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 4. Choose **Time → Run until stopped** in the simulator. Confirm Duration is disabled and the plan reads **Until stopped**. Start the run. Open the separate meter. Check that F5, Ctrl+R and context-menu actions cannot reload either window. Confirm that dismissing a staged range sends no change. Close the separate meter and verify acquisition continues. Stop and start again.
 5. Close the native main window during simulated acquisition. Verify recovery and clean exit with the engine stopped. With automatic backup off, finish a second trace and cancel the close review. Save it, then close. Use the [recovery guide](ERROR_RECOVERY.md) for blocked writes or unresolved shutdown alerts.
 
+### Interrupted Time runs
+
+Run `npm run visual` from the desktop folder. It uses a dedicated synthetic process, verifies two synced batches and terminates that process. Confirm that Review backups lists the interrupted measurement, that its preview shows a point count and that restoring leaves Start idle. Check pending and saved counts on a new simulated run. Inspect warning behavior and reachability of Stop in Focus. Never terminate a hardware session to test recovery.
+
 ### Update checks
 
 - **Installed React.** From a trusted previous build, choose **About → Check for updates**. Test deferral and explicit acceptance of a signed candidate. Confirm a busy or unresolved session prevents installation. Verify the restarted version, preferences and a sample backup with the [installer procedure](WINDOWS_INSTALLER.md). Check offline handling and failed verification separately.

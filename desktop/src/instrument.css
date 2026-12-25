@@ -2,7 +2,7 @@
   display: grid;
   align-items: center;
   grid-template-columns: var(--panel) 1fr 1.08fr 58px;
-  background: linear-gradient(100deg, #102a38 0%, #0c212f 52%, #092433 100%);
+  background: #0c2432;
   color: #f4f9fb;
   height: clamp(94px, 12vh, 124px);
   flex-shrink: 0;
@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 1px clamp(16px, 1.55vw, 26px);
+  padding: 1px var(--bench-inset);
   min-width: 0;
   height: 80%;
 }
@@ -22,7 +22,7 @@
 .tagLine,
 .readout label,
 footer label {
-  font-size: 11px;
+  font-size: var(--text-micro);
   font-weight: 680;
   letter-spacing: 1.15px;
   text-transform: uppercase;
@@ -31,7 +31,7 @@ footer label {
 }
 .tagLine {
   color: #87dccc;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .selectedTrace {
   display: none;
@@ -45,15 +45,15 @@ footer label {
 .tagLine em {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
   font-weight: 570;
   letter-spacing: 0.1px;
   font-style: normal;
   text-transform: none;
   color: #c6d9e3;
   background: #ffffff14;
-  border-radius: 5px;
-  padding: 1px 7px;
+  border-radius: var(--radius-control);
+  padding: 1px var(--space-6);
 }
 .tagLine em i,
 .subMeter i {
@@ -85,7 +85,7 @@ footer label {
   height: 12px;
 }
 h1 {
-  font-size: clamp(19px, 1.65vw, 30px);
+  font-size: clamp(var(--text-title), 1.65vw, 30px);
   font-weight: 630;
   letter-spacing: -0.8px;
   overflow: hidden;
@@ -95,9 +95,9 @@ h1 {
 .subMeter {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   color: #a8c0ce;
-  font-size: 12.5px;
+  font-size: var(--text-body);
   line-height: 18px;
   white-space: nowrap;
 }
@@ -127,7 +127,7 @@ h1 {
 .measured label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .sourceReading label::before,
 .measured label::before {
@@ -154,7 +154,7 @@ h1 {
     grid-template-columns: var(--panel) 1fr 1.06fr minmax(238px, 0.83fr) 58px;
   }
   .withRatio .readout {
-    padding-inline: clamp(16px, 1.52vw, 28px);
+    padding-inline: clamp(var(--space-16), 1.52vw, var(--space-24));
   }
   .quotient {
     display: flex;
@@ -180,7 +180,7 @@ h1 {
   color: #55d9bd;
   display: flex;
   align-items: center;
-  padding: 0 20px 0 0;
+  padding: 0 var(--space-20) 0 0;
 }
 .mini svg {
   height: 60px !important;
@@ -192,18 +192,18 @@ h1 {
   justify-self: center;
   background: #ffffff08;
   border: 1px solid #ffffff20;
-  border-radius: 7px;
+  border-radius: var(--radius-panel);
   padding: 1px;
 }
 .meterActions button {
   color: #c9dfe9;
-  width: 32px;
-  height: clamp(26px, 3.35vh, 34px);
+  width: var(--control-default);
+  height: clamp(var(--control-compact), 3.35vh, var(--control-default));
   padding: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 .meter:not(.large) .meterActions button {
-  height: clamp(25px, 3.27vh, 34px);
+  height: clamp(var(--control-tight), 3.27vh, var(--control-default));
 }
 .meterActions button svg {
   width: 15px;
@@ -222,10 +222,10 @@ h1 {
   align-items: center;
 }
 .rangeTrigger {
-  height: 23px;
-  padding: 0 5px;
-  margin-left: -6px;
-  gap: 5px;
+  height: var(--control-tight);
+  padding: 0 var(--space-4);
+  margin-left: -5px;
+  gap: var(--space-4);
   font-weight: 450;
   color: #b7d5de;
 }
@@ -244,27 +244,27 @@ h1 {
   z-index: 8;
   top: calc(100% + 6px);
   right: 12px;
-  padding: 14px;
+  padding: var(--space-12);
   width: max-content;
   max-width: 380px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 7px 25px #0e253837;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-menu);
   color: var(--ink);
   background: var(--paper);
-  font-size: 13px;
+  font-size: var(--text-body);
   white-space: normal;
 }
 .rangePopover .between {
-  gap: 18px;
-  margin-bottom: 12px;
+  gap: var(--space-16);
+  margin-bottom: var(--space-12);
 }
 .rangePopover .between span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .rangePopover .warning {
-  margin-top: 10px;
+  margin-top: var(--space-10);
 }
 .rangeRow select {
   width: auto;
@@ -284,7 +284,7 @@ h1 {
   font-size: min(5.25vw, 11vh, 140px);
 }
 .large .identity {
-  padding-inline: 16px;
+  padding-inline: var(--space-16);
 }
 footer {
   height: 58px;
@@ -299,18 +299,18 @@ footer {
 }
 .next,
 .summary {
-  padding: 0 20px;
+  padding: 0 var(--bench-inset);
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-2);
 }
 .next {
   width: var(--panel);
   border-right: 1px solid var(--edge);
 }
 .next b {
-  font-size: 16px;
+  font-size: var(--text-section);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -318,7 +318,7 @@ footer {
 }
 .next label {
   color: var(--teal);
-  font-size: 10px;
+  font-size: var(--text-tag);
   line-height: 14px;
 }
 .summary {
@@ -332,21 +332,21 @@ footer {
 }
 
 .summary span {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--muted);
 }
 .runActions {
   display: flex;
-  gap: 9px;
-  padding-right: 20px;
+  gap: var(--space-8);
+  padding-right: var(--bench-inset);
 }
 .runActions button {
-  height: 38px;
+  height: var(--control-large);
   width: 98px;
-  font-size: 14px;
+  font-size: var(--text-value);
   font-weight: 630;
-  gap: 9px;
-  border-radius: 7px;
+  gap: var(--space-8);
+  border-radius: var(--radius-control);
 }
 .runActions .start {
   width: 123px;
@@ -371,7 +371,7 @@ footer {
   color: #ffd281;
 }
 .meter .subMeter .tripStatus {
-  font-size: 11px;
+  font-size: var(--text-micro);
 }
 @media (min-width: 1151px) {
   .meter.trend {
@@ -386,13 +386,13 @@ footer {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 0.8fr) minmax(0, 1.15fr);
-  column-gap: 12px;
+  column-gap: var(--space-12);
 }
 .programSummary div {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 7px;
+  gap: var(--space-6);
 }
 .programSummary svg {
   width: 16px;
@@ -403,74 +403,69 @@ footer {
 @media (min-width: 1041px) {
   .programSummary div + div {
     border-left: 1px solid var(--edge);
-    padding-left: clamp(8px, 1.2vw, 22px);
+    padding-left: clamp(var(--space-8), 1.2vw, var(--space-20));
     height: 24px;
   }
 }
 .programSummary label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--text-tag);
   line-height: 14px;
 }
 @media (min-width: 1041px) {
   .programSummary label {
-    font-size: 12px;
+    font-size: var(--text-caption);
     text-transform: none;
     letter-spacing: 0;
     font-weight: 520;
   }
 }
 .programSummary b {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 590;
 }
 .liveProgress {
-  gap: 7px;
-  padding-inline-end: 32px;
+  gap: var(--space-6);
+  padding-inline-end: var(--space-32);
 }
 .liveProgress progress {
   appearance: none;
   width: 100%;
   height: 6px;
   background: var(--edge);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 .liveProgress progress::-webkit-progress-bar {
   background: var(--edge);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 .liveProgress progress::-webkit-progress-value {
   background: var(--teal);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 @media (max-width: 1150px) {
   .mini {
     display: none;
   }
   .subMeter {
-    font-size: 11.5px;
-    gap: 6px;
+    font-size: var(--text-caption);
+    gap: var(--space-6);
   }
   .next {
     width: 23vw;
-  }
-  .next,
-  .summary {
-    padding-inline: 14px;
   }
   .runActions button,
   .runActions .start {
     width: 92px;
   }
   .runActions {
-    gap: 6px;
-    padding-right: 12px;
+    gap: var(--space-6);
   }
   .programSummary {
-    column-gap: 8px;
+    column-gap: var(--space-8);
   }
   .programSummary b {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 }
 @media (max-width: 1040px) {
@@ -478,18 +473,18 @@ footer {
     display: flex;
     align-items: flex-start;
     flex-flow: row wrap;
-    row-gap: 3px;
+    row-gap: var(--space-2);
   }
   .programSummary div {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--space-4);
   }
   .programSummary div:first-child {
     width: 100%;
   }
   .programSummary div:not(:first-child) b {
-    font-size: 11px;
+    font-size: var(--text-micro);
     color: var(--mid);
     font-weight: 550;
   }
@@ -498,7 +493,7 @@ footer {
   }
   .programSummary div:nth-child(3) {
     border-left: 1px solid var(--line);
-    padding-left: 8px;
+    padding-left: var(--space-8);
   }
   .meter .tripStatus {
     display: none;
@@ -512,18 +507,18 @@ footer {
   .identity,
   .readout,
   .large .identity {
-    padding-inline: 13px;
+    padding-inline: var(--bench-inset);
   }
   .large .digits {
     font-size: 4.7vw;
   }
   .tagLine {
-    gap: 9px;
+    gap: var(--space-8);
     letter-spacing: 0.5px;
   }
   .meter .readout label,
   .tagLine {
-    font-size: 10px;
+    font-size: var(--text-tag);
     letter-spacing: 0.65px;
   }
   .identity .direction,
@@ -536,21 +531,17 @@ footer {
     text-overflow: ellipsis;
   }
   .subMeter {
-    font-size: 11px;
-    gap: 5px;
+    font-size: var(--text-micro);
+    gap: var(--space-4);
   }
   .runActions button,
   .runActions .start {
     width: 83px;
-    font-size: 13px;
-    gap: 5px;
-  }
-  .summary,
-  .next {
-    padding-inline: 10px;
+    font-size: var(--text-body);
+    gap: var(--space-4);
   }
   .next b {
-    font-size: 14px;
+    font-size: var(--text-value);
   }
 }
 @media (max-height: 800px) {
@@ -575,12 +566,12 @@ footer {
   gap: 0;
 }
 .next:has(.nextComment) b {
-  font-size: 14px;
+  font-size: var(--text-value);
   line-height: 18px;
 }
 .nextComment {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 15px;
   white-space: nowrap;
   overflow: hidden;
@@ -591,10 +582,10 @@ footer {
    mean rate next to progress. A held or reduced chart never owns these. */
 .liveReadings {
   display: grid;
-  padding-inline: 16px;
+  padding-inline: var(--space-16);
   min-width: 128px;
   border-left: 1px solid var(--edge);
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 1.4;
   color: var(--mid);
   white-space: nowrap;
@@ -607,17 +598,17 @@ main[data-plot-focus="false"]:has(> .monitor) + footer .liveReadings {
   display: none;
 }
 .liveProgress .between {
-  gap: 6px;
-  font-size: clamp(13px, 1em, 15px);
+  gap: var(--space-6);
+  font-size: clamp(var(--text-body), 1em, 15px);
 }
 @media (max-width: 980px) {
   .liveReadings {
     min-width: 110px;
-    font-size: 12px;
-    padding-inline: 9px;
+    font-size: var(--text-caption);
+    padding-inline: var(--space-8);
   }
   .liveProgress .between {
-    font-size: 12.5px;
+    font-size: var(--text-body);
   }
   .liveProgress .between b + b {
     flex-shrink: 0;

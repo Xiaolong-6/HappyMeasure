@@ -2,6 +2,11 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
+## [1.2b33 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b33)
+
+- Added Shared X comparison, axis bounds, vector exports, Focus, the longest-interval locator and pause breaks. Added preset comparisons, batch restore and log filtering.
+- Verified the signed simulator upgrade separately from physical instrument qualification.
+
 ## [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b29)
 
 - React and Tauri now provide the only desktop interface. The Python engine and classic file imports remain available. The final Classic sources are archived at [1.2b28](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28).

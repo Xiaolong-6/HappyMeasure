@@ -21,7 +21,7 @@ from keith_ivt.services.serial_discovery import (
 )
 from keith_ivt.version import VERSION
 
-from . import backup_history, storage
+from . import backup_history, checkpoint, storage
 from .transfer import CsvFrames, Upload, sample_page
 from .tools import diagnostic, migrate, updates
 from .config import MANUAL_OUTPUT_ISSUE, decode_config, preview
@@ -346,7 +346,13 @@ class Session:
             return {}
         if op == "hello":
             ports = available_serial_ports()
-            return {"version": VERSION, "models": debug_model_names(), "ports": ports}
+            latest = max(checkpoint.interrupted(self.folder), default="")
+            return {
+                "version": VERSION,
+                "models": debug_model_names(),
+                "ports": ports,
+                **({"interrupted": latest} if latest else {}),
+            }
         if op == "ports":
             return {"ports": available_serial_ports()}
         if op == "migrate":
@@ -403,6 +409,8 @@ class Session:
                 raise ValueError("No points available to back up.")
             storage.backup(result, self.folder)
             saved = self._find(msg["runId"])
+            if saved.checkpoint:
+                saved.checkpoint.discard()
             saved.backup_saved = True
             saved.backup_error = ""
             return {"saved": True}
@@ -419,6 +427,8 @@ class Session:
             exported = [self._find(rid) for rid in ids]
             self._pending_export = ()
             for run in exported:
+                if run.checkpoint:
+                    run.checkpoint.discard()
                 run.backup_error = ""
                 self._resolved.add(run.id)
             return {}

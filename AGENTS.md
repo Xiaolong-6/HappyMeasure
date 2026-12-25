@@ -24,6 +24,10 @@ For non-trivial work, read the owner documents relevant to the change:
 
 Do not create chronological agent diaries. Put stable contracts in owner documents, release history in the changelog/release record, and current gate semantics in `VALIDATION_STATUS.md`.
 
+## Desktop interface changes
+
+Before creating or modifying a desktop screen, read [DESIGN.md](DESIGN.md) and use the repository [frontend review workflow](.agents/skills/happymeasure-frontend/SKILL.md). Reuse shared components and tokens. Render and inspect the affected views in both themes at compact and wide sizes, correct defects and rerun the checks. Record any unavailable native or hardware checks separately.
+
 ## Architecture boundaries
 
 Keep these ownership boundaries intact unless the task explicitly requires an architectural change:

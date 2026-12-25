@@ -1,0 +1,49 @@
+.diskProgress,
+.interruptionNotice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--mid);
+  font-size: var(--text-caption);
+}
+.diskProgress {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  margin-bottom: var(--space-8);
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--edge);
+}
+.diskProgress svg {
+  color: var(--teal);
+  width: var(--text-value);
+}
+.diskProgress b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.diskProgress span:nth-child(4) {
+  color: var(--muted);
+  margin-left: auto;
+}
+.interruptionNotice {
+  flex: none;
+  justify-content: center;
+  background: var(--tint);
+  border-bottom: 1px solid var(--edge);
+  padding: var(--space-2) var(--space-12);
+}
+.interruptionNote {
+  margin: var(--space-8) 0;
+  border-radius: var(--radius-control);
+}
+.interruptionNotice button {
+  height: var(--control-compact);
+  color: var(--green);
+}
+.interruptionNote,
+.writeWarning {
+  padding: var(--space-8) var(--space-12);
+  background: var(--redbg);
+  color: var(--error);
+  line-height: 1.4;
+}

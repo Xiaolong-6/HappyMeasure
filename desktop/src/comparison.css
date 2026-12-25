@@ -7,8 +7,9 @@ aside.editor {
   overflow-y: auto;
   scrollbar-width: thin;
   min-height: 0;
-  padding: 3px;
-  margin: -3px;
+  /* Give keyboard focus outlines room across the scroll boundary. */
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-4));
   flex: 1;
 }
 .setupBody .preview {
@@ -18,20 +19,20 @@ aside.editor {
   flex-shrink: 0;
 }
 .setupBody input.quantity:not([type="checkbox"]) {
-  padding-inline: 6px;
+  padding-inline: var(--space-6);
 }
 @media (max-width: 1180px) {
   .setupBody input.quantity:not([type="checkbox"]) {
-    font-size: 12px;
-    padding-inline: 5px;
+    font-size: var(--text-caption);
+    padding-inline: var(--space-4);
   }
 }
 .editor .draftChanges,
 .editor .draftOrigin {
   border-top: 1px solid var(--edge);
-  margin-top: 10px;
-  padding-top: 5px;
-  font-size: 12px;
+  margin-top: var(--space-10);
+  padding-top: var(--space-4);
+  font-size: var(--text-caption);
   flex-shrink: 0;
 }
 .draftOrigin,
@@ -53,15 +54,15 @@ aside.editor {
   line-height: 1.55;
 }
 .draftChanges[data-matched="true"] button.between {
-  height: 34px;
+  height: var(--control-default);
 }
 .draftChanges button.between strong svg {
   color: var(--teal);
-  margin-right: 4px;
+  margin-right: var(--space-4);
 }
 .draftChanges button.between small {
   color: var(--mid);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 .draftChanges button.between b {
   color: var(--green);
@@ -73,10 +74,10 @@ aside.editor {
 }
 .draftChanges button.between > span:last-child {
   color: var(--green);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 0;
   max-width: 42%;
   text-align: right;
@@ -102,7 +103,7 @@ table.settingsTable {
 }
 .settingsTable th,
 .settingsTable td {
-  padding: 6px 10px;
+  padding: var(--space-6) var(--space-10);
   height: auto;
 }
 .settingsTable [data-setting="changed"] td {
@@ -122,12 +123,12 @@ table.settingsTable {
   max-height: 24vh;
 }
 .draftChanges .settingsTable :is(th, td) {
-  font-size: 11.5px;
-  padding: 5px 3px;
+  font-size: var(--text-caption);
+  padding: var(--space-4) var(--space-2);
 }
 .draftChanges .settingsScroll p {
-  font-size: 11.5px;
-  margin-top: 7px;
+  font-size: var(--text-caption);
+  margin-top: var(--space-6);
 }
 dialog[aria-label="Compare settings"] {
   width: min(685px, 92vw);
@@ -135,24 +136,24 @@ dialog[aria-label="Compare settings"] {
 .compareSettings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 13px;
+  gap: var(--space-12);
 }
 .compareSettings .pair {
-  gap: 16px;
+  gap: var(--space-16);
 }
 .comparePicker i {
   display: inline-block;
   vertical-align: middle;
   width: 16px;
   height: 3px;
-  margin-right: 6px;
-  border-radius: 3px;
+  margin-right: var(--space-6);
+  border-radius: var(--radius-small);
 }
 .comparePicker small {
   display: block;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   color: var(--muted);
-  margin-top: 6px;
+  margin-top: var(--space-6);
   overflow-wrap: anywhere;
 }
 .compareSettings strong,

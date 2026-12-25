@@ -82,7 +82,18 @@ export type RangeInfo = {
   provenance?: "telemetry" | "cached" | "configured" | "unknown";
   warning?: string;
 };
-export type DeviceInfo = { models: string[]; ports: string[]; version: string };
+export type Checkpoint = {
+  saved: number;
+  ageS: number | null;
+  lagging: boolean;
+  error: string;
+};
+export type DeviceInfo = {
+  interrupted?: string;
+  models: string[];
+  ports: string[];
+  version: string;
+};
 export type Status =
   | "unknown"
   | "idle"
@@ -105,6 +116,7 @@ export type Trace = Omit<PlotTrace, "points"> & {
   range?: RangeInfo;
   pausePending?: boolean;
   activeElapsedS?: number;
+  checkpoint?: Checkpoint & { pending: number };
   backupError?: string;
   backedUp?: boolean;
   exported?: boolean;

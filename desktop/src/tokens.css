@@ -1,0 +1,86 @@
+/* Shared dimensions for the bench, its dialogs and the detached meter.
+   The 2 px half-step keeps adjacent controls legible in the compact layout. */
+:root {
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --control-tight: 24px;
+  --control-compact: 28px;
+  --control-default: 32px;
+  --control-large: 36px;
+  --radius-small: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-dialog: 12px;
+  --text-tag: 10px;
+  --text-micro: 11px;
+  --text-caption: 12px;
+  --text-body: 13px;
+  --text-value: 14px;
+  --text-section: 16px;
+  --text-title: 18px;
+}
+
+/* Foregrounds, surfaces and action fills are independent of plot colors. */
+.app {
+  --ink: #132d40;
+  --mid: #38536a;
+  --muted: #546d80;
+  --edge: #dce4ea;
+  --line: #cbd6df;
+  --paper: white;
+  --base: #f3f6f8;
+  --soft: #f7f9fb;
+  --teal: #007871;
+  --green: #006c61;
+  --mint: #ddf5ef;
+  --tint: #f0faf8;
+  --error: #ac382f;
+  --redbg: #ffede9;
+  --mono: "JetBrains Mono Variable", Consolas, monospace;
+  /* Align the instrument, setup, monitor and run summary. */
+  --bench-inset: var(--space-20);
+  --action: #00786f;
+  --action-hover: #00645d;
+  --stop: #b9372d;
+  --stop-hover: #982821;
+  --focus-ring: var(--teal);
+  --shadow-menu: 0 6px 20px #10263424;
+  --shadow-dialog: 0 16px 64px #0e223552;
+}
+.dark {
+  color-scheme: dark;
+  --ink: #edf5fa;
+  --mid: #c8d6dd;
+  --muted: #a1b5c3;
+  --edge: #30424f;
+  --line: #415564;
+  --paper: #16232e;
+  --base: #1e303e;
+  --soft: #1a2934;
+  --teal: #53ddbf;
+  --green: #88e8cf;
+  --mint: #163e40;
+  --tint: #163538;
+  --error: #ffb09f;
+  --redbg: #552624;
+  --shadow-menu: 0 6px 20px #0005;
+  --shadow-dialog: 0 16px 64px #0009;
+}
+@media (max-width: 1280px) {
+  .app {
+    --bench-inset: var(--space-16);
+  }
+}
+@media (max-width: 980px) {
+  .app {
+    --bench-inset: var(--space-12);
+  }
+}

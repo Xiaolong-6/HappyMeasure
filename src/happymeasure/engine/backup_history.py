@@ -1,4 +1,4 @@
-"""Read-only, idle-only projections of recovery CSVs for the Restore dialog."""
+"""Read-only, idle-only projections of recovery files for the Restore dialog."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 from keith_ivt.data.packed_points import PackedPoints
 from keith_ivt.models import SweepKind, SweepResult
 
-from . import storage
+from . import checkpoint, storage
 
 _HEADER_BYTES = 64 * 1024
 _BUCKETS = 100
@@ -34,10 +34,14 @@ def _header(path: Path) -> dict[str, Any]:
 
 def _summary(path: Path) -> dict[str, Any]:
     info = path.stat()
-    try:
-        meta = _header(path)
-    except (csv.Error, StopIteration, ValueError, RecursionError):
-        meta = {}
+    interrupted = path.suffix == checkpoint.SUFFIX
+    if interrupted:
+        meta = checkpoint.summary(path)
+    else:
+        try:
+            meta = _header(path)
+        except (csv.Error, StopIteration, ValueError, RecursionError):
+            meta = {}
     kind, count = meta.get("sweep_kind"), meta.get("point_count")
     state, device = meta.get("state"), meta.get("device_name")
     try:
@@ -46,6 +50,7 @@ def _summary(path: Path) -> dict[str, Any]:
         date = datetime.fromtimestamp(info.st_mtime).isoformat(timespec="seconds")
     return {
         "name": path.name,
+        **({"interrupted": True} if interrupted else {}),
         "saved": date,
         "size": info.st_size,
         "device": device[:160] if isinstance(device, str) else "",

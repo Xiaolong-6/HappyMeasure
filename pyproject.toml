@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "HappyMeasure"
-version = "1.2b33"
+version = "1.2b34"
 description = "HappyMeasure beta for Keithley-style IV and Time workflows"
 requires-python = ">=3.11"
 dependencies = [

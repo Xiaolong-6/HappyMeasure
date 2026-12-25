@@ -285,12 +285,13 @@ def _settings_status(
     return None, ""
 
 
-def _restore_result(
+def restore_result(
     meta: dict[str, Any],
     mode: SweepMode,
     points: SweepPoints,
     name: str,
 ) -> SweepResult:
+    """Combine checked readings with CSV or Time recovery metadata."""
     if meta.get("mode") and _sweep_mode_from_text(meta["mode"]) is not mode:
         raise ValueError("CSV source mode conflicts with the data columns.")
     if "point_count" in meta and _integer(meta["point_count"], "point_count") != len(points):
@@ -451,7 +452,7 @@ def _load_csv(rows: Iterator[list[str]], name: str, compact: bool) -> list[Sweep
         if any(i not in modes for i in grouped):
             raise ValueError("Missing source mode for an empty trace.")
         results = [
-            _restore_result(meta.get(i, {}), modes[i], grouped[i], names.get(i) or name)
+            restore_result(meta.get(i, {}), modes[i], grouped[i], names.get(i) or name)
             for i in sorted(grouped)
         ]
     else:
@@ -472,7 +473,7 @@ def _load_csv(rows: Iterator[list[str]], name: str, compact: bool) -> list[Sweep
             for i, series in enumerate(traces):
                 store(series, x, _number(row[first + 1 + i]), elapsed)
         results = [
-            _restore_result(
+            restore_result(
                 meta.get(i, {}),
                 source,
                 series,

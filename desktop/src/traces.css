@@ -9,7 +9,7 @@
 .traceBar {
   height: 40px;
   position: relative;
-  padding-inline: 10px 14px;
+  padding-inline: var(--space-10) var(--space-16);
 }
 .traceBar svg {
   width: 15px;
@@ -18,14 +18,14 @@
 .historyControls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .trace-title {
   color: var(--ink);
-  font-size: clamp(14px, 1.075em, 16px);
+  font-size: clamp(var(--text-value), 1.075em, var(--text-section));
   font-weight: 680;
   letter-spacing: -0.25px;
-  padding-inline: 6px;
+  padding-inline: var(--space-6);
 }
 .trace-title:disabled {
   opacity: 1;
@@ -34,10 +34,10 @@
   display: none;
 }
 .trace-title span {
-  font: 500 12px var(--mono);
-  padding: 2px 4px;
+  font: 500 var(--text-caption) var(--mono);
+  padding: var(--space-2) var(--space-4);
   background: var(--soft);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   color: var(--mid);
 }
 .traceTools,
@@ -50,10 +50,10 @@
 .historyControls .columnPicker,
 .traceTools button {
   color: var(--mid);
-  height: 30px;
-  padding-inline: 9px;
-  gap: 6px;
-  font-size: clamp(12px, 0.925em, 14px);
+  height: var(--control-compact);
+  padding-inline: var(--space-8);
+  gap: var(--space-6);
+  font-size: clamp(var(--text-caption), 0.925em, var(--text-value));
 }
 .traceAnalysis button {
   color: var(--ink);
@@ -69,12 +69,12 @@
   content: "";
   border-left: 1px solid var(--edge);
   height: 16px;
-  margin-inline: 6px;
+  margin-inline: var(--space-6);
 }
 .traceExport {
   position: relative;
-  margin-left: 6px;
-  border-radius: 5px;
+  margin-left: var(--space-6);
+  border-radius: var(--radius-control);
   background: var(--tint);
 }
 .traceExport button {
@@ -85,15 +85,15 @@
   border-color: color-mix(in srgb, var(--teal) 35%, var(--edge));
 }
 .traceExport .scopeId {
-  font: 600 12px var(--mono);
+  font: 600 var(--text-caption) var(--mono);
 }
 .traceExport .export-selected {
-  border-radius: 5px 0 0 5px;
-  padding-inline: 10px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  padding-inline: var(--space-10);
 }
 .traceExport .exportToggle {
-  padding-inline: 6px;
-  border-radius: 0 5px 5px 0;
+  padding-inline: var(--space-6);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
   border-left: 0;
 }
 .exportOptions {
@@ -101,24 +101,24 @@
   right: 0;
   bottom: calc(100% + 6px);
   z-index: 5;
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--paper);
   border: 1px solid var(--line);
-  padding: 5px;
-  box-shadow: 0 6px 18px #10263424;
+  padding: var(--space-4);
+  box-shadow: var(--shadow-menu);
   min-width: 238px;
 }
 .exportHint {
-  padding: 6px 7px 10px 7px;
+  padding: var(--space-6) var(--space-6) var(--space-10) var(--space-6);
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--text-caption);
   border-bottom: 1px solid var(--edge);
 }
 .exportOptions small {
   display: block;
-  margin-top: 5px;
+  margin-top: var(--space-4);
   font-weight: 450;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   color: var(--mid);
 }
 .exportOptions button {
@@ -126,12 +126,12 @@
   justify-content: flex-start;
   color: var(--ink);
   height: 49px;
-  gap: 9px;
+  gap: var(--space-8);
   text-align: left;
 }
 .exportOptions b {
   margin-left: auto;
-  padding-left: 12px;
+  padding-left: var(--space-12);
   color: var(--mid);
 }
 .traces .scrollTable {
@@ -139,11 +139,11 @@
   scroll-padding-top: 27px;
 }
 .trace-table {
-  font-size: clamp(12.5px, 0.96em, 14px);
+  font-size: clamp(var(--text-body), 0.96em, var(--text-value));
 }
 .trace-table th,
 .trace-table td {
-  padding: 0 8px;
+  padding: 0 var(--space-8);
 }
 .trace-table th {
   font-size: 0.92em;
@@ -154,7 +154,7 @@
   height: 33px;
 }
 .trace-table th:first-child {
-  padding-left: 15px;
+  padding-left: var(--space-16);
 }
 .trace-table tr > :where(:first-child, :last-child) {
   width: 1%;
@@ -167,10 +167,10 @@
 }
 .trace-table td:first-child .row {
   justify-content: space-between;
-  gap: 3px;
+  gap: var(--space-2);
 }
 .trace-table .eye {
-  gap: 5px;
+  gap: var(--space-4);
   justify-content: flex-start;
 }
 .trace-table .eye small {
@@ -197,13 +197,13 @@
   font-size: 0.96em;
 }
 .trace-table [data-column="Time"] {
-  padding-right: 16px;
+  padding-right: var(--space-16);
 }
 .trace-table .storage span {
   display: inline-flex;
   vertical-align: middle;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .trace-table .storage svg {
   color: var(--muted);
@@ -229,8 +229,8 @@
   box-shadow: inset 3px 0 var(--teal);
 }
 .trace-table td button {
-  padding-inline: 5px;
-  height: 28px;
+  padding-inline: var(--space-4);
+  height: var(--control-compact);
 }
 .trace-table td button:focus-visible {
   outline-offset: -1px;
@@ -262,7 +262,7 @@
   font-size: 1.04em;
   max-width: clamp(162px, 20cqw, 340px);
   padding-inline: 0;
-  gap: 7px;
+  gap: var(--space-6);
   color: var(--ink);
 }
 .trace-table .trace-name:disabled,
@@ -283,7 +283,7 @@
   font-weight: 680;
 }
 .trace-name span {
-  font: 12px var(--mono);
+  font: var(--text-caption) var(--mono);
   color: var(--mid);
 }
 .trace-name i {
@@ -306,8 +306,8 @@
   color: var(--green);
 }
 .trace-table .isReference {
-  padding: 4px 6px;
-  border-radius: 4px;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-small);
   background: var(--mint);
   font-weight: 650;
 }
@@ -320,13 +320,13 @@
 }
 .traceNotice {
   display: inline-block;
-  margin-left: 5px;
-  padding: 2px 5px;
-  border-radius: 4px;
+  margin-left: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-small);
   color: var(--green);
   background: var(--mint);
   font-weight: 630;
-  font-size: 11px;
+  font-size: var(--text-micro);
 }
 .traceNotice.error,
 .traceNotice.stopped,
@@ -350,7 +350,7 @@
 }
 @media (max-height: 760px) {
   .traceBar {
-    height: 37px;
+    height: var(--control-large);
   }
 }
 @media (max-height: 660px) {
@@ -367,18 +367,18 @@
 }
 @container (max-width:1060px) {
   .historyControls {
-    gap: 5px;
+    gap: var(--space-4);
   }
   .historyControls .columnPicker,
   .traceTools button {
-    padding-inline: 5px;
-    gap: 4px;
+    padding-inline: var(--space-4);
+    gap: var(--space-4);
   }
   .traceFinder + .columnPicker span {
     display: none;
   }
   .trace-table :is(th, td) {
-    padding-inline: 5px;
+    padding-inline: var(--space-4);
   }
 }
 @container (max-width:885px) {
@@ -392,7 +392,7 @@
     display: none;
   }
   .traceBar {
-    padding-inline: 6px 10px;
+    padding-inline: var(--space-6) var(--space-10);
   }
 }
 @container (max-width:590px) {
@@ -400,21 +400,21 @@
     gap: 0;
   }
   .trace-title {
-    gap: 4px;
-    padding-inline: 2px;
-    font-size: 13px;
+    gap: var(--space-4);
+    padding-inline: var(--space-2);
+    font-size: var(--text-body);
   }
   .traceAnalysis .reuseDetail {
     display: none;
   }
   .traceAnalysis + .traceFiles::before {
-    margin-inline: 2px;
+    margin-inline: var(--space-2);
   }
   .traceExport {
-    margin-left: 3px;
+    margin-left: var(--space-2);
   }
   .traceExport .export-selected {
-    padding-inline: 6px;
+    padding-inline: var(--space-6);
   }
 }
 /* Keep name, reference, storage and row tools together on narrow screens.
@@ -435,9 +435,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    padding: 3px 6px 5px;
+    padding: var(--space-2) var(--space-6) var(--space-4);
     border-bottom: 1px solid var(--edge);
-    gap: 0 7px;
+    gap: 0 var(--space-6);
   }
   .trace-table tbody tr:first-child {
     border-top: 1px solid var(--edge);
@@ -461,11 +461,11 @@
     gap: 0;
   }
   .trace-table .compareCell {
-    margin-right: 4px;
+    margin-right: var(--space-4);
   }
   .trace-table .trace-name {
     max-width: 100%;
-    gap: 5px;
+    gap: var(--space-4);
   }
   .trace-table tbody tr td.traceField {
     order: 2;
@@ -497,17 +497,17 @@
 @container (max-width:510px) {
   .trace-table td button {
     min-width: 26px;
-    padding-inline: 3px;
+    padding-inline: var(--space-2);
   }
   .trace-table .trace-name i {
     width: 11px;
   }
   .trace-table tbody tr {
-    column-gap: 5px;
+    column-gap: var(--space-4);
   }
   .trace-table .storage,
   .trace-table .compareCell {
-    font-size: 11.5px;
+    font-size: var(--text-caption);
   }
 }
 @container (max-width:520px) {
@@ -527,13 +527,13 @@
 }
 @container (max-width:420px) {
   .traceTools .export-selected {
-    padding-inline: 3px;
+    padding-inline: var(--space-2);
   }
   .traceTools .exportToggle {
-    padding-inline: 5px;
+    padding-inline: var(--space-4);
   }
   .traceTools button {
-    padding-inline: 4px;
+    padding-inline: var(--space-4);
   }
   .traceAnalysis + .traceFiles::before {
     margin-inline: 0;

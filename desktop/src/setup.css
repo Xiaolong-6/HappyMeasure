@@ -1,11 +1,11 @@
 /* One bank of setpoints, shared by the dock and the expanded editor. */
 .editor {
   container: editor / size;
-  --field-size: 36px;
-  --field-gap: 6px;
-  --setup-space: clamp(11px, 1.8vh, 20px);
+  --field-size: var(--control-large);
+  --field-gap: var(--space-6);
+  --setup-space: clamp(var(--space-12), 1.8vh, var(--space-20));
   background: color-mix(in srgb, var(--soft) 60%, var(--paper));
-  padding: clamp(9px, 1.55vh, 17px) clamp(13px, 1.3vw, 21px);
+  padding-block: var(--space-6) var(--space-12);
 }
 .editor .setupBody {
   container: setup / inline-size;
@@ -15,16 +15,16 @@
   margin-bottom: var(--setup-space);
 }
 .editor .sectionTitle {
-  margin-bottom: 5px;
+  margin-bottom: var(--space-4);
 }
 .editor .sectionTitle strong {
-  font-size: 16px;
+  font-size: var(--text-section);
   letter-spacing: -0.35px;
 }
 .editor .sectionTitle .outline {
   background: transparent;
   border-color: transparent;
-  padding-inline-end: 3px;
+  padding-inline-end: var(--space-2);
 }
 .editor .sectionTitle button:hover:enabled {
   background: var(--base);
@@ -40,15 +40,15 @@
   gap: 0;
 }
 .editor .modes .seg button {
-  gap: 7px;
-  height: 39px;
-  font-size: 13px;
+  gap: var(--space-6);
+  height: var(--control-large);
+  font-size: var(--text-body);
   font-weight: 550;
   border-radius: 0;
   border: 0;
 }
 .editor .modes .seg button.active {
-  background: transparent;
+  background: var(--tint);
   color: var(--green);
   font-weight: 680;
   box-shadow: inset 0 -2px var(--teal);
@@ -61,19 +61,19 @@
 .editor .field,
 .directionPicker {
   gap: var(--field-gap);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .editor .field > span,
 .editor .signalLabels {
   line-height: 16px;
   font-weight: 540;
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .editor .field > input,
 .editor .field > select,
 .editor input.quantity:not([type="checkbox"]) {
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   height: var(--field-size);
   box-shadow: none;
   background: var(--paper);
@@ -87,7 +87,7 @@
   min-width: 0;
 }
 .editor .unitInput:not([data-unit=""]) input {
-  padding-inline-end: 22px;
+  padding-inline-end: var(--space-20);
 }
 .unitInput::after {
   content: attr(data-unit);
@@ -97,7 +97,7 @@
   top: 50%;
   transform: translateY(-50%);
   color: var(--green);
-  font: 500 13px var(--mono);
+  font: 500 var(--text-body) var(--mono);
 }
 .editor .unitInput input[aria-invalid="true"] {
   border-color: var(--error);
@@ -111,7 +111,7 @@
 .editor .electrical {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 33.333%;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .directionPicker {
   position: relative;
@@ -141,16 +141,16 @@
   text-align: center;
 }
 .signalLabels {
-  padding-inline: 5px 4px;
+  padding-inline: var(--space-4) var(--space-4);
 }
 .signalLabels > span:last-child {
   grid-column: 3;
 }
 .signalPath {
-  padding-inline: 4px 3px;
+  padding-inline: var(--space-4) var(--space-2);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   height: var(--field-size);
 }
 .signalPath b {
@@ -167,10 +167,10 @@
   width: 15px;
 }
 .editor .programControls {
-  gap: clamp(8px, 1.35vh, 14px);
+  gap: clamp(var(--space-8), 1.35vh, var(--space-12));
 }
 .programControls > .between > strong {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 640;
 }
 .editor .parameterBank {
@@ -181,19 +181,19 @@
   overflow: visible;
 }
 .parameterBank .unitField > span:first-child {
-  padding-inline: 10px;
+  padding-inline: var(--space-10);
 }
 .editor .parameterBank .unitField input.quantity {
   border-radius: 0;
-  font-size: 14px;
-  padding-inline-start: 10px;
-  height: calc(var(--field-size) + 3px);
+  font-size: var(--text-value);
+  padding-inline-start: var(--space-10);
+  height: var(--field-size);
 }
 .editor .parameterBank .unitField:first-child input.quantity {
-  border-radius: 5px 0 0 5px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
 }
 .editor .parameterBank .unitField:last-child input.quantity {
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 .editor .parameterBank .unitField:not(:first-child) {
   margin-left: -1px;
@@ -216,8 +216,8 @@
   position: absolute;
   left: calc(33.333% - 23px);
   top: -5px;
-  width: 27px;
-  height: 24px;
+  width: var(--control-compact);
+  height: var(--control-tight);
   color: var(--teal);
   z-index: 3;
 }
@@ -226,15 +226,15 @@
 }
 .editor .timePolicy small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .editor .programControls .check {
-  font-size: 12px;
-  gap: 6px;
+  font-size: var(--text-caption);
+  gap: var(--space-6);
 }
 .editor .programControls .preview {
   background: color-mix(in srgb, var(--mint) 54%, var(--paper));
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   border: 0;
   color: var(--green);
   padding: 0;
@@ -243,34 +243,34 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   display: none !important;
 }
 .editor .programControls > .seg {
-  padding: 2px;
+  padding: var(--space-2);
 }
 .editor .programControls > .seg button {
-  height: 26px;
+  height: var(--control-compact);
 }
 .editor .deviceLabel {
   position: relative;
 }
 .editor .deviceLabel:has(button) input {
-  padding-inline-end: 38px;
+  padding-inline-end: var(--space-32);
 }
 .editor .deviceLabel button {
   position: absolute;
   inset: auto 3px 3px auto;
   height: calc(var(--field-size) - 6px);
   width: 29px;
-  border-radius: 4px;
-  font: 550 12px var(--mono);
+  border-radius: var(--radius-small);
+  font: 550 var(--text-caption) var(--mono);
   color: var(--green);
 }
 .editor .deviceLabel button:hover:enabled {
   background: var(--mint);
 }
 .editor .preview > button {
-  min-height: 30px;
+  min-height: var(--control-compact);
   height: auto;
-  gap: 10px;
-  padding: 2px 9px;
+  gap: var(--space-10);
+  padding: var(--space-2) var(--space-8);
   white-space: normal;
 }
 .editor .planStats {
@@ -282,12 +282,12 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 }
 .editor .planStats strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .editor .planStats .extrema {
   margin: 0;
-  font-size: 11.5px;
-  column-gap: 3px;
+  font-size: var(--text-caption);
+  column-gap: var(--space-2);
   row-gap: 1px;
 }
 .editor .planStats .extrema b {
@@ -299,13 +299,13 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 }
 .editor .preview small {
   margin: 0;
-  padding: 4px 5px;
+  padding: var(--space-4) var(--space-4);
 }
 .editor .planPending {
   display: flex;
   align-items: center;
-  min-height: 30px;
-  padding-left: 12px;
+  min-height: var(--control-compact);
+  padding-left: var(--space-12);
 }
 .editor .planPending[data-adaptive="true"] {
   min-height: 52px;
@@ -315,40 +315,40 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 }
 .editor .preview > svg {
   height: 48px !important;
-  margin-block: 2px;
+  margin-block: var(--space-2);
 }
 .editor fieldset.stack > details.options {
   border-bottom: 1px solid var(--edge);
   margin-block: -2px;
 }
 .editor .options summary {
-  padding-block: 12px;
+  padding-block: var(--space-12);
 }
 .editor .options summary span {
-  margin-left: 6px;
+  margin-left: var(--space-6);
   float: right;
   font-weight: 450;
   color: var(--mid);
 }
 .editor .options[open] .stack {
-  padding-block: 3px 14px;
+  padding-block: var(--space-2) var(--space-12);
 }
 .editor .runLabels {
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
+  gap: var(--space-6);
 }
 .editor .runLabels .field {
-  font-size: clamp(13px, 1em, 16px);
+  font-size: clamp(var(--text-body), 1em, var(--text-section));
   display: grid;
   grid-template-columns: 68px minmax(0, 1fr);
   align-items: center;
 }
 .editor .sequenceSwitch .seg {
-  padding: 2px;
+  padding: var(--space-2);
   background: var(--edge);
 }
 .editor .sequenceSwitch button {
-  height: 24px;
+  height: var(--control-tight);
   min-width: 54px;
 }
 .editor .sequenceFlags {
@@ -356,11 +356,11 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--space-6);
 }
 .segmentSheet {
   min-width: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--paper);
   border: 1px solid var(--line);
 }
@@ -368,7 +368,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   overflow: auto;
   max-height: 26vh;
   scrollbar-width: thin;
-  border-radius: 5px 5px 0 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .segmentHead,
 .segmentLine {
@@ -382,29 +382,29 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   z-index: 1;
   background: var(--base);
   color: var(--mid);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   font-weight: 580;
-  height: 26px;
+  height: var(--control-compact);
 }
 .segmentHead span {
-  padding-inline: 7px;
+  padding-inline: var(--space-6);
 }
 .segmentHead span:first-child {
   text-align: center;
 }
 .segmentHead b {
-  margin-left: 3px;
+  margin-left: var(--space-2);
   color: var(--muted);
   font-weight: 450;
 }
 .segmentLine {
   border-top: 1px solid var(--edge);
-  scroll-margin-top: 26px;
+  scroll-margin-top: var(--control-compact);
 }
 .segmentLine button {
   height: 100%;
   border-radius: 0;
-  font: 550 12px var(--mono);
+  font: 550 var(--text-caption) var(--mono);
   padding: 0;
   color: var(--muted);
 }
@@ -422,12 +422,12 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   border-left: 1px solid var(--edge);
   box-shadow: none;
   border-radius: 0;
-  height: 32px;
-  padding-inline: 7px;
+  height: var(--control-default);
+  padding-inline: var(--space-6);
   font-weight: 500;
 }
 .segmentLine > * {
-  scroll-margin-top: 26px;
+  scroll-margin-top: var(--control-compact);
 }
 .segmentLine > :focus-visible {
   outline-offset: -2px;
@@ -435,20 +435,20 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 .segmentTools {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
   border-top: 1px solid var(--edge);
-  padding: 2px;
+  padding: var(--space-2);
 }
 .segmentTools span {
-  margin-inline: auto 4px;
+  margin-inline: auto var(--space-4);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-micro);
 }
 .segmentTools button {
-  height: 27px;
-  padding-inline: 6px;
-  gap: 4px;
-  font-size: 12px;
+  height: var(--control-compact);
+  padding-inline: var(--space-6);
+  gap: var(--space-4);
+  font-size: var(--text-caption);
 }
 .segmentTools button:first-child {
   color: var(--green);
@@ -464,7 +464,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 @container setup (max-width: 320px) {
   .editor .directionPicker,
   .editor .modes .seg button {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
   .signalLabels,
   .signalPath {
@@ -472,15 +472,15 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   }
   .editor .electrical {
     grid-template-columns: minmax(0, 1fr) 33.333%;
-    gap: 7px;
+    gap: var(--space-6);
   }
   .editor .electrical .unitInput input.quantity,
   .editor .parameterBank .unitField input.quantity {
-    font-size: 13px;
-    padding-inline-start: 6px;
+    font-size: var(--text-body);
+    padding-inline-start: var(--space-6);
   }
   .editor .modes .seg button {
-    gap: 3px;
+    gap: var(--space-2);
   }
   .editor .modeShape {
     width: 14px;
@@ -489,18 +489,18 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     min-width: 49px;
   }
   .editor .segmentLine input.quantity:not([type="checkbox"]) {
-    font-size: 11.5px;
-    padding-inline: 3px;
+    font-size: var(--text-caption);
+    padding-inline: var(--space-2);
   }
   .editor .segmentTools button {
-    padding-inline: 4px;
+    padding-inline: var(--space-4);
   }
   .editor .options summary {
-    font-size: 11.5px;
+    font-size: var(--text-caption);
   }
   .editor .preview > button {
-    padding-inline: 6px;
-    gap: 5px;
+    padding-inline: var(--space-6);
+    gap: var(--space-4);
   }
 }
 @container setup (min-width: 490px) {
@@ -518,20 +518,20 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 }
 @media (max-height: 840px) {
   .editor {
-    --field-size: 33px;
-    --field-gap: 4px;
-    --setup-space: 10px;
+    --field-size: var(--control-default);
+    --field-gap: var(--space-4);
+    --setup-space: var(--space-10);
   }
   .editor .modes .seg button {
-    height: 31px;
+    height: var(--control-default);
   }
   .editor .options summary {
-    padding-block: 9px;
+    padding-block: var(--space-8);
   }
 }
 .editor .rangeFields {
   display: grid;
-  gap: 7px;
+  gap: var(--space-6);
 }
 .editor .options summary {
   overflow-wrap: anywhere;
@@ -548,24 +548,21 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 
 @media (max-height: 680px) {
   aside.editor {
-    padding-block: 6px;
-  }
-  .editor .sectionTitle button {
-    height: 26px;
+    padding-block: var(--space-6);
   }
   .editor .modes .seg button {
-    height: 29px;
+    height: var(--control-compact);
   }
   .editor .sectionTitle {
-    margin-bottom: 2px;
+    margin-bottom: var(--space-2);
   }
 }
 .editor .segmentIssue {
   display: block;
-  padding: 6px 9px;
+  padding: var(--space-6) var(--space-8);
   color: var(--error);
   background: var(--redbg);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .editor .segmentLine input.quantity:focus {
   outline: 2px solid var(--teal);
@@ -578,39 +575,39 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 @container editor (max-height: 580px) {
   .editor .draftChanges,
   .editor .draftOrigin {
-    margin-top: 6px;
-    padding-top: 2px;
+    margin-top: var(--space-6);
+    padding-top: var(--space-2);
   }
   .editor .draftChanges button.between {
     height: 39px;
   }
   .editor .draftChanges[data-matched="true"] button.between {
-    height: 29px;
+    height: var(--control-compact);
   }
   .editor .setupBody:has(.segmentSheet) {
-    --field-size: 30px;
-    --field-gap: 3px;
-    --setup-space: 7px;
+    --field-size: var(--control-compact);
+    --field-gap: var(--space-2);
+    --setup-space: var(--space-6);
   }
   .editor .programControls:has(.segmentSheet) {
-    gap: 6px;
+    gap: var(--space-6);
   }
   .editor .segmentLine input.quantity:not([type="checkbox"]) {
-    height: 28px;
+    height: var(--control-compact);
   }
 }
 @container editor (max-height: 540px) {
   .editor .setupBody,
   .editor .setupHeader {
-    --field-size: 30px;
-    --field-gap: 3px;
-    --setup-space: 7px;
+    --field-size: var(--control-compact);
+    --field-gap: var(--space-4);
+    --setup-space: var(--space-8);
   }
   .editor .programControls {
-    gap: 6px;
+    gap: var(--space-6);
   }
   .editor .options summary {
-    padding-block: 6px;
+    padding-block: var(--space-6);
   }
 }
 @container editor (max-height: 405px) {
@@ -618,7 +615,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     display: flex;
     align-items: center;
     border-bottom: 1px solid var(--line);
-    gap: 6px;
+    gap: var(--space-6);
   }
   .editor .modes {
     flex: 1;
@@ -629,9 +626,9 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   }
   .editor .modes .seg button {
     flex: 1 1 auto;
-    font-size: 12px;
-    gap: 3px;
-    padding-inline: 2px;
+    font-size: var(--text-caption);
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
   }
   /* Keep the editable draft labelled, even when the heading shares one row
      with modes. Preserve the full accessible names of both icon buttons. */
@@ -641,7 +638,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
   .editor .sectionTitle strong {
     color: var(--green);
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
   .editor .sectionTitle .row {
     order: 1;
@@ -658,26 +655,26 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     overflow: hidden;
   }
   .editor .sectionTitle button {
-    width: 27px;
-    height: 29px;
+    width: var(--control-compact);
+    height: var(--control-compact);
     padding: 0;
   }
   .editor .setupBody,
   .editor .setupHeader {
-    --field-size: 29px;
-    --setup-space: 6px;
+    --field-gap: var(--space-2);
+    --setup-space: var(--space-6);
   }
   .editor .programControls {
-    gap: 5px;
+    gap: var(--space-6);
   }
   .editor .setupBody:has(.sweepFields) {
-    --setup-space: clamp(6px, 10cqh - 29px, 12px);
+    --setup-space: clamp(var(--space-6), 10cqh - 27px, var(--space-12));
   }
   .editor .programControls:has(.sweepFields) {
-    gap: clamp(5px, 8cqh - 23px, 9px);
+    gap: clamp(var(--space-6), 8cqh - 22px, var(--space-8));
   }
   .editor .options summary {
-    padding-block: 5px;
+    padding-block: var(--space-4);
   }
   .editor .programControls .preview > button {
     min-height: 25px;
@@ -687,15 +684,15 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     height: 22px !important;
   }
   .editor .preview small.endPoint {
-    padding: 0 6px 3px;
+    padding: 0 var(--space-6) var(--space-2);
   }
   .editor .runLabels {
-    gap: 5px;
+    gap: var(--space-6);
   }
   .editor .programControls > .seg {
     padding: 1px;
   }
   .editor .programControls > .seg button {
-    height: 24px;
+    height: var(--control-tight);
   }
 }

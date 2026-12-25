@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ShieldAlert,
   Activity,
+  HardDrive,
   Timer,
 } from "lucide-react";
 import { atLimit, fmt, measure, num, source, span } from "./model";
@@ -127,6 +128,20 @@ function Monitor({
           </b>
         </div>
       </div>
+      {t.checkpoint && (
+        <div className="diskProgress" {...tip(monitorHelp.checkpoint)}>
+          <HardDrive aria-hidden />
+          <span>
+            <b>{num(t.checkpoint.saved)}</b> saved
+          </span>
+          <span>
+            <b>{num(t.checkpoint.pending)}</b> pending
+          </span>
+          {t.checkpoint.ageS != null && (
+            <span>{t.checkpoint.ageS.toFixed(1)} s ago</span>
+          )}
+        </div>
+      )}
       <section className="sampleStats">
         <dl>
           <div>
@@ -188,7 +203,13 @@ function Monitor({
         </div>
         <div {...tip(settingsHelp.backup)}>
           <dt>Automatic backup</dt>
-          <dd>{b.settings.autoBackup ? "On finish" : "Off"}</dd>
+          <dd>
+            {t.checkpoint
+              ? "Time batches + final"
+              : b.settings.autoBackup
+                ? "On finish"
+                : "Off"}
+          </dd>
         </div>
       </dl>
       {atLimit(t) && (

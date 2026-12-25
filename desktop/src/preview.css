@@ -7,22 +7,22 @@
   --plan-ink: #7ac5ff;
 }
 .planBar strong {
-  gap: 8px;
-  font-size: 14px;
+  gap: var(--space-8);
+  font-size: var(--text-value);
 }
 .planBar strong svg {
   color: var(--plan-ink);
 }
 .planBar strong small {
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--text-caption);
   border-left: 1px solid var(--line);
-  padding-left: 9px;
+  padding-left: var(--space-8);
   font-weight: 510;
 }
 .planBar .closePlan {
-  font-size: 12px;
-  padding: 0 6px;
+  font-size: var(--text-caption);
+  padding: 0 var(--space-6);
 }
 .planDelta {
   color: var(--green);
@@ -60,14 +60,14 @@
   color: var(--mid);
 }
 .planKey {
-  padding: 13px 24px 8px 18px;
-  font-size: 12px;
+  padding: var(--space-12) var(--space-24) var(--space-8) var(--space-16);
+  font-size: var(--text-caption);
   color: var(--mid);
 }
 .planKey span {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .planKey span::before {
   content: "";
@@ -83,14 +83,14 @@
 }
 @container (max-width:570px) {
   .planKey {
-    padding: 8px 12px 4px;
-    font-size: 11px;
+    padding: var(--space-8) var(--space-12) var(--space-4);
+    font-size: var(--text-micro);
     flex-wrap: wrap;
   }
   .planBar strong {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
   .planBar .controls button:nth-child(3) {
-    margin-left: 5px;
+    margin-left: var(--space-4);
   }
 }

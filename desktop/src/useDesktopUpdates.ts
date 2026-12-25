@@ -1,7 +1,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { load } from "./model";
-import { nextUpdateCheck, type UpdateResult } from "./updatePolicy";
+import {
+  nextUpdateCheck,
+  readHistory,
+  type UpdateHistory,
+  type UpdateResult,
+} from "./updatePolicy";
 
 // Only called by the main window. The package probe and the browser preview
 // never initiate network requests. Checking holds no measurement lock.
@@ -12,6 +17,13 @@ export function useDesktopUpdates(
 ) {
   const available = enabled && isTauri();
   const [result, setResult] = useState<UpdateResult>();
+  const [history, setHistory] = useState(() =>
+    readHistory(
+      load("lastUpdateCheck", null),
+      load("updateHistory", null),
+      Date.now(),
+    ),
+  );
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState("");
@@ -33,21 +45,35 @@ export function useDesktopUpdates(
       checkingRef.current = true;
       setChecking(true);
       setError("");
+      const next: UpdateHistory = {
+        checkedAt: now,
+        status: "failed",
+        feed: history.feed,
+      };
       try {
         const current = await invoke<UpdateResult>("check_update");
+        next.status = current.status;
+        if (current.status !== "unpublished")
+          next.feed = { version: current.version, seenAt: now };
         setResult(current);
         defer(false);
       } catch (reason) {
-        if (!background) {
-          setResult(undefined);
-          setError(String(reason) || "Update check failed. Try again later.");
-        }
+        // A failed automatic check is visible in About only. Never keep
+        // offering installation from an earlier successful request.
+        setResult(undefined);
+        setError(String(reason) || "Update check failed. Try again later.");
       } finally {
+        setHistory(next);
+        try {
+          localStorage.setItem("hm:updateHistory", JSON.stringify(next));
+        } catch {
+          // A read-only profile can still inspect the result in this session.
+        }
         checkingRef.current = false;
         setChecking(false);
       }
     },
-    [available],
+    [available, history.feed],
   );
 
   useEffect(() => {
@@ -64,6 +90,7 @@ export function useDesktopUpdates(
   return {
     available,
     result,
+    history,
     checking,
     installing,
     setInstalling,

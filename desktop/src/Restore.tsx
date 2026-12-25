@@ -26,6 +26,7 @@ type Item = Summary & {
   size: number;
   saved: string;
   unavailable?: boolean;
+  interrupted?: boolean;
 };
 type Preview = Summary & {
   count: number;
@@ -133,7 +134,7 @@ function BackupDetails({ item }: { item: Item }) {
         <strong>{current.device || label(item)}</strong>
         {!item.unavailable && !error && (
           <span className={"deskTag backup-" + current.state}>
-            {statusLabel[current.state]}
+            {item.interrupted ? "Interrupted" : statusLabel[current.state]}
           </span>
         )}
       </div>
@@ -144,6 +145,12 @@ function BackupDetails({ item }: { item: Item }) {
         </p>
       ) : (
         <>
+          {item.interrupted && (
+            <p className="interruptionNote">
+              Verify output at the instrument. Restore reads complete batches up
+              to the first damaged or unfinished batch. It never resumes output.
+            </p>
+          )}
           <div className="deskNote">
             {program(current)} ·{" "}
             {current.count != null
@@ -170,7 +177,7 @@ function BackupDetails({ item }: { item: Item }) {
                 {...tip(
                   hint(
                     "Preview a large backup",
-                    "Read and check the CSV to draw a reduced preview. The full trace is retained on restore.",
+                    "Check the backup and draw a reduced preview. Restore keeps all recoverable readings.",
                   ),
                 )}
               >
@@ -199,7 +206,7 @@ export function Restore({ b }: { b: Bench }) {
     [items, setItems] = useState<Item[]>([]);
   const [active, focus] = useState(""),
     [selected, select] = useState<string[]>([]);
-  const [query, search] = useState(""),
+  const [query, search] = useState(b.newInterruption ? "Interrupted" : ""),
     [day, filter] = useState("");
   const [error, setError] = useState(""),
     [revision, refresh] = useState(0);
@@ -388,7 +395,9 @@ export function Restore({ b }: { b: Bench }) {
                         <small className={"backup-" + item.state}>
                           {item.unavailable
                             ? "Unavailable"
-                            : statusLabel[item.state]}
+                            : item.interrupted
+                              ? "Interrupted"
+                              : statusLabel[item.state]}
                         </small>
                       </span>
                     </button>
