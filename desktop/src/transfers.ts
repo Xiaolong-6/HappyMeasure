@@ -27,8 +27,14 @@ function decode(data: string) {
 
 // Do not materialize a multi-million row CSV in the WebView, Tauri and
 // Python at once. Byte slices also preserve BOM and UTF-8 across boundaries.
-export async function upload(file: File, show: (msg: string) => void) {
-  if (file.size <= blockBytes)
+export async function upload(
+  file: File,
+  show: (msg: string) => void,
+  workspace?: object,
+  mapping?: object,
+) {
+  const label = workspace ? "workspace" : "CSV";
+  if (!workspace && !mapping && file.size <= blockBytes)
     return call<Imported>("import", { csv: await file.text(), review: true });
   const { token } = await call<{ token: string }>("import_begin", {
     size: file.size,
@@ -43,11 +49,20 @@ export async function upload(file: File, show: (msg: string) => void) {
         data,
       });
       if (received !== offset + block.size)
-        throw Error("CSV upload interrupted.");
-      show("Reading CSV · " + Math.floor((100 * received) / file.size) + "%");
+        throw Error("File upload interrupted.");
+      show(
+        "Reading " +
+          label +
+          " · " +
+          Math.floor((100 * received) / file.size) +
+          "%",
+      );
     }
-    show("Checking CSV…");
-    return await call<Imported>("import_finish", { token, review: true });
+    show("Checking " + label + "…");
+    return await call<Imported>(
+      "import_finish",
+      workspace ? { token, workspace } : { token, mapping, review: true },
+    );
   } catch (e) {
     await call("import_abort", { token }).catch(() => {});
     throw e;

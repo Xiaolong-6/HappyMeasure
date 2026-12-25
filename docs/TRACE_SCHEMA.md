@@ -46,13 +46,33 @@ The engine records `completed`, `stopped` or `error` before backup. An explicit 
 - **Export all** includes visible and hidden traces. An engine export needs at least one measured point across the selection. Mixed exports retain the metadata of zero-point records.
 - Legend changes leave the recorded device name intact. Older files may already contain an edited trace name.
 
-The reader accepts unambiguous two-column electrical data in source/read order, optionally preceded by `Elapsed_s`. Without elapsed time, the reader stores zero for each sample. The React Time view then uses point index for the comparison. Headers in scaled units such as mA require explicit conversion before import. Unknown future metadata fields are ignored. Legacy boolean text such as `"False"` is parsed as a boolean.
+The reader accepts unambiguous two-column electrical data in source/read order, optionally preceded by `Elapsed_s`. Without elapsed time, the reader stores zero for each sample. The React Time view then uses point index for the comparison. For scaled units such as mA, use [Instrument CSV](#instrument-csv) to select the conversion explicitly. Unknown future metadata fields are ignored. Legacy boolean text such as `"False"` is parsed as a boolean.
 
 The shared reader rejects non-finite readings, inconsistent row widths, conflicting source modes, invalid combined point order and mismatches with declared counts or a supplied data fingerprint. Pause spans must be finite and ordered. Range event counts cannot decrease or exceed the stored point count. A request cannot follow its recorded application.
 
 A new `settings_fingerprint` covers the serialized settings, including inactive Adaptive drafts. The existing `config_fingerprint` covers execution settings for complete records. Older files may lack the additional check. The checks detect accidental inconsistencies and do not authenticate the file. An empty Logic field stays empty. Missing settings remain unknown and are written as null in JSON and blank in the summary table. A missing, incomplete or inconsistent setup can be inspected and exported. Its `config_issue` survives re-export. The desktop blocks setup reuse and the engine rejects the resulting `record_only` configuration.
 
 The desktop recalculates identity from the parsed record. In addition to settings and samples it compares the recorded start time, outcome, error, warnings, planned count, elapsed basis and range and pause histories. Identical samples from different recorded experiments can therefore coexist. Import and Restore compare against existing session traces. Cancel discards the pending import, Skip duplicates keeps new records, and Keep copies registers all incoming records. A new import attempt replaces the pending review.
+
+## Instrument CSV
+
+Use **Restore → Instrument CSV** for a local SMU table. Use **Import CSV** for HappyMeasure exports so that their settings, outcome and event records stay intact.
+
+1. Choose a comma-separated UTF-8 file. If it has a preamble, set **Header row** to the row containing the column names. The header must be among the first 100 CSV records. The header and first data row must fit in the 64 KiB preview.
+2. Enter a device name if desired. The instrument label doubles as the default trace name. Select the actual source direction and choose **Time** for a time series or **I–V** for a sweep.
+3. Check the first values against the instrument export. Choose a distinct column and file unit for each quantity. Check any status flags and compliance indicators in the original file. Only the mapped numeric columns are stored.
+4. Choose **Add trace**. The engine converts readings to V, A and s in file order. Review duplicates if prompted. For another channel, reopen the file and select the other set of columns.
+
+| Example table | Mapping |
+| --- | --- |
+| Keithley 2450 or 2460 reading table | Pair `Source Value` with `Reading`. When present, `Source Unit` and `Unit` must match the selected units on every row. |
+| [Keithley 2600B buffer](https://www.tek.com/en/keithley-source-measure-units/smu-2600b-series-sourcemeter-manual-8) saved as a table | Map `sourcevalues`, `readings` and optionally `timestamps` from the same buffer. Use relative numeric seconds for elapsed time. |
+| [Keysight B2900A Quick IV](https://www.keysight.com/us/en/assets/9018-61213/quick-start-guides/9018-61213.pdf#page=20) | Select one channel, such as `Voltage(2)` with `Current(2)`. Numbered voltage, current and time columns must share the same channel. |
+| Other SMU | Map named columns manually. Recognized SI suffixes such as `Voltage_mV` and `Current [µA]` fix the corresponding file unit. |
+
+Use decimal points or scientific notation. Empty cells in selected columns, non-finite quantities, overflow markers with magnitude at least 9.9 × 10³⁷ and inconsistent row widths reject the entire trace. Time traces require non-negative, strictly increasing elapsed values. For I–V files without suitable timing, choose **Omit**. No absolute timestamps, event flags, source readback policy or run outcome are inferred.
+
+The instrument label and column numbers in **Comment** describe the operator’s mapping. This is offline analysis only. The import leaves serial recognition and the next program unchanged. Traces can be analyzed, exported and reopened in a workspace. Incomplete settings block reuse for acquisition.
 
 ## Historical SQLite archives
 

@@ -12,6 +12,7 @@ import {
   Minimize2,
   ExternalLink,
   PlugZap,
+  Search,
   Power,
   Unplug,
 } from "lucide-react";
@@ -34,7 +35,7 @@ import { plotColor } from "./plotLegend";
 import { canAdjustRange, MeterRange } from "./CurrentRange";
 import { openPanel } from "./panel";
 import "./instrument.css";
-import { actions } from "./menuPages";
+import { actions, needsIdle } from "./menuPages";
 function Commands({ b }: { b: Bench }) {
   const host = useRef<HTMLDivElement>(null),
     probe = useRef<HTMLDivElement>(null);
@@ -80,6 +81,9 @@ function Commands({ b }: { b: Bench }) {
       document.removeEventListener("keydown", escape, true);
     };
   }, [more]);
+  useEffect(() => {
+    if (b.modal) show(false);
+  }, [b.modal]);
   const setupVisible = b.setup && !b.plotFocus;
   function act(k: string) {
     show(false);
@@ -97,7 +101,7 @@ function Commands({ b }: { b: Bench }) {
   }
   const running = !!b.active || !!b.starting;
   const list = actions.map(([key, Icon]) => {
-    const locked = running && ["Presets", "Settings", "Restore"].includes(key);
+    const locked = running && needsIdle(key);
     return (
       <button
         key={key}
@@ -216,6 +220,21 @@ export function Header({ b }: { b: Bench }) {
         </button>
       )}
       <Commands b={b} />
+      <button
+        className="quickTrigger"
+        aria-label="Quick commands"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+k"
+        disabled={b.busy}
+        {...tip({
+          title: "Quick commands",
+          body: "Find a view or tool by name. Use the arrow keys to navigate.",
+          shortcut: "Ctrl + K",
+        })}
+        onClick={() => b.open("Quick commands")}
+      >
+        <Search aria-hidden />
+      </button>
     </header>
   );
 }

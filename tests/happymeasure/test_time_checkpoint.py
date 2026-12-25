@@ -93,6 +93,7 @@ def test_time_backup_choice_live_lock_and_normal_cleanup(session, auto):
     final = stop(session, rid)
     # An explicit Stop still preserves the usual partial CSV with autoBackup off.
     assert final["backupSaved"] and not final["backupError"]
+    until(lambda: not list(session.folder.glob("*.hmrecover")))
     (csv,) = session.folder.iterdir()
     assert csv.suffix == ".csv" and len(storage.read_csv(csv)[0].points) == final["count"]
     assert "interrupted" not in send(second, "hello")
@@ -146,21 +147,46 @@ def test_sync_failure_is_visible_and_leaves_final_backup_independent(session, mo
     assert send(Session(session.folder), "backups") == {"names": []}
     final = stop(session, rid)
     assert final["backupSaved"] and final["checkpoint"]["error"] in final["warning"]
-    assert not list(session.folder.glob("*.hmrecover"))
+    until(lambda: not list(session.folder.glob("*.hmrecover")))
     assert not send(session, "recovery_state")["pending"]
 
 
 @pytest.mark.parametrize("retry", ["backup", "save_as"])
 def test_failed_final_csv_preserves_checkpoint_until_a_confirmed_save(session, monkeypatch, retry):
-    rid = start(session)
-    until(lambda: send(session, "poll", runId=rid)["checkpoint"]["saved"])
+    # Reproduce a final batch still locked when Stop returns on a slow disk.
+    waiting, release = threading.Event(), threading.Event()
+    sync = checkpoint._sync
+    writes = 0
+
+    def delay_second(stream):
+        nonlocal writes
+        writes += 1
+        if writes == 2:
+            waiting.set()
+            assert release.wait(10)
+        sync(stream)
+
     with monkeypatch.context() as patch:
+        patch.setattr(checkpoint, "_sync", delay_second)
         patch.setattr(storage, "backup", full)
-        final = stop(session, rid)
-        assert final["backupError"] and not final["backupSaved"]
+        rid = start(session)
+        try:
+            assert waiting.wait(5)
+            final = stop(session, rid)
+            assert final["backupError"] and not final["backupSaved"]
+            assert final["checkpoint"]["saved"] > 0
+            assert send(session, "backups") == {"names": []}
+        finally:
+            release.set()
+        until(lambda: send(session, "backups")["names"])
         (name,) = send(session, "backups")["names"]
         assert name.endswith(".hmrecover")
-        assert len(storage.restore(session.folder, name)[0].points) == final["checkpoint"]["saved"]
+        saved = send(session, "poll", runId=rid)["checkpoint"]["saved"]
+        assert final["checkpoint"]["saved"] < saved <= final["count"]
+        assert (
+            storage.restore(session.folder, name)[0].points[:]
+            == session.latest.result.points[:saved]
+        )
         with pytest.raises(OSError):
             send(session, "backup", runId=rid)
     if retry == "backup":
@@ -330,6 +356,9 @@ def test_unlink_failure_does_not_invalidate_complete_csv(session, monkeypatch):
         patch.setattr(Path, "unlink", full)
         final = stop(session, rid)
         assert final["backupSaved"] and not final["backupError"]
-        assert "could not be removed" in final["checkpoint"]["error"]
+        until(
+            lambda: "could not be removed"
+            in send(session, "poll", runId=rid)["checkpoint"]["error"]
+        )
     (csv,) = session.folder.glob("*.csv")
     assert len(storage.read_csv(csv)[0].points) == final["count"]

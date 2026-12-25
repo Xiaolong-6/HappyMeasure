@@ -116,9 +116,9 @@ impl Engine {
     // The calling save operation owns the temporary file. No paths cross
     // the pipe and a failed write must still drain through the terminal reply
     // so the next command (including shutdown) reads its own response.
-    pub fn export_csv(&mut self, ids: &[String], file: &mut impl Write) -> Result<(), String> {
+    pub fn export_records(&mut self, ids: &[String], workspace: Option<Value>, file: &mut impl Write) -> Result<(), String> {
         const ID: &str = "native-export";
-        self.send(&json!({"id":ID,"op":"export_stream","runIds":ids}))?;
+        self.send(&json!({"id":ID,"op":"export_stream","runIds":ids,"workspace":workspace}))?;
         let mut written = 0_u64;
         let mut failure = None;
         loop {
@@ -126,20 +126,20 @@ impl Engine {
             if let Some(ok) = frame["ok"].as_bool() {
                 if let Some(error) = failure { return Err(error); }
                 if !ok {
-                    return Err(frame["error"].as_str().unwrap_or("CSV export failed.").to_owned());
+                    return Err(frame["error"].as_str().unwrap_or("Export failed.").to_owned());
                 }
                 if written == 0 || frame["data"]["bytes"].as_u64() != Some(written) {
-                    return Err("Incomplete CSV export.".into());
+                    return Err("Incomplete export.".into());
                 }
                 return Ok(());
             }
             if failure.is_some() { continue; }
             let Some(chunk) = frame["chunk"].as_str() else {
-                failure = Some("Missing CSV chunk.".to_string());
+                failure = Some("Missing export chunk.".to_string());
                 continue;
             };
             if chunk.is_empty() || frame["offset"].as_u64() != Some(written) {
-                failure = Some("Unexpected CSV offset.".to_string());
+                failure = Some("Unexpected export offset.".to_string());
             } else if let Err(e) = file.write_all(chunk.as_bytes()) {
                 failure = Some(e.to_string());
             } else {

@@ -2,12 +2,17 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
-## [1.2b33 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b33)
+## 1.2b35
+
+- Recover complete Time batches after an interruption. Save and reopen full experiment workspaces and import mapped SMU tables for offline analysis.
+- Inspect sample intervals, compare dark and light current, inspect return sweeps and export a batch summary. Find tools with Ctrl+K and check update history in About.
+
+## [1.2b33 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b33)
 
 - Added Shared X comparison, axis bounds, vector exports, Focus, the longest-interval locator and pause breaks. Added preset comparisons, batch restore and log filtering.
 - Verified the signed simulator upgrade separately from physical instrument qualification.
 
-## [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b29)
+## [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b29)
 
 - React and Tauri now provide the only desktop interface. The Python engine and classic file imports remain available. The final Classic sources are archived at [1.2b28](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28).
 - Device and Comment edits preserve the plan preview. Numeric inputs accept SI prefixes and the Unicode minus sign.

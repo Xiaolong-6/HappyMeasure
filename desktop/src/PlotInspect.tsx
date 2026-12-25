@@ -1,9 +1,15 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Copy, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { tip } from "./help/tip";
-import { axisDefaults, readBounds, type Rulers } from "./plotTools";
+import {
+  axisDefaults,
+  readBounds,
+  sweepTable,
+  type SweepFilter,
+  type Rulers,
+} from "./plotTools";
 import type { paint } from "./plotCanvas";
-import type { Extent } from "./plotMath";
+import { valueText, type Extent } from "./plotMath";
 import "./plotInspect.css";
 
 export type Reading = ReturnType<
@@ -12,19 +18,43 @@ export type Reading = ReturnType<
 
 export function SharedReading({
   reading,
+  filter,
   step,
   close,
 }: {
   reading: Reading;
+  filter: (value: SweepFilter) => void;
   step: (n: number) => void;
   close: () => void;
 }) {
+  const [copy, setCopy] = useState("");
+  const compact = !!reading && reading.placement.width < 234;
+  function label(leg: SweepFilter) {
+    if (!compact || leg === "Both") return leg;
+    return leg === "Forward" ? "Fwd" : "Rev";
+  }
+  useLayoutEffect(() => {
+    setCopy("");
+  }, [reading?.anchor.x, reading?.anchor.id, reading?.sweep]);
+  async function copyTable() {
+    if (!reading) return;
+    try {
+      await navigator.clipboard.writeText(
+        sweepTable(reading.rows, reading.anchor.x, reading.yUnit),
+      );
+      setCopy("Copied");
+    } catch {
+      setCopy("Clipboard unavailable");
+    }
+  }
   return (
     <div
       className="sharedReading"
       style={reading?.placement}
       role="group"
       aria-label="Readings at shared X"
+      data-sweep={reading?.sweep}
+      data-compact={compact}
     >
       <div className="probeHead">
         <strong>{reading?.heading ?? "Click a sample"}</strong>
@@ -46,25 +76,72 @@ export function SharedReading({
           <X />
         </button>
       </div>
-      {reading?.rows.map((r) => (
-        <div
-          key={r.id}
-          className="probeLine"
-          data-anchor={r.id === reading.anchor.id}
-          {...tip({
-            title: "Trace " + r.no,
-            body: r.name,
-            detail:
-              r.index === undefined
-                ? "Only a unique measurement at this X can be compared."
-                : "Sample " + (r.index + 1),
-          })}
-        >
-          <i style={{ background: r.color }} />
-          <b>{r.no}</b>
-          <small>{r.index === undefined ? "" : "#" + (r.index + 1)}</small>
-          <span>{r.text}</span>
+      {reading?.sweep && (
+        <div className="probeFilters" role="group" aria-label="Sweep direction">
+          {(["Both", "Forward", "Reverse"] as const).map((value) => (
+            <button
+              key={value}
+              aria-label={value}
+              aria-pressed={reading.sweep === value}
+              onClick={() => filter(value)}
+              {...tip({
+                title: value === "Both" ? "Both directions" : value + " sweep",
+                body:
+                  value === "Both"
+                    ? "Show each leg and the signed change from Forward to Reverse. The turning point counts once."
+                    : "Filter the readings at X. The arrows still follow the original acquisition order.",
+              })}
+            >
+              {label(value)}
+            </button>
+          ))}
+          <button
+            aria-label="Copy sweep readings"
+            onClick={copyTable}
+            {...tip({
+              title: "Copy sweep readings",
+              body: "Copy the displayed samples at this X as tab-separated SI values.",
+            })}
+          >
+            <Copy />
+          </button>
         </div>
+      )}
+      {copy && (
+        <div role="status" className="probeCopy">
+          {copy}
+        </div>
+      )}
+      {reading?.rows.map((r) => (
+        <Fragment key={r.id + ":" + r.leg}>
+          <div
+            className="probeLine"
+            data-leg={r.leg}
+            data-anchor={
+              r.id === reading.anchor.id && r.index === reading.anchor.index
+            }
+            {...tip({
+              title: "Trace " + r.no,
+              body: r.name,
+              detail:
+                r.index === undefined
+                  ? "Only a unique measurement at this X on the requested leg can be compared."
+                  : "Sample " + (r.index + 1),
+            })}
+          >
+            <i style={{ background: r.color }} />
+            <b>{r.no}</b>
+            {r.leg && <span className="probeLeg">{label(r.leg)}</span>}
+            <small>{r.index === undefined ? "" : "#" + (r.index + 1)}</small>
+            <span>{r.text}</span>
+          </div>
+          {r.change !== null && (
+            <div className="probeLine delta">
+              <b>Δ {r.no} · Rev − Fwd</b>
+              <span>{valueText(r.change, reading.yUnit, 9)}</span>
+            </div>
+          )}
+        </Fragment>
       ))}
       {reading?.delta && (
         <div className="probeLine delta">

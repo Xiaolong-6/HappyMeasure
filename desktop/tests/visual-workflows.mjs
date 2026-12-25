@@ -1,3 +1,8 @@
+import { checkAnalysis } from "./analysis-workflows.mjs";
+import { checkIntervalStats } from "./interval-stats-workflows.mjs";
+import { inspectSweeps } from "./sweep-workflows.mjs";
+import { checkExperiment } from "./experiment-workflows.mjs";
+import { checkQuickCommands } from "./quick-workflows.mjs";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -150,6 +155,31 @@ export async function reviewDesktop({
       }
     }
   }
+  // Starting a Step sweep automatically hides the recovered Time trace.
+  await page
+    .locator(".trace-table tbody tr")
+    .last()
+    .locator('[data-tip="Show trace"]')
+    .waitFor({ state: "attached" });
+  await inspectSweeps({
+    page,
+    start,
+    finished,
+    fill,
+    capture: async (name) => {
+      for (const theme of ["Light", "Dark"]) {
+        await applyTheme(theme);
+        for (const size of [sizes[0], sizes[3]]) {
+          await resize(size);
+          await snapshot(theme + "-" + name + "-" + size[0], [
+            ".probeHead",
+            "footer .start",
+          ]);
+        }
+      }
+      await resize(sizes.at(-1));
+    },
+  });
   await connect(timingModel);
   for (const theme of ["Light", "Dark"]) {
     await applyTheme(theme);
@@ -175,8 +205,16 @@ export async function reviewDesktop({
         "footer .stop",
       ]);
     }
+    await checkQuickCommands(page, true);
     await page.locator("footer .stop").click();
     await finished("stopped");
+    await checkIntervalStats(page, theme, resize, snapshot);
+    await checkQuickCommands(page, false, resize, snapshot, theme);
+    await checkAnalysis(page, resize, snapshot, theme);
+  }
+  for (const theme of ["Light", "Dark"]) {
+    await applyTheme(theme);
+    await checkExperiment(page, resize, snapshot, theme);
   }
   console.log(
     "HM_VISUAL_OK interrupted recovery, both themes, stop access, 6 viewport sizes",

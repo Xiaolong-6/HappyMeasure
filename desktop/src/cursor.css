@@ -9,7 +9,7 @@
   font-size: var(--text-caption);
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 0.96fr) 1fr var(--control-compact);
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1fr) auto;
   gap: var(--space-12);
 }
 .cursorChips {
@@ -23,7 +23,12 @@
   margin-right: var(--space-4);
   font-variant-numeric: tabular-nums;
 }
-.cursorReadout > button {
+.cursorActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cursorActions > button {
   width: var(--control-compact);
   height: var(--control-compact);
   padding: 0;
@@ -123,7 +128,7 @@
 }
 @container (max-width: 1020px) {
   .cursorReadout {
-    grid-template-columns: minmax(0, 1.3fr) 1fr var(--control-compact);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
     gap: var(--space-6);
     padding-inline: var(--space-8);
   }
@@ -149,11 +154,11 @@
 }
 @container (max-width: 805px) {
   .cursorReadout {
-    grid-template-columns: 1fr var(--control-compact);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2) var(--space-6);
     grid-template-rows: 40px 18px;
   }
-  .cursorReadout > button {
+  .cursorActions {
     grid-area: 1/2;
   }
   .cursorDeltas,

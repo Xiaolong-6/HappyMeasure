@@ -319,7 +319,10 @@ const storage = {
 export function storageTip(state: keyof typeof storage, t: Trace): Tip {
   return {
     title: state,
-    body: storage[state],
+    body:
+      state === "Restored" && t.loadedFrom === "Workspace"
+        ? "This trace came from a saved experiment workspace."
+        : storage[state],
     detail:
       t.backupError ||
       (t.exported && t.backedUp ? "Exported and backed up" : undefined),

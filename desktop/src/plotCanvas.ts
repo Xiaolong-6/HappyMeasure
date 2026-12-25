@@ -2,6 +2,8 @@ import {
   initialComparison,
   probeRows,
   sameSource,
+  sweepTurn,
+  type SweepFilter,
   type Rulers,
 } from "./plotTools.ts";
 import {
@@ -776,7 +778,15 @@ export function paint(
 
   // The shared probe is a durable reading, separate from both ordinary
   // hover and the two-point cursor. It is never painted onto the base.
-  function inspect(anchor?: CursorAnchor, move = 0) {
+  function inspect(
+    anchor?: CursorAnchor,
+    move = 0,
+    filter: SweepFilter = "Both",
+  ) {
+    const sweep =
+      view === "Linear" && series.some((t) => sweepTurn(t.trace) > 0)
+        ? filter
+        : undefined;
     const s = series.find((t) => t.trace.id === anchor?.id);
     const i = anchor && s ? anchor.index - s.start : -1;
     let hit = s && i >= 0 && i < s.x.length ? { s, i } : undefined;
@@ -794,8 +804,11 @@ export function paint(
     }
     if (!anchor) {
       const centre = extent.x.lo + (width * dx) / 2;
-      hit = initialComparison(series, centre, (x, y) =>
-        inside({ x: X(x), y: Y(y) }),
+      hit = initialComparison(
+        series,
+        centre,
+        (x, y) => inside({ x: X(x), y: Y(y) }),
+        !!sweep,
       );
       hit ??= pickSample({ x: left + width / 2, y: top + height / 2 });
     }
@@ -808,14 +821,16 @@ export function paint(
       index: hit.s.start + hit.i,
       x: source,
     };
-    const rows = probeRows(series, chosen, yUnit);
+    const rows = probeRows(series, chosen, yUnit, sweep);
     const matches = rows.flatMap((row) =>
       row.value === null ? [] : [{ no: row.no, value: row.value }],
     );
     const delta =
       series.length === 2 &&
       view === "Linear" &&
-      series.every((t) => t.monotone)
+      (sweep
+        ? sweep !== "Both" && sameSource(rows[0].source, rows[1].source)
+        : series.every((t) => t.monotone))
         ? difference(matches)
         : null;
     o.save();
@@ -829,9 +844,15 @@ export function paint(
     }
     o.restore();
     const room = Math.max(pos - left, right - pos);
-    const cardWidth = Math.min(246, Math.max(190, room - 16), width - 8);
+    const cardWidth = Math.min(
+      sweep ? 286 : 246,
+      Math.max(190, room - 16),
+      width - 8,
+    );
     return {
       anchor: chosen,
+      sweep,
+      yUnit,
       placement: {
         left: pos - left > right - pos ? left + 4 : right - cardWidth - 4,
         width: cardWidth,

@@ -1,0 +1,112 @@
+.cursorActions .intervalTrigger {
+  color: var(--green);
+  border-color: var(--line);
+  background: var(--paper);
+}
+.intervalTrigger span {
+  display: none;
+}
+@container (min-width: 930px) {
+  .cursorActions .intervalTrigger {
+    width: auto;
+    padding-inline: var(--space-8);
+  }
+  .intervalTrigger span {
+    display: inline;
+  }
+}
+
+/* Native light-dismiss leaves the live footer available at minimum height. */
+.intervalPanel {
+  position: fixed;
+  inset: auto var(--bench-inset) 72px auto;
+  margin: 0;
+  width: min(460px, calc(100vw - var(--space-32)));
+  max-height: calc(100dvh - 216px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-12) var(--space-16);
+  background: var(--paper);
+  color: var(--mid);
+  font-size: clamp(var(--text-caption), 1em, var(--text-value));
+  box-shadow: var(--shadow-menu);
+}
+.intervalHeading {
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--edge);
+}
+.intervalHeading > strong {
+  font-size: var(--text-section);
+  color: var(--ink);
+  margin-right: auto;
+}
+.intervalPanel button {
+  height: var(--control-compact);
+  padding-inline: var(--space-8);
+  color: var(--green);
+}
+.intervalHeading button {
+  width: var(--control-compact);
+  padding: 0;
+  color: var(--mid);
+}
+.intervalSummary {
+  margin-block: var(--space-10);
+  color: var(--green);
+}
+.intervalPanel dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-20);
+}
+.intervalPanel dl > div {
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.intervalPanel dd,
+.intervalMark strong {
+  margin: 0 0 0 auto;
+  font: 550 var(--text-caption) var(--mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.intervalPanel p {
+  margin-top: var(--space-8);
+  font-size: var(--text-caption);
+}
+.intervalMarks {
+  margin-top: var(--space-12);
+  border-top: 1px solid var(--edge);
+  padding-top: var(--space-6);
+}
+.intervalMarks .between strong {
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+.intervalMark {
+  margin-block: var(--space-6);
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+}
+.intervalMark button {
+  justify-content: flex-start;
+}
+.intervalPanel .intervalResponse {
+  margin-top: var(--space-10);
+  padding: var(--space-8);
+  border-radius: var(--radius-small);
+  background: var(--tint);
+}
+.intervalResponse dd,
+.intervalPanel .intervalPause {
+  color: var(--green);
+}

@@ -13,7 +13,7 @@ Each edition should make three things obvious. Which instrument is connected? Wh
 
 ## React installed and portable
 
-Use Plot, Setup, Presets, Restore, Log, Settings and About in workflow order. Keep **Open in separate window** beside Enlarge. Place terminal and sensing controls in Instrument setup and Comment below Device. Keep the program comparison beside the recorded result when there is room. At narrow widths preserve selection when switching surfaces. See the [React guide](REACT_DESKTOP.md) for current controls and hint behavior.
+Use Plot, Setup, Presets, Restore, Analysis, Log, Settings and About in workflow order. Keep **Open in separate window** beside Enlarge. Place terminal and sensing controls in Instrument setup and Comment below Device. Keep the program comparison beside the recorded result when there is room. At narrow widths preserve selection when switching surfaces. See the [React guide](REACT_DESKTOP.md) for current controls and hint behavior.
 
 Keep view choices on the left of the plot toolbar and tools on the right. Adapt the controls to the width of the measured pane, including a split with Next program. Use a single expandable legend across views. Retain the numbered key when a narrow layout abbreviates names. Focus can reclaim panel space only while the meter, output status and run controls remain available.
 

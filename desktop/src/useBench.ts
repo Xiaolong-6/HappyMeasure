@@ -16,6 +16,7 @@ import {
   call,
   saveFile,
   saveCsv,
+  saveExperiment,
   type Chunk,
   type Imported,
 } from "./bridge";
@@ -55,6 +56,13 @@ import {
 import { recordedPauseEnds } from "./intervals";
 import { Samples } from "./samples";
 import { loadTraces, upload } from "./transfers";
+import {
+  checkedLayout,
+  experimentProgram,
+  type Experiment,
+  type Layout,
+  type OpenOptions,
+} from "./experimentFile";
 
 type AdaptiveEditor = { textMode: boolean; segments: string };
 
@@ -203,13 +211,14 @@ export function useBench() {
   };
   const change = (id: string, u: Partial<Trace>) =>
     setRuns((list) => list.map((r) => (r.id === id ? { ...r, ...u } : r)));
-  function locateInterval(right: number) {
-    if (!current || right < 1 || right >= current.points.length) return;
-    if (!current.visible) change(current.id, { visible: true });
+  function locateInterval(right: number, trace = current) {
+    if (!trace || right < 1 || right >= trace.points.length) return;
+    if (!trace.visible) change(trace.id, { visible: true });
+    if (!active) select(trace.id);
     open("");
     setPlot(true);
     setViews((v) => (v.includes("Time") ? v : [...v, "Time"]));
-    jumpTo({ id: current.id, a: right - 1, b: right });
+    jumpTo({ id: trace.id, a: right - 1, b: right });
   }
   async function reviewRecovery(show = false) {
     const report = await call<Recovery>("recovery_state");
@@ -831,9 +840,163 @@ export function useBench() {
       error(e, "Measurement", current);
     }
   };
+  async function receiveTraces(
+    list: Imported["runs"],
+    source: Trace["loadedFrom"],
+  ) {
+    const received: Trace[] = [];
+    await loadTraces(
+      list,
+      (item) => {
+        const t = trace(
+          item.runId,
+          { ...defaults, ...item.config },
+          item.total,
+        );
+        t.state = item.state || "unknown";
+        t.loadedFrom = source;
+        t.knownSettings = item.knownSettings;
+        t.configIssue = item.configIssue;
+        t.warning = item.warning;
+        t.error = item.error;
+        t.name = item.name;
+        t.started = item.started;
+        t.rangeEvents = item.rangeEvents;
+        t.pauseEvents = item.pauseEvents;
+        t.elapsedBasis = item.elapsedBasis;
+        received.push(t);
+        return t.points;
+      },
+      setLoading,
+    );
+    for (const t of received)
+      t.pauseEnds = recordedPauseEnds(t.points, t.pauseEvents, t.elapsedBasis);
+    return received;
+  }
+  const workspaceDraft =
+    modal === "Experiment workspace" && preview && !invalid
+      ? experimentProgram(draft)
+      : null;
+  const saveWorkspace = () =>
+    guard(async () => {
+      if (active || incomplete || outputFault || !runs.length) return;
+      const layout: Layout = {
+        traces: runs.map((t) => ({
+          count: t.points.length,
+          name: t.name,
+          color: t.color,
+          visible: t.visible,
+        })),
+        draft: workspaceDraft,
+        selected: runs.indexOf(current),
+        reference: reference ? runs.indexOf(reference) : -1,
+        views,
+        markers: settings.markers,
+        lastN: settings.lastN,
+        plot,
+        setup,
+      };
+      const name =
+        "HappyMeasure-" + new Date().toISOString().slice(0, 10) + ".hmwork";
+      checkedLayout(layout);
+      setLoading("Saving workspace…");
+      if (
+        await saveExperiment(
+          name,
+          runs.map((t) => t.id),
+          layout,
+        )
+      ) {
+        open("");
+        say(
+          "Workspace saved · " +
+            runs.length +
+            (runs.length === 1 ? " trace" : " traces"),
+          "Files",
+        );
+      }
+    }, "Files");
+  const openWorkspace = ({ file, layout }: Experiment, options: OpenOptions) =>
+    guard(async () => {
+      if (active || incomplete || outputFault) return;
+      checkedLayout(layout);
+      const next =
+        options.replaceDraft && layout.draft
+          ? { ...defaults, ...layout.draft, ...routing(draft) }
+          : null;
+      if (next) {
+        // A structurally valid saved draft can still fail planning on this
+        // bench. Leave both the current draft and all records alone on failure.
+        const config = normalize(next);
+        try {
+          if (
+            device &&
+            !device.fast &&
+            !device.debug &&
+            (config.custom_acquisition || config.fast_acquisition)
+          )
+            throw Error("The connected instrument requires Standard.");
+          await call("preview", { config });
+        } catch (reason) {
+          throw Error(
+            "Cannot replace the draft. Clear Replace to load only the traces. " +
+              (reason instanceof Error ? reason.message : String(reason)),
+          );
+        }
+      }
+      const { runs: list } = await upload(file, setLoading, layout);
+      // Keep every original and publish the new group only after every page
+      // is checked. Assign fresh IDs without trusting file-supplied identifiers.
+      const received = await receiveTraces(list, "Workspace");
+      if (
+        received.length !== layout.traces.length ||
+        received.some((t, i) => t.points.length !== layout.traces[i].count)
+      ) {
+        for (const t of received)
+          await call("remove", { runId: t.id }).catch(() => {});
+        throw Error("Workspace transfer mismatch. No traces added.");
+      }
+      received.forEach((t, i) => {
+        const { name, visible, color } = layout.traces[i];
+        Object.assign(t, { name, visible, color });
+      });
+      setRuns((old) => [
+        ...received,
+        ...(options.hideEarlier
+          ? old.map((t) => ({ ...t, visible: false }))
+          : old),
+      ]);
+      select(received[layout.selected].id);
+      setReference(received[layout.reference]?.id ?? "");
+      setViews(layout.views);
+      setSettings((old) => ({
+        ...old,
+        markers: layout.markers,
+        lastN: layout.lastN,
+      }));
+      setPlotFocus(false);
+      setPlot(layout.plot);
+      setSetup(layout.setup || !!next);
+      if (next) replaceDraft(next, "Workspace");
+      jumpTo(undefined);
+      fitSet((f) => f + 1);
+      open("");
+      say(
+        "Workspace opened · " +
+          received.length +
+          (received.length === 1 ? " trace added" : " traces added"),
+        "Files",
+      );
+    }, "Files");
   const ingest = (
     op: "import" | "restore" | "resolve_import",
-    args: { file?: File; name?: string; names?: string[]; action?: string },
+    args: {
+      file?: File;
+      name?: string;
+      names?: string[];
+      action?: string;
+      mapping?: object;
+    },
   ) =>
     guard(async () => {
       if (active) return;
@@ -844,7 +1007,7 @@ export function useBench() {
       );
       const { runs: list, duplicates } =
         op === "import" && args.file
-          ? await upload(args.file, setLoading)
+          ? await upload(args.file, setLoading, undefined, args.mapping)
           : await call<Imported>(op, { ...args, review: true });
       if (duplicates) {
         setDuplicates(duplicates);
@@ -856,37 +1019,7 @@ export function useBench() {
         if (args.action === "skip") say("Skipped duplicate traces", "Files");
         return;
       }
-      const received: Trace[] = [];
-      await loadTraces(
-        list,
-        (item) => {
-          const t = trace(
-            item.runId,
-            { ...defaults, ...item.config },
-            item.total,
-          );
-          t.state = item.state || "unknown";
-          t.loadedFrom = inputSource.current;
-          t.knownSettings = item.knownSettings;
-          t.configIssue = item.configIssue;
-          t.warning = item.warning;
-          t.error = item.error;
-          t.name = item.name;
-          t.started = item.started;
-          t.rangeEvents = item.rangeEvents;
-          t.pauseEvents = item.pauseEvents;
-          t.elapsedBasis = item.elapsedBasis;
-          received.push(t);
-          return t.points;
-        },
-        setLoading,
-      );
-      for (const t of received)
-        t.pauseEnds = recordedPauseEnds(
-          t.points,
-          t.pauseEvents,
-          t.elapsedBasis,
-        );
+      const received = await receiveTraces(list, inputSource.current);
       received.reverse();
       if (!received.length) throw Error("No traces found.");
       setRuns((old) => [...received, ...old]);
@@ -1063,6 +1196,9 @@ export function useBench() {
     start,
     control,
     ingest,
+    workspaceDraft,
+    saveWorkspace,
+    openWorkspace,
     remove,
     download,
     csv,

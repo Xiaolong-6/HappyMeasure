@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import {
   Check,
   ChartSpline,
+  TableProperties,
   FileClock,
+  FolderOpen,
   History,
   RefreshCw,
   Search,
@@ -11,6 +13,7 @@ import { call } from "./bridge";
 import { dataHelp } from "./help/actions";
 import { hint, tip } from "./help/tip";
 import { fmt, num, recordedKinds, statusLabel } from "./model";
+import { InstrumentCsv } from "./InstrumentCsv";
 import { FileInput } from "./TraceTable";
 import type { Bench } from "./useBench";
 import "./restore.css";
@@ -202,6 +205,7 @@ function BackupDetails({ item }: { item: Item }) {
 }
 
 export function Restore({ b }: { b: Bench }) {
+  const [mapping, map] = useState(false);
   const [names, setNames] = useState<string[]>(),
     [items, setItems] = useState<Item[]>([]);
   const [active, focus] = useState(""),
@@ -275,6 +279,7 @@ export function Restore({ b }: { b: Bench }) {
   }
   const busy = b.busy || !!b.active;
   const many = selected.length > 0;
+  if (mapping) return <InstrumentCsv b={b} back={() => map(false)} />;
   return (
     <>
       <div className="deskTools backupTools">
@@ -318,7 +323,35 @@ export function Restore({ b }: { b: Bench }) {
           <RefreshCw />
           Refresh
         </button>
-        <FileInput b={b} />
+        <div className="deskActions backupFiles">
+          <FileInput b={b} />
+          <button
+            className="outline"
+            disabled={busy || !!b.incomplete || b.outputFault}
+            onClick={() => map(true)}
+            {...tip(
+              hint(
+                "Instrument CSV",
+                "Select source, reading and time columns from a local SMU file. No connection is needed.",
+              ),
+            )}
+          >
+            <TableProperties /> Instrument CSV
+          </button>
+          <button
+            className="outline"
+            disabled={busy || !!b.incomplete || b.outputFault}
+            onClick={() => b.open("Experiment workspace")}
+            {...tip(
+              hint(
+                "Experiment workspace",
+                "Save or open a session with its traces and plot settings.",
+              ),
+            )}
+          >
+            <FolderOpen /> Workspace
+          </button>
+        </div>
       </div>
       {error && (
         <div role="alert" className="warning">

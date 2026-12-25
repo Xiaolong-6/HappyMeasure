@@ -9,6 +9,8 @@ const commands = {
     "Find, compare and save programs for the next run. Loading preserves the current connection and wiring.",
   Restore:
     "Review backups, restore selected traces or import CSV. Your next program stays unchanged.",
+  Analysis:
+    "Inspect Time sampling intervals, compare trace statistics and export a batch summary.",
   Log: "Filter recent events by severity, category or trace. Use CSV export for sample data.",
   Settings:
     "Choose display, log and backup preferences or import classic presets.",
