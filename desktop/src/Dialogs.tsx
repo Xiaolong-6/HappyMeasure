@@ -16,6 +16,7 @@ import { Settings, PlotOptions } from "./Settings";
 import { SessionLog } from "./SessionLog";
 import { pageIcon } from "./menuPages";
 import { Analysis } from "./Analysis";
+import { BatchIntervals } from "./BatchIntervals";
 import { QuickCommands } from "./QuickCommands";
 import { About } from "./About";
 import { InstrumentSetup, InstrumentHeading, Wiring } from "./InstrumentSetup";
@@ -358,6 +359,8 @@ function Body({ b }: Props) {
   const patch = (u: Partial<typeof p>) =>
     b.setSettings((v) => ({ ...v, ...u }));
   switch (b.modal) {
+    case "Batch intervals":
+      return <BatchIntervals b={b} />;
     case "Batch summary":
       return <Analysis b={b} batch />;
     case "Analysis":

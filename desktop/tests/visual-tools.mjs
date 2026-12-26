@@ -25,12 +25,30 @@ export async function reviewTools({
       name + " requires horizontal scrolling outside its data regions",
     );
   };
-  const full = width === 800 || width === 1920;
   for (const name of ["Presets", "Restore", "Log", "Settings", "About"]) {
     await open(name);
     if (name === "Restore") await dialog.locator(".backupDetail").waitFor();
     await inspectDialog(name);
-    if (full && name === "Log") {
+    if (name === "Presets") {
+      // Only a private, fresh Playwright context can use this workflow.
+      const key = "hm:presets";
+      assert.equal(
+        await page.evaluate((k) => localStorage.getItem(k), key),
+        null,
+      );
+      try {
+        await dialog.getByLabel("Preset name").fill("Diode test");
+        await control("Save current setup").click();
+        await dialog.locator(".presetPlan").waitFor();
+        await inspectDialog("Preset-details");
+        await control("Delete preset").click();
+        await inspectDialog("Preset-review", [".presetForm button.danger"]);
+        await control("Cancel").click();
+      } finally {
+        await page.evaluate((k) => localStorage.removeItem(k), key);
+      }
+    }
+    if (name === "Log") {
       await dialog.locator(".eventRow summary").first().click();
       await inspectDialog("Log-detail");
       await control("Clear").click();
@@ -38,7 +56,7 @@ export async function reviewTools({
       await inspectDialog("Log-review");
       await control("Cancel").click();
     }
-    if (full && name === "Settings") {
+    if (name === "Settings") {
       const categories = dialog.getByLabel("Settings categories");
       for (const title of [
         "General",
@@ -61,7 +79,7 @@ export async function reviewTools({
       await dialog.getByLabel("Classic JSON").waitFor({ state: "attached" });
       await inspectDialog("Classic-import");
     }
-    if (full && name === "Restore") {
+    if (name === "Restore") {
       await control("Instrument CSV").click();
       await dialog.locator('.instrumentCsv input[type="file"]').setInputFiles({
         name: "simulated.csv",
@@ -88,10 +106,9 @@ export async function reviewTools({
       );
     }
   }
-  if (!full) return;
 
-  // Verify keyboard return from the second command row at minimum width.
-  if (width === 800) {
+  // Verify keyboard return at every width where the bar overflows.
+  if (await button("More").isVisible()) {
     await button("More").click();
     await capture("More", ["header .menu button", ".meter", "footer .start"]);
     const commands = page.locator("header .menu button:enabled");
@@ -107,6 +124,18 @@ export async function reviewTools({
       await button("More").evaluate((el) => document.activeElement === el),
     );
   }
+  // Check an existing simulator backup and cancel at the duplicate review.
+  const rows = page.locator(".trace-table tbody tr");
+  const count = await rows.count();
+  await open("Restore");
+  await dialog.locator(".backupEntry input").first().check();
+  await control("Restore selected (1)").click();
+  await control("Skip duplicates").waitFor();
+  await inspectDialog("Import-review", ["dialog[open] .primary"]);
+  await control("Cancel").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await rows.count(), count);
+
   for (const [name, trigger] of [
     ["Instrument", page.locator("header .hardware")],
     ["Wiring", page.locator("header .output")],
@@ -132,6 +161,11 @@ export async function reviewTools({
         .waitFor();
       await capture("Serial-hint", ["dialog [role=tooltip]"], true);
     }
+    if (name === "Trace-actions") {
+      await control("Remove trace").click();
+      await control("Confirm removal from session").waitFor();
+      await inspectDialog("Trace-removal", ["dialog[open] button.danger"]);
+    }
     if (name === "View-data") {
       assert.equal(
         await dialog
@@ -154,6 +188,19 @@ export async function reviewTools({
     await page.keyboard.press("Escape");
     await page.locator(selector).first().waitFor({ state: "hidden" });
   }
+  const plot = page.locator(".plotArea").first();
+  await plot.getByRole("button", { name: "Axis limits", exact: true }).click();
+  await plot.locator(".boundsEditor").waitFor();
+  await capture("Axis-limits", [".boundsEditor", "footer .start"]);
+  await page.keyboard.press("Escape");
+  await plot.locator(".boundsEditor").waitFor({ state: "hidden" });
+  await page.locator(".plotFocus").click();
+  await page.locator(".legendToggle").click();
+  await page.locator(".fullLegend").waitFor();
+  await capture("Focus-legend", [".fullLegend", "footer .start"]);
+  await page.keyboard.press("Escape");
+  await page.locator(".fullLegend").waitFor({ state: "hidden" });
+  await page.locator(".plotFocus").click();
   await page.getByLabel("Compliance", { exact: true }).hover();
   await page
     .getByRole("tooltip")
@@ -168,11 +215,40 @@ export async function reviewTools({
   await page.locator(".editor").waitFor({ state: "hidden" });
   await capture("Plot", [".meter", ".plotArea", "footer .start"]);
   await command("Setup").click();
+  const ranges = page.locator(".editor details.options summary").first();
+  await ranges.click();
+  const rangeFields = page.locator(".editor .rangeFields");
+  await rangeFields.scrollIntoViewIfNeeded();
+  await capture("Ranges", [".editor .rangeFields", "footer .start"]);
+  await ranges.click();
   const modes = page.locator(".editor .modes");
   for (const mode of ["Adaptive", "Time", "Step"]) {
     await modes.getByRole("button", { name: mode, exact: true }).click();
     await page.locator("footer .start:enabled").waitFor();
     if (mode !== "Step")
       await capture("Setup-" + mode, [".editor .modes", "footer .start"]);
+    if (mode === "Time" && width === 800) {
+      const labels = page.locator(".setupBody .runLabels input");
+      assert.ok(
+        await labels.evaluateAll(
+          (fields) =>
+            fields.length === 2 &&
+            fields.every((field) => {
+              const area = field.closest(".setupBody").getBoundingClientRect();
+              const r = field.getBoundingClientRect();
+              return (
+                r.top >= area.top - 1 &&
+                r.bottom <= area.bottom + 1 &&
+                field ===
+                  document.elementFromPoint(
+                    r.left + r.width / 2,
+                    r.top + r.height / 2,
+                  )
+              );
+            }),
+        ),
+        "Time setup hides Device or Comment at 800 × 600",
+      );
+    }
   }
 }

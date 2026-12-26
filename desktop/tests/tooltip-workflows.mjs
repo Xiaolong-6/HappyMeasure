@@ -1,4 +1,97 @@
 import assert from "node:assert/strict";
+import { placement } from "../src/help/placement.ts";
+import { tooltipCases } from "./tooltip-cases.mjs";
+
+// Use the rendered NPLC hint as a template with all four text slots.
+// Batch the measurements rather than waiting half a second per trigger.
+async function checkHelpLayout(page, popup) {
+  const cases = tooltipCases();
+  const viewport = page.viewportSize();
+  const { width, height } = viewport;
+  for (const dark of [false, true]) {
+    const sizes = await popup.evaluate(
+      async (box, { cases, dark }) => {
+        await document.fonts.ready;
+        const host = document.createElement("div");
+        host.className = dark ? "app dark" : "app";
+        host.style.cssText =
+          "position:fixed; visibility:hidden; pointer-events:none";
+        host.style.fontSize = innerWidth === 800 ? "16.25px" : "13px";
+        const hints = cases.map(({ title, body, detail, shortcut }) => {
+          const probe = box.cloneNode(true);
+          probe.removeAttribute("id");
+          probe.querySelector(".hmTipTitle").lastChild.textContent = title;
+          probe.querySelector(".hmTipBody").textContent = body;
+          for (const [part, text] of [
+            [".hmTipDetail", detail],
+            [".hmTipKeys", shortcut],
+          ]) {
+            const element = probe.querySelector(part);
+            if (text) element.textContent = text;
+            else element.remove();
+          }
+          host.append(probe);
+          return probe;
+        });
+        document.body.append(host);
+        try {
+          return hints.map((probe) => {
+            const { width, height } = probe.getBoundingClientRect();
+            return {
+              width,
+              height,
+              overflow: probe.scrollWidth > probe.clientWidth + 1,
+            };
+          });
+        } finally {
+          host.remove();
+        }
+      },
+      { cases, dark },
+    );
+    for (const [i, size] of sizes.entries()) {
+      const label = cases[i].title;
+      assert.equal(size.overflow, false, label);
+      for (const [left, top] of [
+        [0, 0],
+        [width - 48, 0],
+        [0, height - 32],
+        [width - 48, height - 32],
+        [width / 2 - 24, height / 2 - 16],
+      ]) {
+        const stop = {
+          left: width - 270,
+          top: height - 50,
+          width: 260,
+          height: 40,
+        };
+        const pos = placement(
+          { left, top, width: 48, height: 32 },
+          size,
+          viewport,
+          stop,
+        );
+        assert.ok(
+          pos &&
+            pos.top >= 10 &&
+            pos.left >= 10 &&
+            pos.top + size.height <= height - 10 &&
+            pos.left + size.width <= width - 10 &&
+            (pos.left + size.width <= stop.left ||
+              pos.top + size.height <= stop.top),
+          label,
+        );
+      }
+    }
+  }
+  console.log(
+    "HM_HELP_LAYOUT_OK",
+    cases.length,
+    "shared hints in both themes",
+    width,
+    height,
+  );
+}
 
 // Isolated simulator fixture. No access to serial ports or the main session.
 export async function inspectTooltips(browser, url) {
@@ -127,6 +220,7 @@ export async function inspectTooltips(browser, url) {
       .click();
     const nplc = page.getByLabel("NPLC", { exact: true });
     await check(nplc, /20 ms at 50 Hz/);
+    await checkHelpLayout(page, popup);
     assert.equal(
       await nplc.getAttribute("aria-describedby"),
       await popup.getAttribute("id"),
@@ -162,6 +256,42 @@ export async function inspectTooltips(browser, url) {
       [],
     );
     await page.setViewportSize({ width: 800, height: 600 });
+    // A temporary explanation must coexist with any permanent description.
+    await nplc.evaluate((field) => {
+      const help = document.createElement("span");
+      help.hidden = true;
+      help.id = "nplc-context";
+      help.textContent = "Integration time";
+      field.after(help);
+      field.setAttribute("aria-describedby", help.id);
+    });
+    await check(nplc, /10 ms at 50 Hz/);
+    await checkHelpLayout(page, popup);
+    assert.match(await nplc.getAttribute("aria-describedby"), /^nplc-context /);
+    await page.keyboard.press("Escape");
+    await gone();
+    assert.equal(await nplc.getAttribute("aria-describedby"), "nplc-context");
+    await nplc.evaluate((field) => {
+      field.removeAttribute("aria-describedby");
+      document.getElementById("nplc-context").remove();
+    });
+    const device = page.getByRole("textbox", { name: "Device", exact: true });
+    const original = await device.inputValue();
+    await device.fill("W".repeat(512) + "123");
+    await check(
+      page.getByRole("button", { name: "Increment device number" }),
+      /W124/,
+    );
+    const detail = popup.locator(".hmTipDetail");
+    assert.ok(await detail.evaluate((el) => el.scrollHeight > el.clientHeight));
+    await detail.hover();
+    await page.mouse.wheel(0, 1000);
+    await page.waitForFunction(
+      () => document.querySelector(".hmTipDetail")?.scrollTop > 0,
+    );
+    await page.keyboard.press("Escape");
+    await gone();
+    await device.fill(original);
     const more = page
       .locator("header .commands > button")
       .filter({ hasText: "More" });
@@ -177,6 +307,14 @@ export async function inspectTooltips(browser, url) {
     await start.click();
     await page.mouse.move(2, 2);
     await page.locator("footer .pause:enabled").waitFor();
+    await page.locator(".meterActions [aria-label=Details]").click();
+    const stopRow = page.locator("dialog .dialogStop");
+    await check(stopRow.locator("button"), /request output off/);
+    const bubble = await popup.boundingBox();
+    assert.ok(bubble.y + bubble.height <= (await stopRow.boundingBox()).y);
+    await page.locator("dialog [aria-label=Close]").click();
+    await gone();
+    assert.equal(stopped, false);
     // A non-modal legend must never swallow the operator's Stop shortcut.
     await page.locator(".plotFocus").click();
     await page.locator(".legendToggle").click();

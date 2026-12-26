@@ -159,6 +159,11 @@ export function useBench() {
     showSetup(show);
   }
   const [modal, open] = useState("");
+  const [batchPins, setBatchPins] = useState<{
+    id: string;
+    a: number;
+    b: number;
+  }>();
   const [reviewed, setReviewed] = useState(() => load("interruptedSeen", ""));
   const newInterruption = !!info.interrupted && info.interrupted !== reviewed;
   function dismissInterruption() {
@@ -252,19 +257,22 @@ export function useBench() {
       );
     }
     setRecovery(report);
-    setRuns((list) =>
-      list.map((t) => {
+    setRuns((list) => {
+      let changed = false;
+      const next = list.map((t) => {
         if (!t.backupPending) return t;
         const item = report.pending.find((p) => p.runId === t.id);
         if (item?.writing) return t;
+        changed = true;
         return {
           ...t,
           backupPending: false,
           backedUp: !item && !t.exported,
           backupError: item?.error ?? "",
         };
-      }),
-    );
+      });
+      return changed ? next : list;
+    });
     if (show && (report.outputAlert || report.pending.length)) open("Recovery");
     return report;
   }
@@ -1275,6 +1283,12 @@ export function useBench() {
     fit,
     fitSet,
     timeJump,
+    batchPins,
+    compareInterval(id: string, a: number, b: number) {
+      if (active || starting || busy || incomplete?.id === id) return;
+      setBatchPins({ id, a, b });
+      open("Batch intervals");
+    },
     locateInterval,
     jumpTo,
     error,

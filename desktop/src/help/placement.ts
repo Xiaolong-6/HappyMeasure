@@ -24,9 +24,18 @@ export function placement(
   const cy = anchor.top + anchor.height / 2;
   const x = clamp(cx - width / 2, edge, maxX);
   const y = clamp(cy - height / 2, edge, maxY);
+  // Dialog Stop can sit inside a padded action row. Clear the full row
+  // (including the arrow gap), even when the button itself is shorter.
+  const topEdge =
+    protectedArea &&
+    anchor.left < protectedArea.left + protectedArea.width &&
+    anchor.left + anchor.width > protectedArea.left &&
+    anchor.top < protectedArea.top + protectedArea.height
+      ? Math.min(anchor.top, protectedArea.top)
+      : anchor.top;
   const options: [Side, number, number][] = [
     ["bottom", x, anchor.top + anchor.height + gap],
-    ["top", x, anchor.top - height - gap],
+    ["top", x, topEdge - height - gap],
     ["right", anchor.left + anchor.width + gap, y],
     ["left", anchor.left - width - gap, y],
   ];

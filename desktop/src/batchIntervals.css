@@ -1,0 +1,51 @@
+dialog[data-page="Batch intervals"] {
+  --sheet-width: 1010px;
+}
+.intervalMode .seg {
+  flex: 0 1 176px;
+}
+.intervalMode strong {
+  font-variant-numeric: tabular-nums;
+}
+.intervalMode .deskNote {
+  margin-top: var(--space-4);
+}
+.intervalTable .check {
+  font-size: var(--text-caption);
+  min-height: var(--control-tight);
+}
+.intervalTable .check span {
+  display: inline-block;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.intervalTable td:first-child {
+  padding-block: var(--space-4);
+  white-space: normal;
+  max-width: 16em;
+}
+.intervalTable .deskNote,
+.intervalTable .intervalReview {
+  padding-left: var(--space-24);
+  font-size: var(--text-caption);
+}
+.intervalTable .intervalReview {
+  color: var(--caution);
+}
+.intervalTable .intervalReview[data-fault="true"] {
+  color: var(--error);
+}
+.intervalTable td:not(:first-child) {
+  font: 500 var(--text-caption) var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.intervalTable td[colspan] {
+  color: var(--muted);
+  font-family: inherit;
+}
+@media (max-width: 950px) {
+  .intervalTable .check span {
+    max-width: 6em;
+  }
+}

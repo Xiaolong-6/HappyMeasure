@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkAnalysis(page, resize, snapshot, theme) {
+export async function checkAnalysis(page, resize, snapshot, theme, sizes) {
   const dialog = page.locator("dialog[open]");
   const command = (name) =>
     page.locator("header").getByRole("button", { name, exact: true });
@@ -33,7 +33,7 @@ export async function checkAnalysis(page, resize, snapshot, theme) {
   assert.equal(await dialog.locator(".warning").count(), 0);
   const fullCount = await retained();
   assert.ok(fullCount > 1);
-  for (const size of [wide, compact]) {
+  for (const size of sizes ?? [wide, compact]) {
     await resize(size);
     await snapshot(theme + "-Analysis-" + size[0], [
       ".analysisMetrics",
@@ -55,7 +55,7 @@ export async function checkAnalysis(page, resize, snapshot, theme) {
   await click("Batch summary");
   await checks.first().waitFor();
   assert.ok((await checks.count()) >= 2);
-  for (const size of [compact, wide]) {
+  for (const size of sizes ?? [compact, wide]) {
     await resize(size);
     await snapshot(theme + "-Batch-" + size[0], [
       ".batchTable .check",
@@ -69,10 +69,15 @@ export async function checkAnalysis(page, resize, snapshot, theme) {
   const row = await saveSummary(page, dialog, button);
   assert.ok(row.startsWith('"' + id + '",'));
   await click("Sweep pairs");
-  await checkSweepTable(page, dialog, click, resize, snapshot, theme, [
-    compact,
-    wide,
-  ]);
+  await checkSweepTable(
+    page,
+    dialog,
+    click,
+    resize,
+    snapshot,
+    theme,
+    sizes ?? [compact, wide],
+  );
   await click("Time intervals");
   await locate.click();
   await dialog.waitFor({ state: "hidden" });

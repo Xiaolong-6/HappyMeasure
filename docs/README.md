@@ -7,7 +7,7 @@
 | Install, extract or launch a local build | [Product overview](../README.md) |
 | Install, upgrade or remove the Windows app | [Windows installer](WINDOWS_INSTALLER.md) |
 | Set up, run and compare measurements | [React desktop, installed and portable](REACT_DESKTOP.md) |
-| Inspect a time interval or measure photocurrent | [A/B statistics](INTERVAL_STATISTICS.md) |
+| Compare intervals across traces or measure photocurrent | [A/B statistics](INTERVAL_STATISTICS.md) |
 | Resolve startup or saving problems | [Troubleshooting](TROUBLESHOOTING.md) and [error recovery](ERROR_RECOVERY.md) |
 | Connect a real instrument | [First connection](HARDWARE_DRY_RUN_GUIDE.md), [serial preflight](HARDWARE_PREFLIGHT.md) and [staged hardware validation](HARDWARE_VALIDATION_PROTOCOL.md) |
 | Understand exported readings | [CSV and trace schema](TRACE_SCHEMA.md) |

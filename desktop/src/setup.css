@@ -93,7 +93,7 @@
   content: attr(data-unit);
   pointer-events: none;
   position: absolute;
-  right: 8px;
+  right: var(--space-8);
   top: 50%;
   transform: translateY(-50%);
   color: var(--green);
@@ -257,8 +257,8 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 .editor .deviceLabel button {
   position: absolute;
   inset: auto 3px 3px auto;
-  height: calc(var(--field-size) - 6px);
-  width: 29px;
+  height: calc(var(--field-size) - var(--space-6));
+  width: var(--control-compact);
   border-radius: var(--radius-small);
   font: 550 var(--text-caption) var(--mono);
   color: var(--green);
@@ -319,7 +319,7 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
 }
 .editor fieldset.stack > details.options {
   border-bottom: 1px solid var(--edge);
-  margin-block: -2px;
+  margin-block: calc(-1 * var(--space-2));
 }
 .editor .options summary {
   padding-block: var(--space-12);
@@ -610,7 +610,10 @@ main:has(.workspace .planView) .editor .preview > button [role="img"] {
     padding-block: var(--space-6);
   }
 }
-@container editor (max-height: 405px) {
+/* Allow for the extra profile selector and timing note on Time runs.
+   Keep both record fields in reach without shifting the mode row when
+   changing programs at 800 × 600. */
+@container editor (max-height: 452px) {
   .editor .setupHeader {
     display: flex;
     align-items: center;

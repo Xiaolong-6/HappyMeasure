@@ -124,7 +124,7 @@
   display: grid;
   place-content: center;
   background: currentColor;
-  border-radius: 1.5px;
+  border-radius: var(--radius-swatch);
   flex-shrink: 0;
 }
 .plotLegend [aria-pressed="true"] i::after {

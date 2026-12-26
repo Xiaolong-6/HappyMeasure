@@ -159,7 +159,7 @@
   gap: var(--space-8);
   justify-content: center;
   text-align: center;
-  padding: 40px 0;
+  padding: var(--space-32) 0;
 }
 .backupFooter {
   border-top: 1px solid var(--edge);
@@ -183,5 +183,12 @@
   }
   .backupPlot {
     margin-block: var(--space-10);
+  }
+}
+/* Allow room for the interruption warning, file name and recovery action
+   together. Only the preview plot gives up height, never the warning. */
+@media (max-height: 700px) {
+  .backupDetail:has(.interruptionNote) .backupPlot svg {
+    height: clamp(56px, 10vh, 80px);
   }
 }

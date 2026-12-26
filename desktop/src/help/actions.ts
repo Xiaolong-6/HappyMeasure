@@ -8,9 +8,9 @@ const commands = {
   Presets:
     "Find, compare and save programs for the next run. Loading preserves the current connection and wiring.",
   Restore:
-    "Review backups, restore selected traces or import CSV. Your next program stays unchanged.",
+    "Review backups, import CSV files or open a workspace. A saved program replaces your draft only if you choose to load it.",
   Analysis:
-    "Inspect Time sampling intervals, compare trace statistics and export a batch summary.",
+    "Inspect Time sampling intervals, compare forward and reverse sweeps or export a batch summary.",
   Log: "Filter recent events by severity, category or trace. Use CSV export for sample data.",
   Settings:
     "Choose display, log and backup preferences or import classic presets.",
@@ -252,7 +252,7 @@ export const rangeHelp = {
 export const monitorHelp = {
   checkpoint: hint(
     "Time recovery",
-    "Saved counts readings in complete batches written to disk. Pending readings may be lost if the engine stops unexpectedly.",
+    "Saved readings are in complete batches on disk. A sudden interruption can still lose pending readings.",
     "After an interruption, check output at the instrument and open Restore.",
   ),
   inspect: hint(
@@ -295,7 +295,7 @@ export const monitorHelp = {
   ),
   sigma: hint(
     "Standard deviation",
-    "Population standard deviation of the recent readings. This measures spread in the displayed window.",
+    "Population standard deviation of the latest 120 readings or all readings if fewer. Zoom and Last N have no effect.",
   ),
   span: hint(
     "Peak to peak",
@@ -331,7 +331,7 @@ export const settingsHelp = {
   ),
   markers: hint(
     "Point markers",
-    "Show markers on plotted samples. Exports keep full resolution even if the display reduces dense data.",
+    "Show markers on plotted samples. Plot exports use the displayed detail. Save Readings CSV for every original sample.",
   ),
   refresh: hint(
     "Display refresh",

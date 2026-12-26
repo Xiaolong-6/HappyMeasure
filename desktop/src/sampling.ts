@@ -140,7 +140,7 @@ export function recordedPauses(t: Pick<Trace, "pauseEvents" | "pauseEnds">) {
   return { events, intervals: t.pauseEnds?.size ?? (events ? undefined : 0) };
 }
 
-function cell(value: string | number | undefined) {
+export function csvCell(value: string | number | null | undefined) {
   if (typeof value !== "string") return value ?? "";
   // Keep formula-looking metadata literal in spreadsheet applications.
   const text = /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? "'" + value : value;
@@ -185,7 +185,7 @@ export function summaryCsv(rows: Trace[], stats: Map<string, Summary>) {
       t.warning,
       t.error,
     ]
-      .map(cell)
+      .map(csvCell)
       .join(",");
   });
   return [header, ...lines, ""].join("\r\n");

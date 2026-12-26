@@ -1,12 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { placement } from "../src/help/placement.ts";
+import { readTip, tip } from "../src/help/tip.ts";
+import { tooltipCases } from "./tooltip-cases.mjs";
 import {
   headerHelp,
   pauseHelp,
   startHelp,
   stopHelp,
 } from "../src/help/actions.ts";
+
+test("shared hints have complete text and retain details through the trigger", () => {
+  for (const value of tooltipCases()) {
+    assert.ok(value.title.trim() && value.body.trim());
+    for (const text of Object.values(value)) {
+      if (text === undefined) continue;
+      assert.equal(text.trim(), text, value.title);
+      assert.doesNotMatch(text, /\b(?:NaN|Infinity|null)\b/, value.title);
+    }
+    const data = tip(value);
+    const dataset = Object.fromEntries(
+      Object.entries(data).map(([key, text]) => [
+        key.slice("data-".length),
+        text,
+      ]),
+    );
+    assert.deepEqual(tip(readTip({ dataset })), data);
+  }
+});
 
 test("tips at each window corner keep their arrow and body inside the viewport", () => {
   for (const viewport of [
@@ -48,6 +69,16 @@ test("the run controls take precedence over a hint, including at extreme zoom", 
     undefined,
   );
   assert.equal(placement(button, { ...size, width: 412 }, panel), undefined);
+});
+
+test("a Stop hint clears the padded dialog action row", () => {
+  const dialog = { width: 800, height: 600 };
+  const stop = { left: 650, top: 486, width: 72, height: 32 };
+  const row = { left: 60, top: 470, width: 680, height: 64 };
+  const size = { width: 320, height: 164 };
+  const pos = placement(stop, size, dialog, row);
+  assert.equal(pos.side, "top");
+  assert.ok(pos.top + size.height + 10 <= row.top);
 });
 
 test("Start distinguishes unavailable, invalid, simulation and physical confirmation", () => {

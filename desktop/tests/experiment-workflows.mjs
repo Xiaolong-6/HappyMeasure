@@ -1,8 +1,26 @@
 import assert from "node:assert/strict";
 
 // Run after the last simulated measurement. Opening twice is intentional.
-export async function checkExperiment(page, resize, snapshot, theme = "Light") {
+export async function checkExperiment(
+  page,
+  resize,
+  snapshot,
+  theme = "Light",
+  sizes,
+) {
   const dialog = page.locator("dialog[open]");
+  const review = async (state, original) => {
+    if (!sizes) return snapshot(theme + "-" + state, ["dialog[open] .primary"]);
+    for (const size of sizes) {
+      await resize(size);
+      await snapshot(
+        theme + "-" + state + "-" + size[0],
+        ["dialog[open] .primary"],
+        { stable: true },
+      );
+    }
+    await resize(original);
+  };
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   const open = async () => {
     await resize([1366, 768, 1]);
@@ -60,7 +78,7 @@ export async function checkExperiment(page, resize, snapshot, theme = "Light") {
   try {
     assert.ok(before > 0);
     await open();
-    await snapshot(theme + "-Workspace-save", ["dialog[open] .primary"]);
+    await review("Workspace-save", [1366, 768, 1]);
     await button("Save workspace…").click();
     await dialog.waitFor({ state: "hidden" });
     const { name, bytes } = await handle.evaluate((h) => h.get());
@@ -85,9 +103,9 @@ export async function checkExperiment(page, resize, snapshot, theme = "Light") {
       assert.equal(await replace.isChecked(), false);
       if (apply) await replace.check();
       await resize([800, 600, 1]);
-      await snapshot(
-        theme + (apply ? "-Workspace-replace" : "-Workspace-review"),
-        ["dialog[open] .primary"],
+      await review(
+        apply ? "Workspace-replace" : "Workspace-review",
+        [800, 600, 1],
       );
       if (apply && savedComment) {
         const uploads = await handle.evaluate((h) => h.countUploads());

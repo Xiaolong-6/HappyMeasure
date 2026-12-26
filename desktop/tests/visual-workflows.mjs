@@ -1,4 +1,7 @@
+import { inspectUpdates } from "./update-workflows.mjs";
+import { inspectUnsaved } from "./recovery-workflows.mjs";
 import { inspectConnections } from "./connection-workflows.mjs";
+import { visualAudit } from "./visual-audit.mjs";
 import { reviewTools } from "./visual-tools.mjs";
 import { checkAnalysis } from "./analysis-workflows.mjs";
 import { checkIntervalStats } from "./interval-stats-workflows.mjs";
@@ -64,6 +67,7 @@ export async function reviewDesktop({
     );
   }
   const captures = [];
+  const audit = visualAudit(dir);
   async function snapshot(
     name,
     selectors,
@@ -97,6 +101,7 @@ export async function reviewDesktop({
     );
     await writeFile(join(dir, name + ".png"), png);
     captures.push({ name, width: w, height: h, deviceScaleFactor: dpr });
+    await audit.record(page, name);
     for (const selector of selectors) {
       const ok = await page
         .locator(selector)
@@ -120,6 +125,67 @@ export async function reviewDesktop({
       assert.ok(ok, name + " clipped or covered " + selector);
     }
   }
+  // Use only the isolated fake transport for serial review and failure states.
+  // Never send a physical Start request through the simulator test engine.
+  for (const theme of ["Light", "Dark"]) {
+    const dark = theme === "Dark";
+    async function capture(view, state) {
+      const previous = view.viewportSize();
+      await view.mouse.move(1, 1);
+      await view.evaluate(() => document.fonts.ready.then(() => true));
+      assert.equal(
+        await view
+          .locator(".app")
+          .evaluate((el) => el.classList.contains("dark")),
+        dark,
+      );
+      for (const [width, height] of sizes) {
+        await view.setViewportSize({ width, height });
+        // Wait for the responsive header's ResizeObserver and React commit.
+        await view.waitForFunction(() => {
+          const commands = document.querySelector("header .commands");
+          if (!commands) return false;
+          const rect = commands.getBoundingClientRect();
+          return Array.from(commands.querySelectorAll(":scope > button")).every(
+            (button) => {
+              const bounds = button.getBoundingClientRect();
+              return (
+                bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
+              );
+            },
+          );
+        });
+        if (state.startsWith("Review-output")) {
+          const area = await view
+            .locator("dialog[open] .content")
+            .boundingBox();
+          const action = await view
+            .getByRole("button", { name: "Enable output and start" })
+            .boundingBox();
+          assert.ok(
+            action.y >= area.y &&
+              action.y + action.height <= area.y + area.height + 1,
+            "Output review does not fit the fixture at " + width,
+          );
+        }
+        const name = `${theme}-Fixture-${state}-${width}`;
+        await view.screenshot({
+          path: join(dir, name + ".png"),
+          animations: "disabled",
+        });
+        captures.push({ name, width, height, deviceScaleFactor: 1 });
+        await audit.record(view, name);
+      }
+      await view.setViewportSize(previous);
+    }
+    const browser = page.context().browser();
+    await inspectUnsaved(browser, page.url(), { dark, capture });
+    await inspectUpdates(browser, page.url(), { dark, capture });
+    await inspectConnections(browser, page.url(), capture, {
+      dark,
+    });
+  }
+  await applyTheme("Light");
   await button("Review backups").click();
   assert.equal(
     await dialog.getByLabel("Search backups").inputValue(),
@@ -130,7 +196,31 @@ export async function reviewDesktop({
     await dialog.locator(".backupDetail").innerText(),
     /Interrupted/,
   );
-  await snapshot("Interrupted", ["dialog[open] .primary"]);
+  for (const theme of ["Light", "Dark"]) {
+    if (theme === "Dark") {
+      // The first inspection dismisses the notice. It must still be
+      // possible to inspect the untouched file through Restore.
+      await close();
+      await applyTheme(theme);
+      await open("Restore");
+      await dialog.getByLabel("Search backups").fill("Interrupted");
+      await dialog
+        .getByRole("img", { name: "Current vs time preview" })
+        .waitFor();
+    }
+    for (const size of sizes) {
+      await resize(size);
+      await snapshot(
+        theme + "-Interrupted-" + size[0],
+        [
+          ".interruptionNote",
+          'dialog[open] [aria-label="Close"]',
+          ".backupFooter .primary",
+        ],
+        { stable: true },
+      );
+    }
+  }
   await button("Restore trace").click();
   await dialog.waitFor({ state: "hidden" });
   await page.locator(".trace-table tbody tr").first().waitFor();
@@ -178,7 +268,7 @@ export async function reviewDesktop({
     capture: async (name) => {
       for (const theme of ["Light", "Dark"]) {
         await applyTheme(theme);
-        for (const size of [sizes[0], sizes[3]]) {
+        for (const size of sizes) {
           await resize(size);
           if (name === "Sweep-Both") {
             assert.ok(
@@ -235,7 +325,7 @@ export async function reviewDesktop({
     // Scrolling long recorded settings must leave live Stop accessible.
     await page.locator('.meter [aria-label="Details"]').click();
     await dialog.locator(".detailList").waitFor();
-    for (const size of [sizes[0], sizes.at(-1)]) {
+    for (const size of sizes) {
       await resize(size);
       await dialog.locator(".content").evaluate((el) => {
         el.scrollTop = el.scrollHeight;
@@ -255,6 +345,14 @@ export async function reviewDesktop({
       .getByRole("button", { name: "Resume" });
     await resume.waitFor();
     const count = await page.locator(".sampleSummary b").first().innerText();
+    for (const size of sizes) {
+      await resize(size);
+      await snapshot(
+        theme + "-Paused-" + size[0],
+        [...controls, "footer .pause", "footer .stop"],
+        { stable: true },
+      );
+    }
     await resume.click();
     await page.waitForFunction(
       (previous) =>
@@ -264,69 +362,70 @@ export async function reviewDesktop({
     await checkQuickCommands(page, true);
     await page.locator("footer .stop").click();
     await finished("stopped");
-    await checkIntervalStats(page, theme, resize, snapshot);
-    await checkQuickCommands(page, false, resize, snapshot, theme);
-    await checkAnalysis(page, resize, snapshot, theme);
+    await checkIntervalStats(page, theme, resize, snapshot, sizes);
+    await button("A/B cursors").click();
+    const chips = page.locator(".cursorChips button");
+    await chips.first().press("ArrowRight");
+    await chips.last().press("ArrowRight");
+    await button("Interval statistics").click();
+    await page.locator(".intervalSummary").waitFor();
+    const compare = button("Compare traces");
+    const help = page.locator(".intervalPanel [role=tooltip]");
+    for (const size of sizes) {
+      await resize(size);
+      await compare.hover();
+      await help.waitFor();
+      await snapshot(
+        theme + "-Compare-hint-" + size[0],
+        [".intervalPanel [role=tooltip]", "footer .start"],
+        { hint: true },
+      );
+      await page.mouse.move(1, 1);
+      await help.waitFor({ state: "hidden" });
+    }
+    await compare.click();
+    await dialog.locator("table tbody tr").first().waitFor();
+    for (const size of sizes) {
+      await resize(size);
+      await snapshot(
+        theme + "-Batch-intervals-" + size[0],
+        ['dialog[aria-label="Batch intervals"] thead'],
+        { stable: true },
+      );
+      await dialog.getByRole("button", { name: "Timing", exact: true }).click();
+      await snapshot(
+        theme + "-Batch-timing-" + size[0],
+        [".intervalTable thead", ".intervalMode button.active"],
+        { stable: true },
+      );
+      await dialog.getByRole("button", { name: "Signal", exact: true }).click();
+    }
+    await close();
+    await resize(sizes.at(-1));
+    if (await page.locator(".intervalPanel").isVisible())
+      await button("Close statistics").click();
+    await button("A/B cursors").click();
+    await checkQuickCommands(page, false, resize, snapshot, theme, sizes);
+    await checkAnalysis(page, resize, snapshot, theme, sizes);
   }
   for (const theme of ["Light", "Dark"]) {
     await applyTheme(theme);
-    await checkExperiment(page, resize, snapshot, theme);
+    await checkExperiment(page, resize, snapshot, theme, sizes);
   }
-  // Use only the isolated fake transport for serial review and failure states.
-  // Never send a physical Start request through the simulator test engine.
-  for (const theme of ["Light", "Dark"]) {
-    const dark = theme === "Dark";
-    async function capture(view, state) {
-      const previous = view.viewportSize();
-      await view.mouse.move(1, 1);
-      await view.evaluate(() => document.fonts.ready.then(() => true));
-      assert.equal(
-        await view
-          .locator(".app")
-          .evaluate((el) => el.classList.contains("dark")),
-        dark,
-      );
-      for (const [width, height] of [sizes[0], sizes.at(-1)]) {
-        await view.setViewportSize({ width, height });
-        // Wait for the responsive header's ResizeObserver and React commit.
-        await view.waitForFunction(() => {
-          const commands = document.querySelector("header .commands");
-          if (!commands) return false;
-          const rect = commands.getBoundingClientRect();
-          return Array.from(commands.querySelectorAll(":scope > button")).every(
-            (button) => {
-              const bounds = button.getBoundingClientRect();
-              return (
-                bounds.left >= rect.left - 1 && bounds.right <= rect.right + 1
-              );
-            },
-          );
-        });
-        if (state.startsWith("Review-output")) {
-          const area = await view
-            .locator("dialog[open] .content")
-            .boundingBox();
-          const action = await view
-            .getByRole("button", { name: "Enable output and start" })
-            .boundingBox();
-          assert.ok(
-            action.y >= area.y &&
-              action.y + action.height <= area.y + area.height + 1,
-            "Output review does not fit the fixture at " + width,
-          );
-        }
-        const name = `${theme}-Fixture-${state}-${width}`;
-        await view.screenshot({
-          path: join(dir, name + ".png"),
-          animations: "disabled",
-        });
-        captures.push({ name, width, height, deviceScaleFactor: 1 });
-      }
-      await view.setViewportSize(previous);
-    }
-    await inspectConnections(page.context().browser(), page.url(), capture, {
-      dark,
-    });
+  await audit.save();
+  // More is conditional on the actual command bar width. All other states
+  // must be reviewable at every target size in both color schemes.
+  const names = new Set(captures.map((c) => c.name));
+  assert.equal(names.size, captures.length, "Duplicate visual state");
+  for (const name of names) {
+    const state = name.replace(/^(Light|Dark)-/, "").replace(/-\d+$/, "");
+    if (state === "More") continue;
+    for (const theme of ["Light", "Dark"])
+      for (const [width] of sizes)
+        assert.ok(
+          names.has(theme + "-" + state + "-" + width),
+          "Missing " + state + " at " + width + " in " + theme,
+        );
   }
   await writeFile(
     join(dir, "visual-matrix.json"),

@@ -2,6 +2,7 @@
    leave just the title and the import or record commands. */
 .traces {
   --rows: 2;
+  --trace-row: calc(var(--control-default) + 1px);
   flex: none;
   border-top: 1px solid var(--line);
   background: var(--paper);
@@ -99,7 +100,7 @@
 .exportOptions {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + var(--space-6));
   z-index: 5;
   border-radius: var(--radius-panel);
   background: var(--paper);
@@ -135,8 +136,8 @@
   color: var(--mid);
 }
 .traces .scrollTable {
-  max-height: calc(27px + 33px * var(--rows));
-  scroll-padding-top: 27px;
+  max-height: calc(var(--table-head) + var(--trace-row) * var(--rows));
+  scroll-padding-top: var(--table-head);
 }
 .trace-table {
   font-size: clamp(var(--text-body), 0.96em, var(--text-value));
@@ -151,7 +152,7 @@
   font-weight: 580;
 }
 .trace-table td {
-  height: 33px;
+  height: var(--trace-row);
 }
 .trace-table th:first-child {
   padding-left: var(--space-16);
@@ -290,7 +291,7 @@
   height: 3px;
   width: 17px;
   flex: none;
-  border-radius: 2px;
+  border-radius: var(--radius-swatch);
 }
 .trace-table [data-visible="false"] .trace-name i {
   opacity: 0.46;
@@ -334,7 +335,8 @@
   color: var(--error);
   background: var(--redbg);
 }
-.traceNotice.unknown {
+.traceNotice.unknown,
+.traceNotice.routine {
   color: var(--mid);
   background: var(--base);
 }
@@ -519,7 +521,7 @@
   }
   .traceTools button,
   .historyControls .columnPicker {
-    min-width: 28px;
+    min-width: var(--control-compact);
   }
   .traceAnalysis button.workflowAction span {
     display: none;

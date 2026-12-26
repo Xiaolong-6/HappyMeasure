@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 
 // Isolate the simulated close refusal from the shared measurement session.
 // No ports, real devices, native dialogs, or writes to the filesystem.
-export async function inspectUnsaved(browser, url) {
+export async function inspectUnsaved(browser, url, visual) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
   });
   const page = await context.newPage();
+  if (visual) {
+    await page.addInitScript(
+      (dark) => localStorage.setItem("hm:prefs", JSON.stringify({ dark })),
+      visual.dark,
+    );
+  }
   page.setDefaultTimeout(10000);
   const model = "Linear resistor 10 kΩ";
   const runId = "completed-without-backup";
@@ -95,6 +101,7 @@ export async function inspectUnsaved(browser, url) {
     assert.match(await row.innerText(), /Automatic backup was off/);
     assert.match(await failed.innerText(), /Backup failed.*Disk full/);
     assert.equal(await button(failed, "Discard…").count(), 0);
+    if (visual) await visual.capture(page, "Recovery");
     await button(row, "Save CSV as…").click();
     await button(row, "Discard…").click();
     assert.equal(cancelled, 1);
@@ -108,6 +115,7 @@ export async function inspectUnsaved(browser, url) {
       .click();
     await button(row, "Discard…").click();
     assert.match(await row.getByRole("alert").innerText(), /Device 01/);
+    if (visual) await visual.capture(page, "Discard-review");
     assert.deepEqual(writes(), []);
     await button(row, "Confirm discard").click();
     await row.waitFor({ state: "detached" });

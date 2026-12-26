@@ -19,10 +19,10 @@
   color: var(--green);
 }
 .findPanel {
-  width: min(440px, 100% - 12px);
+  width: min(440px, 100% - var(--space-12));
   position: absolute;
-  bottom: calc(100% - 2px);
-  left: 8px;
+  bottom: calc(100% - var(--space-2));
+  left: var(--space-8);
   background: var(--paper);
   z-index: 6;
   box-shadow: var(--shadow-menu);

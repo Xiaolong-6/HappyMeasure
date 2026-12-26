@@ -58,7 +58,7 @@ summary:hover {
 }
 button:disabled,
 fieldset:disabled .check {
-  opacity: 0.48;
+  opacity: 0.6;
   cursor: default;
 }
 button:active:not(:disabled) {
@@ -344,6 +344,12 @@ textarea:disabled {
   background: var(--base);
   color: var(--muted);
   box-shadow: none;
+  cursor: default;
+}
+/* The unit of an imported column is still data when the mapping is
+   locked. Avoid a second browser opacity reduction over muted text. */
+:where(select:disabled) {
+  opacity: 1;
 }
 :where(input:not([type="checkbox"], [type="file"])):enabled:hover,
 textarea:enabled:hover,
@@ -364,8 +370,9 @@ input::placeholder {
 }
 input[type="checkbox"] {
   accent-color: var(--teal);
-  width: 15px;
-  height: 15px;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  flex: none;
   margin: 0;
 }
 .seg {
@@ -466,7 +473,7 @@ td {
   height: var(--control-default);
 }
 th {
-  height: 27px;
+  height: var(--table-head);
   font-size: var(--text-micro);
   background: var(--soft);
   border-block: 1px solid var(--edge);
@@ -549,6 +556,10 @@ dialog::backdrop {
   top: auto;
   border-top: 1px solid var(--edge);
   text-align: right;
+}
+.dialogStop button,
+dialog[data-page="Review output"] .between > :is(.outline, .danger) {
+  height: var(--control-large);
 }
 .content {
   padding: var(--dialog-inset);
@@ -652,6 +663,12 @@ dialog::backdrop {
 }
 .dataTable {
   max-height: 54vh;
+  /* At rest the last visible row should include the whole reading. */
+  max-height: calc(
+    var(--table-head) +
+      round(down, 54vh - var(--table-head), var(--control-default))
+  );
+  scroll-padding-top: var(--table-head);
 }
 .dataTable :is(th, td) {
   text-align: right;

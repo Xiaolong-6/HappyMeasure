@@ -21,7 +21,7 @@
   cursor: default;
 }
 .dark .hmTooltip {
-  --tip-surface: #183541;
+  --tip-surface: var(--base);
 }
 .hmTipTitle {
   display: flex;
@@ -39,6 +39,12 @@
   margin-top: var(--space-4);
 }
 .hmTipDetail {
+  /* Long device labels and engine errors must not displace the help
+     text or the shortcut. Keep the complete value in aria-describedby. */
+  max-height: min(12em, 28vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   margin-top: var(--space-8);
   padding: var(--space-6) var(--space-8);
   border-radius: var(--radius-control);

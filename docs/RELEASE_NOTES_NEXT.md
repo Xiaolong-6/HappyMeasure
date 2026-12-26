@@ -1,8 +1,10 @@
-# HappyMeasure 1.2b39 · development
+# HappyMeasure 1.2b40 · development
 
-Compare forward and reverse sweeps, export pairs and exclude pause intervals from timing statistics. Review the verified instrument and fixed-range limits before Start. Serial profiles add 2400-LV and 2425 with model-specific DC checks. Physical validation is pending. Fast and Custom still require MODEL 2401 or the simulator.
+Compare the same elapsed interval across Time traces and export the original sample ranges and statistics. The desktop also improves compact controls, contextual help and the distinction between an expected stop and a fault. This development build includes sweep comparisons and the additional serial profiles from 1.2b39. Physical validation is pending.
 
 ## Review a measurement
+
+- On a Time trace, place A and B, then choose **Stats → Compare traces**. In the compact layout the button reads **Compare**. Review the rows and choose **Interval CSV**.
 
 - Open Analysis → Sweep pairs to compare measured values at matching source settings. The difference is reverse minus forward. Unmatched readings are never interpolated.
 - In Analysis → Time intervals, check recorded pauses and the number of affected intervals separately. Excluding pause intervals changes the statistics only. Locate still leads to the original readings.

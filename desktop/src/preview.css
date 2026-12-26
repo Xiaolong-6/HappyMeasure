@@ -74,7 +74,7 @@
   width: 20px;
   height: 3px;
   background: var(--plan-ink);
-  border-radius: 1px;
+  border-radius: var(--radius-swatch);
 }
 .planKey b {
   font-weight: 550;

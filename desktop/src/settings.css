@@ -17,7 +17,7 @@ dialog[data-page="Settings"] .content > .warning {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--dialog-inset) 12px;
+  padding: var(--dialog-inset) var(--space-12);
   background: var(--soft);
   border-right: 1px solid var(--edge);
 }
@@ -117,7 +117,7 @@ dialog[data-page="Settings"] .content > .warning {
 .themeSample i {
   width: 23%;
   border-top: 4px solid #d6e4ee;
-  border-radius: 2px;
+  border-radius: var(--radius-swatch);
 }
 .themeSample i + i {
   border-color: #57e1c4;

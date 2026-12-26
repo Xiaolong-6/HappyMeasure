@@ -34,6 +34,7 @@ export const actions = [
 
 const tools = new Map<string, LucideIcon>([
   ["Quick commands", Search],
+  ["Batch intervals", ChartColumn],
   ["Experiment workspace", FolderOpen],
   ["Classic import", FileInput],
   ["Import review", FileInput],
@@ -64,6 +65,7 @@ export function needsIdle(key: string) {
     "Restore",
     "Analysis",
     "Batch summary",
+    "Batch intervals",
     "Experiment workspace",
     "Hardware",
     "Trace actions",

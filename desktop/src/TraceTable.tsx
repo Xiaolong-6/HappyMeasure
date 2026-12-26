@@ -39,6 +39,7 @@ import {
   num,
   source,
   span,
+  routineStop,
   statusLabel,
   storageState,
   titleFor,
@@ -122,7 +123,10 @@ function traceNotice(r: Trace) {
         ? "Pausing"
         : statusLabel[r.state];
   return (
-    <span className={"traceNotice " + r.state} title={reason || label}>
+    <span
+      className={"traceNotice " + (routineStop(r) ? "routine" : r.state)}
+      title={reason || label}
+    >
       {label}
     </span>
   );

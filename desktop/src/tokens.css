@@ -15,6 +15,9 @@
   --control-compact: 28px;
   --control-default: 32px;
   --control-large: 36px;
+  --checkbox-size: 15px;
+  --table-head: var(--control-compact);
+  --radius-swatch: 2px;
   --radius-small: 4px;
   --radius-control: 6px;
   --radius-panel: 8px;
@@ -44,6 +47,8 @@
   --tint: #f0faf8;
   --error: #ac382f;
   --redbg: #ffede9;
+  --caution: #905b0d;
+  --caution-bg: #fdf7ed;
   --mono: "JetBrains Mono Variable", Consolas, monospace;
   /* Align the instrument, setup, monitor and run summary. */
   --bench-inset: var(--space-20);
@@ -71,6 +76,8 @@
   --tint: #163538;
   --error: #ffb09f;
   --redbg: #552624;
+  --caution: #ffd390;
+  --caution-bg: #302d29;
   --shadow-menu: 0 6px 20px #0005;
   --shadow-dialog: 0 16px 64px #0009;
 }

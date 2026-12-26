@@ -1,4 +1,5 @@
 import { checkInstrumentCsv } from "./instrument-csv-workflows.mjs";
+import { checkBatchIntervals } from "./batch-intervals-workflows.mjs";
 import { checkRestore } from "./restore-workflows.mjs";
 import { checkMenuPages } from "./menu-workflows.mjs";
 import { checkPresets } from "./preset-workflows.mjs";
@@ -1038,6 +1039,8 @@ async function workflows() {
   await checkRecordedSettings(page);
   stage = "Instrument CSV import";
   await checkInstrumentCsv(page);
+  stage = "Batch interval comparison";
+  await checkBatchIntervals(page);
   stage = "Recovery after failed close";
   await rename(join(temp, "backups"), join(temp, "earlier"));
   await writeFile(join(temp, "backups"), "blocked");

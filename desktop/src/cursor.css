@@ -111,7 +111,7 @@
 }
 .plotArea .resumeFit {
   position: absolute;
-  right: 12px;
+  right: var(--space-12);
   top: 3px;
   padding: 0 var(--space-6);
   height: var(--control-tight);

@@ -2,10 +2,18 @@ import assert from "node:assert/strict";
 
 // Isolated command bridge. Exercise the exact UI contract with no network,
 // no installation, no real instrument and no effect on the main workflow.
-export async function inspectUpdates(browser, url) {
+export async function inspectUpdates(browser, url, visual) {
   const page = await browser.newPage({
     viewport: { width: 1380, height: 900 },
   });
+  if (visual) {
+    await page.addInitScript((dark) => {
+      // Set the theme only on first launch. Reload must retain the update
+      // preference changed by the operator during this fixture.
+      if (localStorage.getItem("hm:prefs") === null)
+        localStorage.setItem("hm:prefs", JSON.stringify({ dark }));
+    }, visual.dark);
+  }
   page.setDefaultTimeout(7500);
   const model = "Linear resistor 10 kΩ",
     calls = [],
@@ -144,6 +152,7 @@ export async function inspectUpdates(browser, url) {
     assert.ok(Date.parse(checkedAt) > 0);
     assert.ok(await panel.evaluate((p) => p.scrollWidth <= p.clientWidth + 1));
     assert.equal(count("open_project_link"), 0);
+    if (visual) await visual.capture(page, "Update-available");
     for (const [label] of links) await button(label).click();
     assert.deepEqual(
       calls.filter((c) => c.cmd === "open_project_link").map((c) => c.args),
@@ -187,6 +196,7 @@ export async function inspectUpdates(browser, url) {
     reply = { status: "unpublished", installed: true };
     await check.click();
     await panel.getByText(/update feed is unavailable/).waitFor();
+    if (visual) await visual.capture(page, "Update-unavailable");
     assert.equal(await versions.nth(1).innerText(), "1.2b25");
     assert.equal(
       await panel.locator("small time").getAttribute("datetime"),
@@ -199,6 +209,7 @@ export async function inspectUpdates(browser, url) {
     reply = { ...reply, version: "1.2.0-beta.24" };
     await check.click();
     await panel.getByText(/up to date/).waitFor();
+    if (visual) await visual.capture(page, "Update-current");
     assert.equal(await versions.nth(1).innerText(), "1.2b24");
     assert.equal(await panel.locator("small time").count(), 0);
     reply = release;
@@ -207,6 +218,7 @@ export async function inspectUpdates(browser, url) {
     failCheck = true;
     await check.click();
     await panel.getByText(/Offline/).waitFor();
+    if (visual) await visual.capture(page, "Update-offline");
     assert.equal(await review.count(), 0);
     assert.equal(await badge.count(), 0);
     assert.equal(await versions.nth(1).innerText(), "1.2b25");
@@ -246,6 +258,7 @@ export async function inspectUpdates(browser, url) {
     await openCommand("About");
     await page.setViewportSize({ width: 800, height: 600 });
     assert.ok(await review.isDisabled());
+    if (visual) await visual.capture(page, "Update-live");
     assert.ok(
       await button("Stop measurement").evaluate((el) => {
         const rect = el.getBoundingClientRect();
@@ -256,6 +269,7 @@ export async function inspectUpdates(browser, url) {
     await ready();
     await review.click();
     await install.waitFor();
+    if (visual) await visual.capture(page, "Update-review");
     assert.ok(
       await install.evaluate((el) => {
         const rect = el.getBoundingClientRect();

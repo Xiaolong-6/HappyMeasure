@@ -84,7 +84,7 @@ dialog.instrumentDialog {
 }
 .detectLine button {
   color: var(--teal);
-  margin-right: -8px;
+  margin-right: calc(-1 * var(--space-8));
   font-size: var(--text-caption);
 }
 .detectLine svg {
@@ -98,7 +98,7 @@ dialog.instrumentDialog {
   font-weight: 590;
 }
 .autoPermission p {
-  margin: var(--space-6) 0 0 23px;
+  margin: var(--space-6) 0 0 calc(var(--checkbox-size) + var(--space-8));
 }
 .verifyHint {
   background: var(--soft);

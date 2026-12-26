@@ -191,9 +191,11 @@ function Regions({
 export function IntervalStats({
   trace,
   pair,
+  compare,
 }: {
   trace: Trace;
   pair?: CursorPins;
+  compare?: (id: string, a: number, b: number) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -248,7 +250,35 @@ export function IntervalStats({
       >
         <div className="between intervalHeading">
           <strong>Interval statistics</strong>
-          <span>Trace {trace.no}</span>
+          <span>#{trace.no}</span>
+          {selected && (
+            <button
+              type="button"
+              className="outline compareInterval"
+              aria-label="Compare traces"
+              disabled={!compare || !selected.duration || !!timingIssue(points)}
+              {...tip(
+                hint(
+                  "Compare traces",
+                  "Apply this elapsed time window to other Time traces and export statistics.",
+                  !compare
+                    ? "Available after acquisition and recovery."
+                    : !selected.duration || timingIssue(points)
+                      ? "Choose two distinct readings on a strictly increasing timeline."
+                      : "Uses original readings without interpolation.",
+                ),
+              )}
+              onClick={(event) => {
+                event.currentTarget
+                  .closest<HTMLElement>("[popover]")
+                  ?.hidePopover();
+                compare?.(trace.id, selected.first, selected.last);
+              }}
+            >
+              Compare<span> traces</span>
+            </button>
+          )}
+
           <button
             popoverTarget={id}
             popoverTargetAction="hide"

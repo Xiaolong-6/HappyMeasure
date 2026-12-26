@@ -2,6 +2,12 @@
 
 This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
 
+## 1.2b40 (development)
+
+- Compare the elapsed A/B window across Time traces, inspect actual sample bounds and export signal and timing statistics together. Flag partial coverage, pauses and run issues before selecting rows.
+- Keep routine stops distinct from failures and improve compact setup, table rows, backup review and help in dialogs and popovers.
+- Exercise secondary tools, update and recovery states across the desktop size matrix. Check tooltip placement, theme colors and keyboard behavior.
+
 ## 1.2b39 (development)
 
 - Recognize exact Keithley 2400-LV and 2425 identities alongside the existing six serial models. Check model-specific DC combinations, fixed ranges and compliance before starting. Check DC mode on 2430.

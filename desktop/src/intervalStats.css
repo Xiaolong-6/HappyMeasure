@@ -146,3 +146,25 @@ main[data-plot-focus="false"]:has(> .setupSlot:not([hidden])) .intervalPanel {
     padding: var(--space-6);
   }
 }
+
+.intervalHeading .compareInterval {
+  width: auto;
+  padding-inline: var(--space-6);
+  color: var(--green);
+  white-space: nowrap;
+}
+main[data-plot-focus="false"]:has(> .setupSlot:not([hidden])) .intervalHeading {
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  & .compareInterval span {
+    display: none;
+  }
+}
+@media (max-height: 660px) {
+  .intervalPanel {
+    max-height: calc(100dvh - 202px);
+  }
+  .intervalPanel .intervalMark {
+    margin-block: var(--space-2);
+  }
+}

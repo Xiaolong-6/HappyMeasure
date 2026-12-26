@@ -111,6 +111,8 @@ export const plotHelp = {
   cursors: {
     title: "A/B cursors",
     body: "Click two samples on the same curve to calculate B minus A. Clicking a different curve starts a new pair.",
+    detail:
+      "On a Time trace, open Stats to compare the interval across traces.",
   },
   clear: {
     title: "Clear cursors",

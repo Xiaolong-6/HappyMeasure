@@ -194,7 +194,19 @@ export function Workspace({ b }: { b: Bench }) {
             next={nextAvailable ? () => openNext(!split) : undefined}
             split={split}
           />
-          {b.plot && <CursorReadout cursors={cursors} />}
+          {b.plot && (
+            <CursorReadout
+              cursors={cursors}
+              compare={
+                b.active ||
+                b.starting ||
+                b.incomplete?.id === cursors.target?.id ||
+                b.busy
+                  ? undefined
+                  : b.compareInterval
+              }
+            />
+          )}
           {b.plot ? (
             <div
               className={"plotGrid " + (b.views.length > 1 ? "split" : "")}

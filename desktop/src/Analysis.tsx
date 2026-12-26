@@ -6,6 +6,7 @@ import {
   hasSettings,
   measure,
   num,
+  routineStop,
   statusLabel,
   titleFor,
   type Trace,
@@ -20,20 +21,6 @@ import { SweepTable } from "./SweepTable";
 import "./analysis.css";
 
 const modes = ["Time intervals", "Batch summary", "Sweep pairs"];
-
-// Retain the recorded status and unmodified warning in exports. A routine
-// Stop is expected only for a known, open-ended Time program.
-function routineStop(t: Trace) {
-  return (
-    t.state === "stopped" &&
-    !t.error &&
-    !t.backupError &&
-    t.warning === "Acquisition stopped before completion." &&
-    hasSettings(t, "sweep_kind", "continuous_time") &&
-    t.config.sweep_kind === "TIME" &&
-    t.config.continuous_time
-  );
-}
 
 function Intervals({
   b,

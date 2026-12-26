@@ -42,14 +42,17 @@ function listen(publish: (next: OpenTip | null) => void) {
   }
   function refresh() {
     if (!anchor) return;
-    const host = anchor.closest<HTMLElement>("dialog[open], .app");
+    // A native popover is in the top layer. A portal in .app would sit
+    // underneath it regardless of z-index, even with a visible trigger.
+    const host = anchor.closest<HTMLElement>("[popover], dialog[open], .app");
     const content = readTip(anchor);
     if (
       !host ||
       !content ||
       !anchor.isConnected ||
       !anchor.getClientRects().length ||
-      (document.querySelector("dialog[open]") && host.tagName !== "DIALOG")
+      (document.querySelector("dialog[open]") &&
+        !anchor.closest("dialog[open]"))
     ) {
       close();
       return;
@@ -175,6 +178,13 @@ function listen(publish: (next: OpenTip | null) => void) {
   );
   document.addEventListener("visibilitychange", close, options);
   document.addEventListener("cancel", close, options);
+  document.addEventListener(
+    "beforetoggle",
+    ({ target }) => {
+      if (target instanceof HTMLElement && target.contains(anchor)) close();
+    },
+    options,
+  );
   window.addEventListener("blur", close, { signal: cancel.signal });
   window.addEventListener("resize", close, { signal: cancel.signal });
   return () => {
@@ -192,10 +202,12 @@ export function TooltipLayer() {
     const box = el.current;
     if (!box || !current) return;
     const { host, control, anchor } = current;
-    const stop = host.querySelector<HTMLElement>(
-      ".dialogStop, .runActions, .remotePanel .danger",
-    );
-    const sidebar = anchor.closest(".editor, .monitor");
+    const stop = host
+      .closest("dialog[open], .app")
+      ?.querySelector<HTMLElement>(
+        ".dialogStop, .runActions, .remotePanel .danger",
+      );
+    const sidebar = anchor.closest(".editor, .monitor, [popover]");
     const previous = control.getAttribute("aria-describedby");
     const described = [previous, id].filter(Boolean).join(" ");
     const position = () => {
@@ -239,7 +251,11 @@ export function TooltipLayer() {
         {title}
       </div>
       <div className="hmTipBody">{body}</div>
-      {detail && <div className="hmTipDetail">{detail}</div>}
+      {detail && (
+        <div className="hmTipDetail" tabIndex={-1}>
+          {detail}
+        </div>
+      )}
       {shortcut && <div className="hmTipKeys">{shortcut}</div>}
     </div>,
     current.host,

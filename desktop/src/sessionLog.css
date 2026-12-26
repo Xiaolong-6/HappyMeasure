@@ -88,7 +88,7 @@ dialog[data-page="Log"] .content > .eventList {
 }
 .eventRow[data-level="Warning"] .eventIcon,
 .eventRow[data-level="Warning"] .eventIcon svg {
-  color: light-dark(#905b0d, #ffd390);
+  color: var(--caution);
 }
 .eventRow[data-level="Error"] .eventIcon,
 .eventRow[data-level="Error"] .eventIcon svg {

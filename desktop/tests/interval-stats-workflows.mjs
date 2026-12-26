@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 // Start after a simulator Time run with at least four readings.
-export async function checkIntervalStats(page, theme, resize, snapshot) {
+export async function checkIntervalStats(page, theme, resize, snapshot, sizes) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const toggle = button("A/B cursors");
   if ((await toggle.getAttribute("aria-pressed")) === "true")
@@ -37,7 +37,7 @@ export async function checkIntervalStats(page, theme, resize, snapshot) {
     /A[\s\S]*%/,
   );
   const closeIcon = '.intervalPanel [aria-label="Close statistics"]';
-  for (const size of [
+  for (const size of sizes ?? [
     [1366, 768, 1],
     [800, 600, 1],
   ]) {

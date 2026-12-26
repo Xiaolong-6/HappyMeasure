@@ -6,6 +6,7 @@ export async function checkQuickCommands(
   resize,
   snapshot,
   theme,
+  sizes,
 ) {
   const box = page.locator('dialog[open][aria-label="Quick commands"]');
   const search = box.locator("[cmdk-input]");
@@ -35,7 +36,7 @@ export async function checkQuickCommands(
     assert.ok(await page.locator("footer .stop").isEnabled());
     return;
   }
-  for (const size of [
+  for (const size of sizes ?? [
     [800, 600, 1],
     [1366, 768, 1],
   ]) {

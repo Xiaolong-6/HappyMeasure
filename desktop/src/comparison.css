@@ -134,9 +134,21 @@ dialog[data-page="Compare settings"] {
   --sheet-width: 685px;
 }
 .compareSettings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-12);
+}
+/* Give the table the flexible space first. Keep warnings and the timing
+   note in view on a short screen, with a fallback scroll on the dialog. */
+dialog[data-page="Compare settings"] .content > .compareSettings {
+  flex-shrink: 1;
+  min-height: 0;
+}
+.compareSettings > :not(.settingsScroll) {
+  flex: none;
+}
+.compareSettings > .settingsScroll {
+  min-height: calc(3 * var(--control-default));
 }
 .compareSettings .pair {
   gap: var(--space-16);

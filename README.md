@@ -26,7 +26,7 @@ The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same scrip
 3. With automatic backup enabled, **Time** saves batches as it runs. After an interruption check output at the instrument, then open **Restore** and search for **Interrupted**.
 4. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
-Press **Ctrl+K** to find a tool. Open **Analysis** to inspect timing gaps with or without recorded pauses, export a table of forward and reverse sweep pairs, or compare batches. For photocurrent, use [A/B interval statistics](docs/INTERVAL_STATISTICS.md). Open **Restore → Workspace** to save readings and reopen a session. **Restore → Instrument CSV** imports mapped SMU columns for offline analysis.
+Press **Ctrl+K** to find a tool. Open **Analysis** to inspect timing gaps with or without recorded pauses, export a table of forward and reverse sweep pairs, or compare batches. Use [A/B interval statistics](docs/INTERVAL_STATISTICS.md) to measure photocurrent or compare the same elapsed window across Time traces. Open **Restore → Workspace** to save readings and reopen a session. **Restore → Instrument CSV** imports mapped SMU columns for offline analysis.
 
 The development build recognizes eight [standard-series serial identities](docs/HARDWARE_DRY_RUN_GUIDE.md), including 2400-LV and 2425. Only MODEL 2401 and the simulator offer Fast and Custom. Each physical profile needs a separate bench check.
 
@@ -52,7 +52,7 @@ The Windows app now has a single React interface. The Python engine still owns a
 
 From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
 
-The [published 1.2b37 build](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b37) includes measurement and recovery fixes. The current development identity is **1.2b39**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+The [published 1.2b37 build](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b37) includes measurement and recovery fixes. The current development identity is **1.2b40**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

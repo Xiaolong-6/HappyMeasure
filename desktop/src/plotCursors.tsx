@@ -98,7 +98,13 @@ function fmt(n: number | null, unit: string) {
   return n === null ? "—" : valueText(n, unit);
 }
 
-export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
+export function CursorReadout({
+  cursors,
+  compare,
+}: {
+  cursors: PlotCursors;
+  compare?: (id: string, a: number, b: number) => void;
+}) {
   const { active, pair, trace, clear, edit, move, target } = cursors;
   if (!active) return null;
   const delta =
@@ -184,7 +190,12 @@ export function CursorReadout({ cursors }: { cursors: PlotCursors }) {
       <div className="cursorActions">
         {target?.config.sweep_kind === "TIME" &&
           hasSettings(target, "sweep_kind") && (
-            <IntervalStats key={target.id} trace={target} pair={pair} />
+            <IntervalStats
+              key={target.id}
+              trace={target}
+              pair={pair}
+              compare={compare}
+            />
           )}
         <button
           aria-label="Clear cursors"
