@@ -99,6 +99,7 @@ export type DeviceInfo = {
   interrupted?: string;
   models: string[];
   ports: string[];
+  portDescriptions?: Record<string, string>;
   version: string;
 };
 export type Status =

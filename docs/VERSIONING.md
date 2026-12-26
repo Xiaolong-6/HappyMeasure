@@ -16,13 +16,13 @@ Every normal development commit increments the beta serial by exactly one relati
 
 Keep the [update summary](WINDOWS_INSTALLER.md#prepare-a-signed-update) in sync with the runtime version. The desktop tests check the title and first paragraph.
 
-The CI version-policy gate checks the whole pushed/PR commit range, not just final HEAD, so multiple unnumbered commits cannot be hidden behind one final bump.
+CI checks each commit in the push or pull request range. For a newly pushed test branch it uses `origin/main` as the base. Manual CI checks the selected commit against its first parent.
 
 ## Release freeze
 
 The human release owner may select a public identity before the final screenshot/package pass. While `tools/release/RELEASE_FREEZE_MARKER` exists, its value is the required runtime/package identity for every commit in that release-finalization window.
 
-A frozen identity may omit the normal internal beta serial, for example:
+The historical Python-only freeze below predates desktop updates. For a current Windows release, use an identity that maps to desktop SemVer as described under [version files and checks](#version-files-and-checks).
 
 ```text
 1.2b
@@ -34,7 +34,7 @@ Entering or changing a release freeze requires `[release-version]` in that commi
 
 The freeze ends only after the release is published. The first post-release development commit removes `tools/release/RELEASE_FREEZE_MARKER` and resumes normal numbered beta development.
 
-If the frozen public identity is not itself a numbered beta serial, the transition commit uses `[release-version]` once to bridge back to the development sequence. For the published `v1.2b` release, development resumes at `1.2b1`; the next normal commit must then be `1.2b2`.
+If the frozen public identity is not itself a numbered beta serial, the transition commit uses `[release-version]` once to bridge back to the development sequence. After the historical `v1.2b` release, development resumed at `1.2b1` and the next normal commit required `1.2b2`.
 
 This override is a deliberate boundary transition, not permission to skip version increments during ordinary development.
 
@@ -42,7 +42,7 @@ This override is a deliberate boundary transition, not permission to skip versio
 
 - `v1.2b` was published on 2026-09-15 from commit `111337bb1aeb1927ab97922c616f767daf005a6e`.
 - Both Windows portable release assets were produced by CI from that exact commit and independently re-downloaded with matching byte sizes and SHA-256 hashes.
-- Post-release development resumes at `1.2b1`; the published tag and assets remain immutable.
+- Development resumed at `1.2b1`. The published identity must never be reused.
 
 ## Published releases
 

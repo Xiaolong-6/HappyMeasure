@@ -4,14 +4,16 @@ The installed and portable Windows apps use the same React interface. The WebVie
 
 ## Bring in an earlier workspace
 
+For a current `.hmwork` file, use [Restore → Workspace → Open workspace…](REACT_DESKTOP.md#experiment-workspaces). For an interrupted `.hmrecover` file in the backup directory, search for **Interrupted** in [Restore](ERROR_RECOVERY.md#interrupted-time-measurements).
+
 Keep the original folder and work from copies. Store the copies outside the application and build directories. Check output at the meter and finish any active work before switching programs.
 
 | Earlier file | What to do |
 | --- | --- |
 | `config/settings.json` | Select **Settings → Import → Import classic settings or presets…** and choose the JSON file. The default program appears as **Classic defaults**. |
 | `config/presets.json` | Use the same command for the named programs. Review the mode, limits, ranges, acquisition profile, timing and sequence before adding them. |
-| Saved CSV or a recovery file in `backups/auto/` | Use **Import CSV**. Check point count, units, recorded outcome and any warnings. Choose how to handle duplicates. **Restore** lists files in the current backup directory. |
-| Historical SQLite database | Use the source API `PersistentDatasetStore.read_archive(path)` for read-only inspection. The desktop import dialog accepts CSV. Missing historical metadata remains unknown. |
+| Saved CSV or a Classic CSV backup in `backups/auto/` | Use **Import CSV**. Check point count, units, recorded outcome and any warnings. Choose how to handle duplicates. **Restore** lists files in the current backup directory. |
+| Historical SQLite database | Use the source API `PersistentDatasetStore.read_archive(path)` for read-only inspection. The desktop cannot open SQLite archives directly. Missing historical metadata remains unknown. |
 
 Review lists each skipped preset by name with the reason. A preset named `default_mode` is valid. **Add to presets** saves only validated programs after confirmation and is disabled when none qualify. Selecting another file replaces the pending review. Existing names stay in place and new collisions receive a numeric suffix. Correct invalid values in a copy of the original. Do not guess missing source or protection values. An old Operator label is shown as Comment.
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from keith_ivt.drivers.base import SUPPORTED_2400_MODELS
 
@@ -48,6 +49,25 @@ def test_docs_index_lists_current_owner_documents() -> None:
     for doc_name in required_docs:
         assert doc_name in text
         assert (DOCS / doc_name).exists(), f"docs index references missing file: {doc_name}"
+
+    for guide in DOCS.glob("*.md"):
+        if guide.name != "README.md":
+            assert f"]({guide.name})" in text, f"docs index omits {guide.name}"
+
+
+def test_local_documentation_links_and_heading_targets() -> None:
+    pages = [*ROOT.glob("*.md"), *DOCS.glob("*.md"), ROOT / "tests" / "README.md"]
+    for page in pages:
+        for target in re.findall(r"\]\(([^)]+)\)", _read(page)):
+            link = urlsplit(target)
+            if link.scheme or link.netloc:
+                continue
+            path = page.parent / unquote(link.path) if link.path else page
+            assert path.exists(), f"{page.name} links to missing {target}"
+            if link.fragment and path.suffix == ".md":
+                headings = re.findall(r"^#{1,6} +(.+)$", _read(path), re.MULTILINE)
+                anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                assert unquote(link.fragment) in anchors, f"{page.name} links to missing {target}"
 
 
 def test_obsolete_diaries_migrations_and_versioned_release_notes_are_removed() -> None:

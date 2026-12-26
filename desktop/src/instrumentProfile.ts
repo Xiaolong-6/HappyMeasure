@@ -2,6 +2,13 @@ import type { Config, Connection, RangeInfo } from "./model";
 
 export const baudRates = [9600, 19200, 38400, 57600];
 
+export function missingPort(port: string) {
+  return (
+    port +
+    " is unavailable. Reconnect the adapter and select Detect COM, or choose another port."
+  );
+}
+
 const simulatedRanges = Array.from({ length: 12 }, (_, i) =>
   Number("1e" + (i - 12)),
 );

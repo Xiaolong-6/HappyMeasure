@@ -9,11 +9,30 @@ For a portable copy, extract the entire portable ZIP. Keep `HappyMeasure.exe`, `
 On first launch, **Instrument setup** opens on the serial tab.
 
 - To explore the app, choose **Use simulator**. The **Simulator** tab lets you select a model.
-- For a serial instrument, select its Windows COM port and match the baud rate to the instrument. Check the physical leads and select the corresponding terminals and sensing. Choose **Verify & continue**. This checks for a supported identity and an output-off response without enabling output. The software cannot inspect the leads.
+- For a [first serial connection](#first-serial-connection), leave the device under test (DUT) disconnected and confirm output is off at the meter. Select its Windows COM port and match the baud rate to the instrument. Check the physical leads and select the corresponding terminals and sensing. Choose **Verify & continue**. This checks for a supported identity and an output-off response without enabling output. The software cannot inspect the leads.
 
 The app remembers the last successful choice, including terminals and sensing. It reopens a saved simulator unless you explicitly disconnected it. No previous run or measurement draft resumes. Click the model and port, **Simulator** or **Set up instrument** in the header to change or verify the target, disconnect or access diagnostics.
 
 **Verify automatically on startup** is off by default. When enabled, the app tries only the saved port and baud rate and requires the same instrument identity and a fresh output-off response. If the instrument lacks a reliable unique identifier, verify manually each time. **Disconnect** turns automatic verification off. On failure, setup shows the issue and Start stays unavailable. The app never falls back to simulation.
+
+## First serial connection
+
+Open **Instrument setup → Serial instrument → First-time setup**. The Windows installer and portable ZIP include Python and pySerial. This RS-232 connection uses the Windows COM port directly. It requires neither NI-VISA nor a Keithley instrument driver. GPIB and USBTMC connections are outside this workflow.
+
+1. With the DUT disconnected and output off, connect the meter’s RS-232 port to a PC serial port or USB-to-RS-232 adapter. Use a straight-through DB-9 cable. Avoid null-modem wiring and bare TTL UART modules. See the [Series 2400 manual, section 14](https://download.tek.com/manual/2400S-900-01_K-Sep2011_User.pdf#page=272).
+2. Choose **Open Device Manager** or press **Win + X** and choose **Device Manager**. Find the port number under **Ports (COM & LPT)**. If the adapter is missing or has a warning icon, check the cable, USB connection and [Windows driver status](https://support.microsoft.com/en-us/windows/hardware/drivers/update-drivers-through-device-manager-in-windows). Windows Update may already have installed the correct driver.
+3. If necessary, identify the chip from the adapter label or documentation. Choose only the matching manufacturer's Windows driver page below. HappyMeasure opens the page in your default browser. It never downloads or installs a driver.
+4. Select **Detect COM**, then choose the matching port. A description such as **COM3 — USB Serial Port (FTDI)** comes from Windows. Only verification identifies the meter. If another application has the port open, close its connection and retry.
+5. On the meter select RS-232, 8 data bits, no parity, 1 stop bit, no flow control and LF or CR+LF termination. Match the baud rate in HappyMeasure (9600, 19200, 38400 or 57600). Check the [no-DUT procedure](HARDWARE_DRY_RUN_GUIDE.md) and select **Verify & continue**. If the meter does not respond, check the port, cable and meter settings before retrying.
+
+| Adapter chip | Manufacturer’s Windows driver page |
+| --- | --- |
+| FTDI | [Virtual COM port drivers](https://ftdichip.com/drivers/vcp-drivers/) |
+| Prolific PL2303 | [PL2303 series software download](https://www.prolific.com.tw/en/products/smart-i-o-solution-en/usb-1-1-to-uart-serial-printer/) |
+| WCH CH340 or CH341 | [CH341SER](https://www.wch-ic.com/downloads/CH341SER_EXE.html) |
+| Silicon Labs CP210x | [USB to UART bridge VCP drivers](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads) |
+
+If a saved port disappears, reconnect the adapter and select **Detect COM**. Check any new port number in Device Manager. If the model or saved identity differs, confirm the physical instrument before proceeding. Never use a sweep to test a connection. An unresolved output warning requires [output recovery](ERROR_RECOVERY.md).
 
 ## Read a control hint
 
@@ -23,7 +42,7 @@ Rest the pointer on a field, its label or a command for half a second. Use **Tab
 - Switch the source direction and inspect **Compliance**. A voltage source has a current limit. A current source has a voltage limit. Check the displayed units before starting.
 - Point to **Pause** or **Stop** to review what happens to output. Keep using the visible output status and the instrument for verification. A hint never sends an instrument command.
 
-The Windows package includes `Help-NPLC.png` and `Help-Sensing.png` under `docs/screenshots`. The same hints work in a Vite browser preview. A plain `npm run dev` starts the interface only. The native application supplies the measurement engine.
+The Windows package includes `First-connection.png`, `Help-NPLC.png` and `Help-Sensing.png` under `docs/screenshots`. The same hints work in a Vite browser preview. A plain `npm run dev` starts the interface only. The native application supplies the measurement engine.
 
 ## Set up the next run
 
@@ -86,8 +105,8 @@ Open **Analysis** while idle. Empty records and records awaiting recovery stay o
 - **Intervals to inspect** lists the first longest interval, all intervals above twice the median and all intervals with recorded pauses, longest first. After exclusion, the longest interval and thresholds use only the remaining intervals. **Locate** selects and reveals the trace and sets A/B to the original pair on the Time plot. Use **Fit** to resume the usual plot window. A timeline requires at least two finite, nonnegative, strictly increasing timestamps.
 - **Batch summary** starts with all eligible traces checked, including hidden ones. **Shown** selects traces whose visibility switches are on, across source modes. Check individual rows to change the export scope without changing the plot. Each row reports the signed measured current or voltage, with population standard deviation and equal weight for each reading.
 - Choose **Summary CSV** for one row per checked trace, including readings count, signal statistics in A or V, time statistics in seconds and samples per second, state and warnings. The CSV always uses the complete timeline, with separate `Pause_events` and `Pause_intervals` counts. Blank timing values indicate unavailable results. Formula-like text receives a leading apostrophe for spreadsheet use. A summary leaves all pending backup warnings in place. Choose **Readings CSV** to save the complete measurements in a single HappyMeasure data file.
-- **Sweep pairs** compares a selected trace by recorded source in the first sweep direction, including descending starts. ΔI or ΔV is Reverse minus Forward at the same source, allowing only machine roundoff. Unmatched readings remain visible. A turning sample belongs to the leg that reached it and is never used twice. Repeated cycles must share their starting and turning levels. A partial last cycle can be compared. Plateaus and ambiguous legs have no automatic pairing.
-- **Copy all** and **Sweep CSV** cover every page, including unmatched rows. The SI columns give both recorded source values and one-based sample numbers. Blank cells indicate missing counterparts or an out-of-range difference. Check Status for the reason. The comparison export is limited to 16 MiB and leaves backup warnings in place. Use **Readings CSV** for the original records.
+- For an I–V comparison, open **Analysis → Sweep pairs**. In the **Sweep trace** list, select a trace with at least three readings and a reversal. Forward follows the first sweep direction, including descending starts. ΔI or ΔV is Reverse minus Forward at the same source, allowing only machine roundoff. Unmatched readings remain visible. A turning sample belongs to the leg that reached it and is never used twice. Repeated cycles must share their starting and turning levels. A partial last cycle can be compared. Plateaus and ambiguous legs have no automatic pairing.
+- **Copy all** and **Sweep CSV** cover every page, including unmatched rows. The SI columns give both recorded source values and one-based sample numbers. Blank cells indicate missing counterparts or an out-of-range difference. Check Status for the reason. The comparison export is limited to 16 MiB and leaves backup warnings in place. Return to **Batch summary**, check the desired traces and choose **Readings CSV** for the original records.
 
 ## Plot and compare
 
@@ -187,15 +206,16 @@ Portable copies and installations built without a release key open the fixed Git
 
 React owns the editor, views and local preferences. TypeScript converts editable quantities to SI. Tauri owns a single Python child and serialized pipe transport. Production has no local web server. The child owns the validated immutable configuration, meter, worker, full-resolution results, CSV and recovery.
 
-The wire format is one UTF-8 JSON object per line. Each request carries a string `id` and an `op`. The reply repeats `id` with `ok` and either `data` or `error`. Reserve stdout for these frames. Tauri provides `engine` to the main window, `open_panel` for the separate window and `save_file` for explicit exports. Native close owns shutdown.
+The wire format is one UTF-8 JSON object per line. Each request carries a string `id` and an `op`. The reply repeats `id` with `ok` and either `data` or `error`. Reserve stdout for these frames. Tauri provides `engine` to the main window, `open_panel` for the separate window and `save_file` for explicit exports. The first-connection guide uses native `open_device_manager` and `open_project_link` commands. Neither opens a serial port. Native close owns shutdown.
 
 | Engine operations | Responsibility |
 | --- | --- |
-| `hello`, `ports`, `connect`, `disconnect` | List targets and manage the connection |
+| `hello`, `ports`, `connect`, `disconnect` | List targets and manage the connection. `hello` and `ports` include port names and optional `portDescriptions` for display |
 | `preview`, `start`, `abort_start` | Validate a draft against the Python model and start or cancel a launch by ID |
 | `poll` | Read a bounded slice by run ID and zero-based offset |
 | `pause`, `resume`, `stop`, `range` | Request worker actions |
-| `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a large CSV or workspace in a private temporary directory. Reject an incorrect token, byte count or offset |
+| `instrument_columns` | Preview a header and first row from an instrument CSV prefix without registering a trace |
+| `import_begin`, `import_block`, `import_finish`, `import_abort` | Stage a CSV or workspace in a private temporary directory. Reject an incorrect token, byte count or offset |
 | `sample_page` | Retrieve an idle imported or restored record as up to 32,768 little-endian binary64 triples encoded in Base64 |
 | `backup_summaries`, `backup_preview` | Read up to 24 backup summaries or validate and project one backup while idle. Neither operation creates traces. |
 | `import`, `restore`, `resolve_import`, `remove` | Review duplicates and manage the trace registry. Restore accepts one `name` or up to 24 distinct `names` returned by `backups`. |
@@ -206,7 +226,7 @@ The wire format is one UTF-8 JSON object per line. Each request carries a string
 | `update_ready` | Read-only check for an active worker, output uncertainty, pending import or unsaved data before an installer handoff |
 | `shutdown` | Stop the worker, check cleanup and report unresolved recovery |
 
-The WebView sends files larger than 768 KiB in byte blocks. Import needs temporary space for the input file. A partially transferred trace stays out of the list until all rows pass length, order and finiteness checks. Large imports and backups keep their full stored records independently of the visible plot window.
+The WebView sends a HappyMeasure CSV of up to 768 KiB directly. Larger CSVs, all mapped instrument CSVs and all workspaces use blocks of up to 768 KiB and need temporary space for the input file. A partially transferred trace stays out of the list until all rows pass length, order and finiteness checks. Large imports and backups keep their full stored records independently of the visible plot window.
 
 Native `export_stream` is available only through Save As. It sends zero or more frames containing the same request ID, a UTF-8 byte offset and a CSV or workspace chunk. The terminal reply contains either the total byte count or an error. Cancellation or an incomplete stream never counts as a saved file. The legacy single-reply export remains available for test clients.
 

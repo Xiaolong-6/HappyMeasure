@@ -45,6 +45,8 @@ The local Python runner combines both domains with core coverage in one pass. Us
 
 Check the simulator results for launch and Stop, stable record-label edits, Time history, interrupted polling, migration, trace export and recovery.
 
+Review the `visual-review` artifact in both themes. Browser tests simulate the Device Manager and driver links. Check these actions separately in the Windows build using [First serial connection](REACT_DESKTOP.md#first-serial-connection).
+
 Run the [manual desktop checks](MANUAL_SMOKE_TESTS.md) for the editions being shipped. Use **Actions → Refresh release screenshots** on the candidate. It stages React simulator captures in `desktop/test-results/readme/` and uploads them for review. Compare them with the packaged UI. Update stale source images under `docs/screenshots/` only after review, then verify the exact final commit again.
 
 - `happymeasure-hardware.png`
@@ -63,7 +65,7 @@ The historical MODEL 2401 session did not test a passive load, quantitative accu
 
 For an installed desktop update, also follow the [update signing checklist](WINDOWS_INSTALLER.md#prepare-a-signed-update). Verify the installer, its version-bound signature, the update feed and the existing installed version's trust key together. Test the upgrade from the previous release in a disposable Windows profile. A green build by itself does not publish an update.
 
-The `Windows portable package smoke (Python 3.12)` job runs on every push to `main` after the source gates pass. It must be green on the exact commit selected for release. The job:
+The `Windows portable package smoke (Python 3.12)` job runs on pushes to `main` and `test/windows/**` after the source, shell, workflow, acquisition and visual gates pass. Signing requires a green **main push** for the exact release commit. The job:
 
 1. assembles the application from the same run’s tested shell, simulator evidence and freshly frozen engine;
 2. audits package structure, forbidden local/runtime content and private identifiers;
@@ -92,4 +94,5 @@ If a release freeze is active, keep the marker until publication and post-downlo
 - test update detection from the previous public release;
 - verify offline update-check failure is non-blocking;
 - keep final release evidence in the GitHub Release/changelog, not a workstation-specific path in source documentation;
-- after publication, remove the release-freeze marker and resume normal numbered beta development in a dedicated transition commit; use `[release-version]` for that one transition when the frozen public identity is not a numbered beta serial.
+- confirm the publication log reports `HM_PUBLIC_UPDATE_OK` before any requested cleanup of the previous release. Publication leaves earlier releases and tags in place.
+- If a freeze was active, remove its marker and resume normal numbered beta development in a dedicated transition commit. Use `[release-version]` for that one transition when the frozen public identity is not a numbered beta serial.

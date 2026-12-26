@@ -19,8 +19,17 @@ The Windows scripts and Python launch commands check `%LOCALAPPDATA%\Programs\Ha
 
 If you see an older version while testing source changes, open the newly built `dist\HappyMeasure\HappyMeasure.exe` directly. For a portable copy outside the checkout, launch the executable in its own folder.
 
-To recover an earlier workspace, use [settings and data migration](SETTINGS_COMPATIBILITY.md). Keep your old folder until you have checked the imported presets, trace counts and saved CSV files.
+For a `.hmwork` file, follow [Experiment workspaces](REACT_DESKTOP.md#experiment-workspaces). For Classic JSON files and earlier CSV backups, use [settings and data migration](SETTINGS_COMPATIBILITY.md). Keep your old folder until you have checked the imported presets, trace counts and saved CSV files.
 
 ## Hardware connection
 
-Use the [first-connection guide](HARDWARE_DRY_RUN_GUIDE.md) and [serial preflight](HARDWARE_PREFLIGHT.md) with a known port and baud. Recheck the device, framing, terminal selection and sensing if verification fails. Follow the [hardware validation protocol](HARDWARE_VALIDATION_PROTOCOL.md) before sourcing.
+Start with output off and the DUT disconnected. Open **Instrument setup → Serial instrument → First-time setup** for Device Manager and [USB-to-RS-232 drivers](REACT_DESKTOP.md#first-serial-connection).
+
+| Symptom | Check |
+| --- | --- |
+| Missing COM port or a warning in Device Manager | Check the adapter and its Windows driver. After reconnecting, choose **Detect COM** and match the current port number. |
+| Port busy or access denied | Close other serial sessions using that port, including other copies of HappyMeasure. |
+| Port opens but verification times out | Check cable wiring, the meter’s RS-232 mode, baud rate and framing against the [first-connection guide](HARDWARE_DRY_RUN_GUIDE.md). |
+| Unexpected identity or unconfirmed output | Check the physical instrument and output directly. Follow [error recovery](ERROR_RECOVERY.md) before reconnecting. |
+
+Use [serial preflight](HARDWARE_PREFLIGHT.md) with a known port and baud. Check terminal selection and sensing against the physical wiring. Follow the [hardware validation protocol](HARDWARE_VALIDATION_PROTOCOL.md) before sourcing.

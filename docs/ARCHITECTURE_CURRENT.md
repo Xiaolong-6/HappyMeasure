@@ -29,6 +29,7 @@ The Windows and Python launchers look for a complete installed desktop, then the
 | `Header.tsx`, `RunBar.tsx` | Show the selected or active readings with their source provenance, connection output state and separate next-run summary. Keep run controls and recovery actions in the footer. |
 | `Monitor.tsx`, `intervals.ts`, `IntervalLocator.tsx` | Track both the longest interval and its first right endpoint incrementally. Pass one pair of absolute indices to the Time plot and A/B controls. Use the bounded live pause markers from `Run.poll` until the terminal slice. Rebuild breaks from wall-clock pause events on completion and import. Scale the chart to the peak of the latest 120 intervals. Compute bounded Time signal statistics from the measured column. These views issue no serial queries. |
 | `IntervalStats.tsx`, `intervalStatistics.ts`, `Analysis.tsx`, `sampling.worker.ts` | Analyze original samples. Interval statistics yield between chunks. The worker receives copies of one trace at a time for the timing and batch reports. A summary export never acknowledges a raw data save. |
+| `SweepTable.tsx`, `sweepPairs.ts` | Pair original forward and reverse samples by source within each cycle. Compute reverse minus forward for matched readings. Keep unmatched samples without interpolation and assign each turn to the leg that reached it. |
 | `BatchIntervals.tsx`, `intervalComparison.ts` | Keep A/B indices scoped to one reference trace. Use lower and upper bounds on strictly increasing elapsed times, then reuse the cancellable single-interval statistics. Export via the document writer without acknowledging a raw save. |
 | `ExperimentWorkspace.tsx`, `experimentFile.ts`, `engine/experiment.py` | Check workspace layout and draft before adding traces. Stream binary64 sample pages and verify the whole file before registration. Keep routing under the current instrument profile. |
 | `InstrumentCsv.tsx`, `engine/instrument_csv.py` | Preview a bounded CSV prefix, map units explicitly and validate the full file as an analysis-only record. |
@@ -49,7 +50,7 @@ The Windows and Python launchers look for a complete installed desktop, then the
 | `engine/checkpoint.py`, `engine/run.py` | For Time with automatic backup, a separate writer reads bounded prefixes of append-only PackedPoints. It stores original binary64 values, timestamps and event deltas with chained CRCs. A file lock excludes live writers. The UI sees sync progress through poll only. Each batch includes cumulative overflow and invalid counts, with bounded progress records for continued skips after a saved prefix. Terminal CSV and acknowledged manual saves retire the active journal. A separate final writer permits an alternate export when the backup volume stalls. Recovery validates the contiguous prefix and reuses the CSV metadata decoder without arming hardware. |
 | `Restore.tsx`, `engine/backup_history.py`, `engine/storage.py` | Treat CSV and interrupted-file summaries and preview curves as read-only views. Validate all selected backup files with the shared CSV reader before registering any traces. Use full readings for duplicate review and restore. |
 | `Updates.tsx`, `useDesktopUpdates.ts`, `updatePolicy.ts` | Own the daily check preference, idle scheduling, user review and manual fallback. |
-| `src-tauri/src/update_feed.rs`, `updates.rs` | Restrict network requests to the release feed, verify the installer and coordinate the safe handoff. |
+| `src-tauri/src/update_feed.rs`, `updates.rs` | Fetch the release feed and approved installer, verify the installer and coordinate the safe handoff. |
 | `desktop/src-tauri/src/` | Own one fixed engine executable, serialize framed requests away from the WebView event loop, manage windows, persist explicit exports and coordinate main-window shutdown. |
 | `src/happymeasure/engine/session.py`, `config.py` | Own connection identity, capability checks, validated plans, the trace registry, pending import review and unresolved recovery state. |
 | `run.py`, `storage.py`, `transfer.py`, `tools.py` in the engine package | Coordinate the independent measurement worker, bounded poll snapshots, CSV and backup files, classic configuration conversion and idle-only tools. |
@@ -102,7 +103,13 @@ All output belongs to a validated measurement. The desktop decoder, planner and 
 
 ### Serial discovery contract
 
-The GUI **Detect COM** action only enumerates OS-reported COM ports. It does not send SCPI and never scans baud rates. Verification uses the selected COM port and baud rate. CLI preflight may probe candidate COM ports at one selected baud only.
+Each `hello` or `ports` request enumerates the currently available ports. Devices can change between requests. Optional `portDescriptions` maps each ID to a friendly label from that enumeration. Treat it as display information only. Omit hardware IDs and serial numbers. Never use this label for profile storage, identification, permission or connection routing.
+
+`FirstConnection.tsx` requests fixed manufacturer keys or the parameterless Device Manager command. The main Windows host resolves approved browser destinations and the system management console. The guide has no access to the serial transport and performs no driver installation.
+
+The GUI **Detect COM** action only enumerates OS-reported COM ports. It does not send SCPI and never scans baud rates. On a newly selected serial target the engine checks identity and requires an OFF readback. Before Start it checks the live identity against the session fingerprint and verifies OFF again. A failed check closes that handle without configuring the target or sending OFF. If a running measurement needs shutdown, the driver prioritizes an OFF attempt. See [output recovery](ERROR_RECOVERY.md) for unconfirmed states.
+
+[CLI preflight](HARDWARE_PREFLIGHT.md) may probe candidate COM ports at one selected baud only. It sends OFF after confirming a supported identity on the selected handle.
 
 ## Web project-hub boundary
 

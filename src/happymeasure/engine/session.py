@@ -11,6 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 from keith_ivt.data.dataset_store import DatasetStore
+from keith_ivt.drivers.base import is_keithley_vendor
 from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.data.exporters import write_csv_stream
 from keith_ivt.instrument.base import SourceMeter
@@ -35,6 +36,39 @@ def _target(config: SweepConfig) -> tuple[str, ...]:
     if config.debug:
         return ("sim", config.debug_model)
     return ("serial", config.port, str(config.baud_rate))
+
+
+def _port_choices() -> dict[str, Any]:
+    descriptions: dict[str, str] = {}
+    ports = available_serial_ports(descriptions=descriptions)
+    return {"ports": ports, **({"portDescriptions": descriptions} if descriptions else {})}
+
+
+def _identify_serial(serial: Keithley2400Serial) -> tuple[str, str]:
+    # Keep these hints scoped to opening and identification. An output check
+    # failure must always reach the operator through the separate safety path.
+    try:
+        serial.connect()
+    except OSError as exc:
+        raise RuntimeError(
+            f"Could not open {serial.port}. Close other apps using this port, "
+            "check the adapter and try Detect COM again."
+        ) from exc
+    try:
+        idn = serial.identify()
+    except OSError as exc:
+        raise RuntimeError(
+            f"No valid instrument reply on {serial.port}. Check the cable, RS-232 mode, "
+            "baud rate and LF or CR+LF terminator."
+        ) from exc
+    supported, model = supported_2400_identity(idn)
+    if not supported:
+        # Never echo an arbitrary IDN field, serial number or firmware to the log.
+        detected = "Unrecognized instrument."
+        if is_keithley_vendor(idn) and re.fullmatch(r"[0-9]{4}(?:[A-Z]|-[A-Z]{1,3})?", model):
+            detected = f"Detected Keithley {model}."
+        raise ValueError(f"{detected} Select a supported Keithley model ({', '.join(PROFILES)}).")
+    return idn, model
 
 
 def _session_fingerprint(idn: str) -> bytes:
@@ -175,16 +209,15 @@ class Session:
             label = config.debug_model
             self.fast = True
         else:
-            valid_baud = config.baud_rate in APP_SUPPORTED_BAUD_RATES
-            if not valid_baud or config.port not in available_serial_ports():
-                raise ValueError("Choose an available port and supported baud rate.")
+            if config.baud_rate not in APP_SUPPORTED_BAUD_RATES:
+                raise ValueError("Choose a supported baud rate that matches the instrument.")
+            if config.port not in available_serial_ports():
+                raise ValueError(
+                    "The selected port is unavailable. Reconnect the adapter and use Detect COM."
+                )
             serial = Keithley2400Serial(config.port, config.baud_rate)
             try:
-                serial.connect()
-                idn = serial.identify()
-                supported, model = supported_2400_identity(idn)
-                if not supported:
-                    raise ValueError("Expected a supported Keithley 2400-series instrument.")
+                idn, model = _identify_serial(serial)
                 identity = _identity_key(idn, model)
                 if expected is not None and identity != expected:
                     raise ValueError(
@@ -384,17 +417,16 @@ class Session:
                 raise RuntimeError("Finish the pending import before updating.")
             return {}
         if op == "hello":
-            ports = available_serial_ports()
             latest = max(checkpoint.interrupted(self.folder), default="")
             return {
                 "version": VERSION,
                 "engineId": self._engine_id,
                 "models": debug_model_names(),
-                "ports": ports,
+                **_port_choices(),
                 **({"interrupted": latest} if latest else {}),
             }
         if op == "ports":
-            return {"ports": available_serial_ports()}
+            return _port_choices()
         if op == "migrate":
             return migrate(msg["json"], review=msg.get("review") is True)
         if op == "updates":

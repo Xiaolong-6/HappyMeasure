@@ -1,4 +1,4 @@
-//! Native update and browser handoffs. No command accepts a file name or an arbitrary URL.
+//! Native updates and shortcuts. No command accepts a file name or an arbitrary URL.
 use crate::{engine::Engine, update_feed, Session};
 use serde_json::{json, Value};
 use std::{
@@ -66,13 +66,17 @@ pub async fn open_releases(
     open_in_browser(update_feed::RELEASES)
 }
 
-// Only a project identifier crosses IPC. Never append data from the renderer.
+// Only a fixed identifier crosses IPC. Never append data from the renderer.
 fn project_url(project: &str) -> Result<&'static str, String> {
     match project {
         "repository" => Ok("https://github.com/Xiaolong-6/HappyMeasure"),
         "guide" => Ok("https://github.com/Xiaolong-6/HappyMeasure/blob/main/docs/REACT_DESKTOP.md"),
         "fitter" => Ok("https://xiaolong-6.github.io/HM-IV-Fitter/"),
         "map" => Ok("https://xiaolong-6.github.io/HM-Map-Reconstruction/"),
+        "ftdi" => Ok("https://ftdichip.com/drivers/vcp-drivers/"),
+        "prolific" => Ok("https://www.prolific.com.tw/en/products/smart-i-o-solution-en/usb-1-1-to-uart-serial-printer/"),
+        "wch" => Ok("https://www.wch-ic.com/downloads/CH341SER_EXE.html"),
+        "silabs" => Ok("https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads"),
         _ => Err("Unknown project.".into()),
     }
 }
@@ -87,12 +91,59 @@ pub async fn open_project_link(
     open_in_browser(project_url(&project)?)
 }
 
+// Resolve system executables through Windows itself. Neither the inherited
+// environment (PATH, SystemRoot) nor a portable folder selects the program.
+#[cfg(windows)]
+fn system_directory() -> Option<PathBuf> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+    }
+
+    let mut buffer = [0u16; 260];
+    // SAFETY: the buffer is writable for exactly the number of UTF-16 units
+    // passed. A zero result or a required size that does not fit is rejected.
+    let len = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+    if len == 0 || len >= buffer.len() {
+        return None;
+    }
+    let dir = PathBuf::from(OsString::from_wide(&buffer[..len]));
+    dir.is_absolute().then_some(dir)
+}
+
+#[cfg(not(windows))]
+fn system_directory() -> Option<PathBuf> {
+    None
+}
+
 fn open_in_browser(url: &'static str) -> Result<(), String> {
-    let root = std::env::var_os("SystemRoot").ok_or("Windows folder unavailable.")?;
-    Command::new(Path::new(&root).join("explorer.exe"))
+    let system = system_directory().ok_or("Windows folder unavailable.")?;
+    let root = system.parent().ok_or("Windows folder unavailable.")?;
+    Command::new(root.join("explorer.exe"))
+        .current_dir(root)
         .arg(url)
         .spawn()
         .map_err(|_| "Cannot open the default browser.")?;
+    Ok(())
+}
+
+fn device_manager_command() -> Option<Command> {
+    let system = system_directory()?;
+    let mut command = Command::new(system.join("mmc.exe"));
+    command.current_dir(&system).arg(system.join("devmgmt.msc"));
+    Some(command)
+}
+
+#[tauri::command]
+pub async fn open_device_manager(
+    window: tauri::Window,
+    state: tauri::State<'_, Arc<Session>>,
+) -> Result<(), String> {
+    authorize(&window, &state)?;
+    const FAILED: &str = "Cannot open Device Manager. Search for Device Manager in Windows Start.";
+    device_manager_command().ok_or(FAILED)?.spawn().map_err(|_| FAILED)?;
     Ok(())
 }
 
@@ -261,6 +312,47 @@ mod tests {
         ] {
             assert!(project_url(key).is_err());
         }
+    }
+
+    #[test]
+    fn driver_shortcuts_only_accept_fixed_vendor_ids() {
+        assert_eq!(
+            project_url("ftdi").unwrap(),
+            "https://ftdichip.com/drivers/vcp-drivers/"
+        );
+        assert_eq!(
+            project_url("prolific").unwrap(),
+            "https://www.prolific.com.tw/en/products/smart-i-o-solution-en/usb-1-1-to-uart-serial-printer/"
+        );
+        assert_eq!(
+            project_url("wch").unwrap(),
+            "https://www.wch-ic.com/downloads/CH341SER_EXE.html"
+        );
+        assert_eq!(
+            project_url("silabs").unwrap(),
+            "https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads"
+        );
+        for key in ["ftdi?port=COM8", "prolific/..", "wch.exe", "silabs ", "devmgmt.msc"] {
+            assert!(project_url(key).is_err());
+        }
+    }
+
+    #[test]
+    fn device_manager_is_a_fixed_system_console() {
+        // Inspect the planned command only. CI never opens the console.
+        #[cfg(windows)]
+        {
+            let system = system_directory().unwrap();
+            let command = device_manager_command().unwrap();
+            assert!(system.is_absolute());
+            assert_eq!(command.get_current_dir(), Some(system.as_path()));
+            assert_eq!(command.get_program(), system.join("mmc.exe").as_os_str());
+            let mut args = command.get_args();
+            assert_eq!(args.next(), Some(system.join("devmgmt.msc").as_os_str()));
+            assert_eq!(args.next(), None);
+        }
+        #[cfg(not(windows))]
+        assert!(device_manager_command().is_none());
     }
 
     #[test]

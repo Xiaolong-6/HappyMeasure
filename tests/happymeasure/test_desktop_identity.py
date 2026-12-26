@@ -2,12 +2,17 @@
 
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
+from serial import SerialException
+from serial.tools import list_ports
 
 from happymeasure.engine import Session
 from happymeasure.engine import session as engine
+from keith_ivt.drivers.series2400 import PROFILES
 from keith_ivt.instrument.serial_2400 import Keithley2400Serial
+from keith_ivt.services.serial_safety import SerialDesync
 
 SERIAL = {"debug": False, "port": "COM9", "baud_rate": 57600}
 AUTO = {"autoVerify": True, "expectedIdentity": "a" * 64}
@@ -22,7 +27,11 @@ def bench(monkeypatch, tmp_path):
         events.append(command)
         return answers[command]
 
-    monkeypatch.setattr(engine, "available_serial_ports", lambda: ["COM9", "COM10"])
+    monkeypatch.setattr(
+        list_ports,
+        "comports",
+        lambda: [SimpleNamespace(device="COM9"), SimpleNamespace(device="COM10")],
+    )
     monkeypatch.setattr(Keithley2400Serial, "connect", lambda self: events.append(self.port))
     monkeypatch.setattr(Keithley2400Serial, "close", lambda self: events.append("close"))
     monkeypatch.setattr(Keithley2400Serial, "query", query)
@@ -224,18 +233,105 @@ def test_removing_an_error_trace_retains_the_shutdown_policy(bench, monkeypatch,
 @pytest.mark.parametrize("ports", [[], ["COM8"], ["COM3", "COM10"]])
 def test_port_enumeration_never_opens_a_device_or_changes_selection(bench, monkeypatch, ports):
     session, events, _ = bench
-    monkeypatch.setattr(engine, "available_serial_ports", lambda: ports)
+    monkeypatch.setattr(list_ports, "comports", lambda: [SimpleNamespace(device=p) for p in ports])
     assert session.dispatch({"op": "ports"}) == {"ports": ports}
     assert session.dispatch({"op": "hello"})["ports"] == ports
     assert not events and session.meter is None and not session.target
 
 
-@pytest.mark.parametrize("identity", ["KEITHLEY,MODEL 2450,TEST,1", "OTHER,MODEL 2401,TEST,1"])
-def test_unsupported_identity_receives_no_command_after_identification(bench, identity):
+def test_friendly_labels_are_optional_private_and_from_the_same_snapshot(bench, monkeypatch):
+    session, events, _ = bench
+    labels = [
+        ("COM9", "USB  Serial Port (COM9)", "FTDI"),
+        ("COM10", "Prolific USB-to-Serial (com10)", "Prolific"),
+        ("COM11", "通信端口 (COM11)", None),
+        ("COM12", "COM12", "n/a"),
+        ("COM13", "USB SERIAL LAB-TEST-42", None),
+        ("COM14", "USB VID:PID=1234:5678 SER=OTHER", "Vendor"),
+        ("COM15", "n/a", None),
+        ("COM16", "Bad\u202eText", None),
+        ("", "Ignored", None),
+    ]
+    ports = [
+        SimpleNamespace(
+            device=device,
+            description=description,
+            manufacturer=maker,
+            serial_number="LAB-TEST-42",
+            hwid="PRIVATE",
+            location="PRIVATE",
+        )
+        for device, description, maker in labels
+    ]
+    calls = []
+
+    def enumerate_once():
+        calls.append(True)
+        return ports
+
+    monkeypatch.setattr(list_ports, "comports", enumerate_once)
+    for op in ("hello", "ports"):
+        result = session.dispatch({"op": op})
+        assert result["ports"] == [p.device for p in ports if p.device]
+        assert result["portDescriptions"] == {
+            "COM9": "USB Serial Port (FTDI)",
+            "COM10": "Prolific USB-to-Serial",
+            "COM11": "通信端口",
+            "COM14": "Vendor",
+        }
+        assert "PRIVATE" not in str(result) and "LAB-TEST" not in str(result)
+    ports.clear()
+    assert session.dispatch({"op": "ports"}) == {"ports": []}
+    assert len(calls) == 3 and not events
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [(dict(port="COM99"), "Reconnect.*Detect COM"), (dict(baud_rate=1234), "baud rate")],
+)
+def test_unavailable_serial_settings_do_not_open_a_port(bench, config, message):
+    session, events, _ = bench
+    with pytest.raises(ValueError, match=message):
+        connect(session, config={**SERIAL, **config})
+    assert not events and session.meter is None
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_connection_guidance_preserves_cleanup_and_never_retries(bench, monkeypatch, busy):
+    session, events, _ = bench
+
+    def fail(_meter, *commands):
+        events.extend(commands)
+        if busy:
+            raise SerialException("Access denied. PRIVATE")
+        raise SerialDesync("No response. PRIVATE")
+
+    monkeypatch.setattr(Keithley2400Serial, "connect" if busy else "query", fail)
+    message = "Could not open COM9.*Close other apps" if busy else "reply on COM9.*RS-232.*baud"
+    with pytest.raises(RuntimeError, match=message) as err:
+        connect(session)
+    assert "PRIVATE" not in str(err.value)
+    assert events == (["close"] if busy else ["COM9", "*IDN?", "close"])
+    assert not session.meter and not session.target and not session.output_alert
+
+
+@pytest.mark.parametrize(
+    ("identity", "detected"),
+    [
+        ("KEITHLEY,MODEL 2450,TEST,1", "Detected Keithley 2450."),
+        ("OTHER,MODEL 2401,TEST,1", "Unrecognized instrument."),
+        ("KEITHLEY,MODEL 123456789,TEST,1", "Unrecognized instrument."),
+        ("KEITHLEY,MODEL 2450 TEST,TEST,1", "Unrecognized instrument."),
+    ],
+)
+def test_unsupported_identity_receives_no_command_after_identification(bench, identity, detected):
     session, events, answers = bench
     answers["*IDN?"] = identity
-    with pytest.raises(ValueError, match="supported Keithley"):
+    with pytest.raises(ValueError, match="supported Keithley") as err:
         connect(session)
+    assert (
+        str(err.value) == f"{detected} Select a supported Keithley model ({', '.join(PROFILES)})."
+    )
     assert events == ["COM9", "*IDN?", "close"]
     assert session.meter is None and not session.fast
 

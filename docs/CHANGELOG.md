@@ -1,20 +1,27 @@
 # Changelog
 
-This file is intentionally concise. Git history preserves implementation detail; `RELEASE_NOTES_NEXT.md` is the draft for the next public release.
+See [the latest Windows release](https://github.com/Xiaolong-6/HappyMeasure/releases/latest) for downloads. Historical links point to source tags. The first paragraph of the [update summary](RELEASE_NOTES_NEXT.md) appears in the app.
 
-## 1.2b40 (development)
+## 1.2b41
 
+- Add a collapsible first-connection guide, Device Manager shortcut and four official adapter driver pages to serial setup.
+- Show Windows adapter descriptions beside COM numbers when available. Explain missing ports, open failures, missing replies and unsupported instruments without changing verification or output checks.
+- Update the Windows quick start, offline guides and project hub. Clarify sweep comparison, interrupted-run recovery and the scope of simulated and physical checks.
+
+## [1.2b40 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b40)
+
+- Verified the [signed upgrade from 1.2b37](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51917519407).
 - Compare the elapsed A/B window across Time traces, inspect actual sample bounds and export signal and timing statistics together. Flag partial coverage, pauses and run issues before selecting rows.
 - Keep routine stops distinct from failures and improve compact setup, table rows, backup review and help in dialogs and popovers.
 - Exercise secondary tools, update and recovery states across the desktop size matrix. Check tooltip placement, theme colors and keyboard behavior.
 
-## 1.2b39 (development)
+## 1.2b39 (included in 1.2b40)
 
 - Recognize exact Keithley 2400-LV and 2425 identities alongside the existing six serial models. Check model-specific DC combinations, fixed ranges and compliance before starting. Check DC mode on 2430.
 - Show the verified model and any lower fixed-range limit at output review. Restrict live choices on both displays to the connected profile and active compliance.
 - Record model-specific settings in the hardware check. Physical validation remains pending. Fast and Custom remain restricted to MODEL 2401 and the simulator.
 
-## 1.2b38 (development)
+## 1.2b38 (included in 1.2b40)
 
 - Compare complete forward and reverse sweeps, including matching cycles. Copy all rows or export SI values and sample indices as CSV. Keep unmatched readings visible.
 - Count pause events separately from intervals that contain them. Exclude affected intervals from timing statistics without changing the trace or the original Locate positions.

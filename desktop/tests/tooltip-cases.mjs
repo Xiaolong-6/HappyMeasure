@@ -31,7 +31,7 @@ export function tooltipCases() {
       ["Setup", true],
       ["Presets", true, true],
     ],
-    update: [["1.2b40"]],
+    update: [["1.2b41"]],
     hardware: [
       ["Simulator", false],
       [undefined, true],

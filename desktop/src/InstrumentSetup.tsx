@@ -5,7 +5,7 @@ import {
   senseHelp,
   verifyHelp,
 } from "./help/measurement";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Cable,
@@ -17,8 +17,9 @@ import {
 import { call } from "./bridge";
 import { Diagnostic } from "./DeskTools";
 import { Check, Field, Seg } from "./Setup";
-import { baudRates } from "./instrumentProfile";
-import { defaults, type Config } from "./model";
+import { FirstConnection } from "./FirstConnection";
+import { baudRates, missingPort } from "./instrumentProfile";
+import { defaults, type Config, type DeviceInfo } from "./model";
 import type { Bench } from "./useBench";
 import "./instrumentSetup.css";
 
@@ -100,22 +101,28 @@ export function InstrumentSetup({ b }: { b: Bench }) {
   const chooseSimulator = () =>
     b.connect({ ...cfg, debug: true, debug_model: model }, false);
   const present = b.info.ports.includes(cfg.port);
+  const missing = !cfg.debug && cfg.port && !present;
+  const issue = b.connectionError || (missing ? missingPort(cfg.port) : "");
+  const alert = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (issue) alert.current?.scrollIntoView({ block: "nearest" });
+  }, [issue]);
   const detect = () =>
     b.guard(async () => {
-      const data = await call<{ ports: string[] }>("ports");
-      b.infoSet({ ...b.info, ports: data.ports });
-      b.setConnectionError(
-        cfg.port && !data.ports.includes(cfg.port)
-          ? cfg.port +
-              " is unavailable. Check the cable or select a different port."
-          : "",
-      );
-    });
+      const { ports, portDescriptions } =
+        await call<Pick<DeviceInfo, "ports" | "portDescriptions">>("ports");
+      b.infoSet({ ...b.info, ports, portDescriptions });
+      b.setConnectionError("");
+    }, "Connection");
   return (
     <div className="instrumentSetup">
-      {b.connectionError && (
-        <div role="alert" className="warning connectionError">
-          {b.connectionError}
+      {issue && (
+        <div
+          ref={alert}
+          role="alert"
+          className={"warning connectionError" + (missing ? " portHint" : "")}
+        >
+          {issue}
         </div>
       )}
       <fieldset disabled={b.busy}>
@@ -147,8 +154,14 @@ export function InstrumentSetup({ b }: { b: Bench }) {
             </>
           ) : (
             <>
-              <div className="pair">
-                <Field label="Serial port" help={instrumentHelp.port}>
+              <div className="pair portFields">
+                <Field
+                  label="Serial port"
+                  help={{
+                    ...instrumentHelp.port,
+                    detail: b.info.portDescriptions?.[cfg.port],
+                  }}
+                >
                   <select
                     value={cfg.port}
                     onChange={(e) => patch({ port: e.target.value })}
@@ -160,7 +173,11 @@ export function InstrumentSetup({ b }: { b: Bench }) {
                       </option>
                     )}
                     {b.info.ports.map((p) => (
-                      <option key={p}>{p}</option>
+                      <option key={p} value={p}>
+                        {b.info.portDescriptions?.[p]
+                          ? p + " — " + b.info.portDescriptions[p]
+                          : p}
+                      </option>
                     ))}
                   </select>
                 </Field>
@@ -176,7 +193,7 @@ export function InstrumentSetup({ b }: { b: Bench }) {
                 </Field>
               </div>
               <div className="between detectLine">
-                <span>
+                <span role="status">
                   {b.info.ports.length
                     ? b.info.ports.length +
                       (b.info.ports.length === 1
@@ -189,6 +206,12 @@ export function InstrumentSetup({ b }: { b: Bench }) {
                   Detect COM
                 </button>
               </div>
+              {!b.info.ports.length && !missing && (
+                <p className="portHint">
+                  Check the cable and USB adapter driver, then select Detect
+                  COM.
+                </p>
+              )}
               <div className="autoPermission">
                 <Check
                   label="Verify automatically on startup"
@@ -233,7 +256,12 @@ export function InstrumentSetup({ b }: { b: Bench }) {
         </section>
       </fieldset>
       {!cfg.debug && (
-        <Diagnostic key={cfg.port + ":" + cfg.baud_rate} b={b} c={cfg} />
+        <>
+          <FirstConnection
+            disabled={b.busy || b.packageTest || b.updates.installing}
+          />
+          <Diagnostic key={cfg.port + ":" + cfg.baud_rate} b={b} c={cfg} />
+        </>
       )}
       <div className="verifyActions">
         {b.device ? (

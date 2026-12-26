@@ -2,9 +2,21 @@
 
 Use the GitHub Actions results for the exact commit under review. Older builds establish historical evidence only.
 
-## Current development decision
+## Scope of 1.2b41
 
-HappyMeasure **v1.2b** was published and independently verified from commit `111337bb1aeb1927ab97922c616f767daf005a6e` on 2026-09-15. The [1.2b29 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b29) passed the [signed upgrade from 1.2b25 and public download checks](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51607838328). The [1.2b33 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b33) passed its [upgrade verification](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51747848962). The [1.2b37 Windows update](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b37) passed its [upgrade from 1.2b35](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51804721699). Current serial changes require a new physical MODEL 2401 no-DUT check. The eight standard-series profiles have simulated serial tests. Each additional model requires its own hardware evidence. Development continues at **1.2b40** with no active release freeze.
+This version adds first-connection guidance, Windows COM port descriptions and clearer serial errors. The eight standard-series profiles have simulated serial tests. A fresh no-DUT check is pending for MODEL 2401 and each additional model needs its own physical evidence. Check Device Manager, adapter installation and native Windows scaling separately on the intended PC. The regular CI suite does not include an eight-hour run.
+
+Use the [CI runs](https://github.com/Xiaolong-6/HappyMeasure/actions/workflows/ci.yml) for build results and [publication runs](https://github.com/Xiaolong-6/HappyMeasure/actions/workflows/publish.yml) for upgrade and download verification. Match the commit and version before using either as evidence.
+
+## Earlier publication evidence
+
+| Source | Windows verification |
+| --- | --- |
+| [1.2b40](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b40) | [Upgrade from 1.2b37 and publication](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51917519407) |
+| [1.2b37](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b37) | [Upgrade from 1.2b35](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51804721699) |
+| [1.2b33](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b33) | [Upgrade verification](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51747848962) |
+| [1.2b29](https://github.com/Xiaolong-6/HappyMeasure/tree/v1.2b29) | [Signed upgrade from 1.2b25 and public download checks](https://github.com/Xiaolong-6/HappyMeasure/actions/runs/51607838328) |
+| [1.2b](https://github.com/Xiaolong-6/HappyMeasure/commit/111337bb1aeb1927ab97922c616f767daf005a6e) | Published and independently verified on 2026-09-15. See the historical hardware evidence below. |
 
 The [last Classic source](https://github.com/Xiaolong-6/HappyMeasure/tree/archive/classic-1.2b28) at `3b6d50e` passed the Windows package gate before archival. That source snapshot does not change the update feed. The supported Windows desktop uses React, Tauri and the Python engine.
 
@@ -25,6 +37,7 @@ The full Windows build runs on pushes to `main` and `test/windows/**`. Pull requ
 
 ## What the tests cover
 
+- **First connection.** Simulated serial and browser tests cover optional adapter descriptions, verification errors, absent ports and fixed shortcuts. Native command tests check paths and arguments without launching Device Manager or a browser. Follow the [manual Windows checks](MANUAL_SMOKE_TESTS.md#first-connection-on-windows) separately.
 - **Controls and safety.** The simulator and serial fakes cover identity changes, output-off checks, wiring and protection readback, rejected setpoints and ranges, cancelled reads, Stop at the last reading, pre-enable pauses and shutdown. Tests also cover lost Start, Stop and poll messages, damaged preferences and historical settings.
 - **Display and data.** Check instrument setup, keyboard and pointer hints, disabled actions, compact More, separate meter controls, rejected reloads, Adaptive editing, preview, invalid input, trace selection, pinned cursors, held zoom, hidden-trace exports and duplicate imports. A valid Device or Comment edit, including +1, keeps the preview, Ready indication and Start eligibility stable. A new run must contain the updated labels. Previous records must survive edits to the next draft. The workflow tests cover canceled and successful saves with a test file adapter.
 - **Plot workspace.** Exercise Focus and return with the same canvas, held axes, A/B readings and editor. Check Ctrl+F, live Stop and the expanded legend. Measure the Step input bounds at 800 × 600 before focusing fields, including 125% text with More open. Test small signals, near-constant offsets, logarithmic ticks, overlapping paths, shared sample identity, manual limits, pause breaks and measured-only PNG, SVG and PDF export.

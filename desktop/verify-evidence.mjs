@@ -29,6 +29,7 @@ assert.ok(
 );
 for (const file of [
   "First-Launch.png",
+  "First-connection.png",
   "Front-Panel.png",
   "Time-Fast.png",
   "Instrument-Setup.png",

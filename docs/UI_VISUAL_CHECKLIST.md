@@ -13,6 +13,8 @@ Apply the accessibility, performance, theme and responsive layout checks from th
 | P2 | Contrast, overflow or inconsistent spacing impairs use | Check the light and dark screenshots, long labels, muted text, disabled controls and the compact editor. Review the shared token contrast tests. |
 | P3 | Repeated dimensions drift from the scale or an explanation is stale | Use the shared tokens, update help and repeat the specific workflow. |
 
+At 800 × 600, expand **First-time setup** by keyboard under **Serial instrument**. Check the entire guide fits between the fixed title and actions, including driver links. Check that switching to **Simulator** hides the guide. The browser fixture simulates native calls and blocked launches. Check **Open Device Manager** and the vendor links separately on Windows using the [first connection guide](REACT_DESKTOP.md#first-serial-connection).
+
 Check the header and More, all setup modes, monitor and plot controls, the trace list and dialogs, presets, import and restore, workspace, analysis and comparison, log, settings, About, keyboard commands and connection fixtures. Inspect the separate meter in the acquisition and workflow evidence. Keep high-frequency data updates independent of hover state. Compare engine, renderer and CSV counts under a renderer stall.
 
 ## Reading the evidence

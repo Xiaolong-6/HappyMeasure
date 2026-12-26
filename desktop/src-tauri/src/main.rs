@@ -311,7 +311,8 @@ fn run(probe: bool) -> Result<(), String> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![engine, save_file, desktop_ready, open_panel, probe_close, scale_report,
-            updates::check_update, updates::install_update, updates::open_releases, updates::open_project_link])
+            updates::check_update, updates::install_update, updates::open_releases, updates::open_project_link,
+            updates::open_device_manager])
         .on_window_event(|window, event| {
             if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {

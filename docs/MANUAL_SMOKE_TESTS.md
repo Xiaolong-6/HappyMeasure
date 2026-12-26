@@ -13,12 +13,24 @@ Use a disposable Windows profile and synthetic data. Follow the [release checkli
 7. Plot two nearly coincident sweeps with long names. Open the full legend, check names and counts, then pin two samples and zoom. Enter and leave **Focus**. Confirm that the editor, previous table state, A/B readings and zoom survive. Try Ctrl+F from Focus while idle. Save PNG, SVG and PDF with Next program open. Verify the measured panels and legend only. Compare unequal steps with Shared X. Check a matching point, an unmatched point and a reverse branch. Set a manual axis limit with SI units, reject a negative log minimum and return to Fit.
 8. During a simulated Time run enter **Focus** and expand the legend. Check the output state and Stop, then press Escape. Verify the run stops, data drain completes and the output indication updates.
 
+## Analysis with simulated records
+
+1. Record a voltage sweep with a return leg. While idle, choose **Analysis → Sweep pairs** and select that trace. Check that the turning point appears once and ΔI equals Reverse minus Forward at matching source values. Compare **Sweep CSV** sample numbers with the original readings.
+2. Record two Time traces with the same source mode and pause one between samples. Under **Analysis → Time intervals**, use **Locate** on the pause interval. Check both sample numbers against **Readings CSV** from **Batch summary**. Exclude pause intervals and confirm the original readings remain unchanged.
+3. On the other Time trace choose **A/B → Stats → Compare traces**. Check **Timing** against the first and last actual samples inside the window. Verify **Interval CSV** has one row per checked trace, including any flagged rows explicitly selected.
+
 ## Review menu pages
 
 1. At 800 × 600 and 125% text, open each command, including those under **More**, in both themes. Check that long labels can be inspected, every action remains reachable and Esc closes the page. During acquisition open Log and About and verify Stop stays reachable.
 2. Save Step presets from −200 mV to 650 mV with 50, 25 and 10 mV increments. Verify 18, 35 and 86 points and the step comparison. Try duplicate, rename and cancelled deletion. Loading a preset must preserve instrument routing.
 3. Preview a backup and check that the trace count stays fixed. Test a large file, a partial trace, an older header and an unreadable file. Verify the entire selection is rejected on failure. Retry with good files and choose how to handle duplicates.
 4. Find an event by device and trace, check the expanded message, save while filtered and inspect the complete file. Cancel clearing before testing confirmation in a disposable session.
+
+## First connection on Windows
+
+1. Start with a clean profile and no instrument. Open **First-time setup** with Enter on the serial tab. Check both themes at 800 × 600 and wide. The guide and all five shortcuts should be reachable above the action row. Switch to Simulator and confirm the guide is hidden.
+2. Return to **Serial instrument**, reopen **First-time setup** and select **Open Device Manager**. Check each driver shortcut against the [manufacturer list](REACT_DESKTOP.md#first-serial-connection). Confirm the main window stays in the app and no driver is installed. Close the external windows without downloading anything.
+3. With the meter still disconnected, attach a USB-to-RS-232 adapter. Select **Detect COM** and compare the number and available description with Device Manager. Select it, unplug the adapter and refresh. Check the reconnect hint and disabled verification. Reconnect, choose **Detect COM** again and verify the current port number before selecting it. Do not select **Verify & continue** until following the [hardware procedure](HARDWARE_VALIDATION_PROTOCOL.md).
 
 ## React installed and portable
 

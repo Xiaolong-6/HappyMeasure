@@ -398,7 +398,7 @@ export const instrumentHelp = {
   ),
   port: hint(
     "Serial port",
-    "Choose the COM port assigned to your meter. Detect COM refreshes the list.",
+    "Match the port to Device Manager. A Windows description identifies the adapter, not the connected meter.",
   ),
   baud: hint(
     "Baud rate",
@@ -407,6 +407,18 @@ export const instrumentHelp = {
   detect: hint(
     "Detect COM",
     "Refresh the list of available ports without opening them or sending commands.",
+  ),
+  firstSetup: hint(
+    "First-time setup",
+    "Show or hide connection steps and Windows driver pages. Opening this guide leaves the instrument untouched.",
+  ),
+  manager: hint(
+    "Open Device Manager",
+    "Look under Ports (COM & LPT) for the COM number assigned to your adapter.",
+  ),
+  adapter: hint(
+    "Adapter driver",
+    "Open the manufacturer's driver page in your browser. Check the chip in your adapter before downloading anything.",
   ),
   automatic: hint(
     "Verify automatically on startup",

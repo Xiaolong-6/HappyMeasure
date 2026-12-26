@@ -2,7 +2,7 @@
 
 ## Runtime path and extension APIs
 
-The React desktop sends structured requests through Tauri to `src/happymeasure/engine/run.py`. The measurement worker uses `MeasurementService.run_source_meter` and the shared `core/sweep_runner.py`. Keep SCPI, capability checks and measurement timing outside UI components.
+The React desktop sends structured requests through Tauri to `Session.dispatch` in `src/happymeasure/engine/session.py`. The worker in `run.py` uses `keith_ivt.instrument.base.SourceMeter`, `MeasurementService.run_source_meter` and the shared `core/sweep_runner.py`. Keep SCPI, capability checks and measurement timing outside UI components.
 
 The driver-neutral protocols in `src/keith_ivt/drivers/` and finite plans in `sweeps/` are extension interfaces. Adding an adapter or passing a plan test alone does not change the desktop's hardware recognition policy. See [runtime boundaries](ARCHITECTURE_CURRENT.md).
 
@@ -10,7 +10,7 @@ The driver-neutral protocols in `src/keith_ivt/drivers/` and finite plans in `sw
 
 New generic SMU drivers should implement `keith_ivt.drivers.base.SMUDriver` and expose explicit capabilities.
 
-Typical operations include:
+The finite-plan service uses `MeasurementService.run_plan`. See `src/keith_ivt/drivers/base.py` for the method signatures. Implement the context manager methods `__enter__` and `__exit__` alongside these operations.
 
 ```python
 connect(profile)
@@ -27,7 +27,7 @@ close()
 
 Capabilities should describe what the device actually supports (source modes, terminals, 4-wire sense, fixed ranges and measurement families). UI availability must follow validated capabilities rather than model-name guesses.
 
-Never put device-specific SCPI directly in a UI panel/controller. Hardware identification should use canonical parsers/helpers so diagnostics and acquisition code agree on the connected model.
+Never put device-specific SCPI directly in a UI panel/controller. For Series 2400 devices, use the manufacturer and complete model field helpers in `drivers/base.py` and the DC profiles in `drivers/series2400.py`. Keep discovery, diagnostics and acquisition in agreement. Reject unknown suffixes and unsupported combinations before enabling output.
 
 ## Sweep boundary
 
@@ -43,19 +43,17 @@ Finite plans share the measurement runner's source sequence, including the retur
 
 `run_legacy_config` reports elapsed seconds from the first readback, using driver timestamps when present on the first reading and the host monotonic clock otherwise. Callbacks and saved points share that origin. Host local timestamps are recorded on receipt.
 
-Step magnitude is non-negative; Start/Stop determine direction. Adaptive/table segments use the same direction rule.
-
-For the user-facing Adaptive editor, each non-comment line is:
+Use a finite, nonzero step. The core takes its absolute magnitude and derives direction from Start and Stop. Each non-comment line in the Adaptive editor defines one segment.
 
 ```text
 start, stop, step
 ```
 
-Duplicate-value behavior is an explicit configuration choice. Do not encode hidden cleanup in a widget.
+For Adaptive text, `adaptive_remove_duplicates` keeps the first occurrence of each distinct value across all segments when enabled. The separate `values_from_segment_rows` helper only drops repeated adjacent boundaries. Keep the two behaviors distinct.
 
 ## Constant-Time acquisition
 
-Standard/Fast/Custom acquisition policy is resolved independently of the UI layout. Fast mode is only offered for validated real-instrument contexts; simulator support is a development path, not evidence that another physical model is safe/fast-compatible.
+The engine resolves acquisition policy independently of the UI layout. On physical meters, Fast and Custom Time require a verified MODEL 2401. Other recognized models use Standard. Simulator coverage provides no bench evidence.
 
 Performance work must preserve:
 
@@ -82,7 +80,7 @@ Performance work must preserve:
 4. Add recovery/output safety tests for hardware-facing paths.
 5. Add UI only after the underlying contract is stable.
 
-For CV/IVCV, add explicit capability and configuration fields; do not overload IV fields silently.
+For CV/IVCV, add explicit capability and configuration fields. Keep IV fields specific to IV.
 
 ## Compatibility
 

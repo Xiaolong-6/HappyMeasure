@@ -1,15 +1,13 @@
-# HappyMeasure 1.2b40 · development
+# HappyMeasure 1.2b41
 
-Compare the same elapsed interval across Time traces and export the original sample ranges and statistics. The desktop also improves compact controls, contextual help and the distinction between an expected stop and a fault. This development build includes sweep comparisons and the additional serial profiles from 1.2b39. Physical validation is pending.
+Open First-time setup in Instrument setup to find the Windows COM port, check the USB adapter driver and match the Keithley serial settings. Port names now include Windows descriptions when available. Connection errors explain what to check next. The guide opens Device Manager and manufacturer pages on request. HappyMeasure never installs drivers or probes meters during port detection. Updated guides cover I–V sweep comparison, data recovery and Windows updates.
 
-## Review a measurement
+## Connect a serial instrument
 
-- On a Time trace, place A and B, then choose **Stats → Compare traces**. In the compact layout the button reads **Compare**. Review the rows and choose **Interval CSV**.
+- See the [first connection guide](REACT_DESKTOP.md#first-serial-connection) for cable, adapter and serial settings. Installed and portable copies use the same serial engine.
+- Check the [model and ranges](HARDWARE_DRY_RUN_GUIDE.md) and verify output off before connecting. Physical qualification remains pending. See [validation status](VALIDATION_STATUS.md).
 
-- Open Analysis → Sweep pairs to compare measured values at matching source settings. The difference is reverse minus forward. Unmatched readings are never interpolated.
-- In Analysis → Time intervals, check recorded pauses and the number of affected intervals separately. Excluding pause intervals changes the statistics only. Locate still leads to the original readings.
-- Review the summary in About when a newer signed update is available. The release workflow checks for missing or stale summaries.
+## Find a tool or recover data
 
-## Compatibility
-
-Check the [model and ranges](HARDWARE_DRY_RUN_GUIDE.md) before applying settings from a different instrument. The 2430 profile requires DC mode. For recovery limits see [Error recovery](ERROR_RECOVERY.md). For simulator and physical checks see [Validation status](VALIDATION_STATUS.md).
+- Open [Analysis → Sweep pairs](REACT_DESKTOP.md#analyze-recorded-traces) to compare forward and reverse readings and export the results.
+- After an interruption, confirm output is off at the meter before following the [recovery guide](ERROR_RECOVERY.md). Restoring data does not resume a measurement.

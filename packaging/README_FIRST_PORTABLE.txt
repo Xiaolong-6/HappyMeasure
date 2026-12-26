@@ -15,9 +15,19 @@ Run-8h-Simulator.cmd runs an optional simulator-only endurance check.
 See ENGINE_ENDURANCE.md. Portable updates require a manual download.
 For signed in-app upgrades use the per-user installer in WINDOWS_INSTALLER.md.
 
+First serial connection
+-----------------------
+Open Instrument setup > Serial instrument > First-time setup. Find your COM
+number in Windows Device Manager. If a USB-to-RS-232 adapter is missing,
+check its driver. The guide links to the chip manufacturers. This serial
+connection does not require NI-VISA or a separate Keithley driver.
+See First serial connection in REACT_DESKTOP.md and the example in
+docs/screenshots/First-connection.png.
+
 Earlier data
 ------------
-Use Settings > Import classic settings or presets for old JSON files.
+For old JSON files, choose Settings > Import and then
+Import classic settings or presets.
 Open older backups with Import CSV. Keep the originals in a separate folder.
 See SETTINGS_COMPATIBILITY.md for the supported fields and storage locations.
 

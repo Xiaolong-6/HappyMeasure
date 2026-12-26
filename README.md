@@ -4,20 +4,12 @@ HappyMeasure is a Windows desktop application for I–V sweeps and time measurem
 
 ## Choose a Windows edition
 
+[Download the latest Windows release](https://github.com/Xiaolong-6/HappyMeasure/releases/latest). Both editions include the Python engine and pySerial. They require the Microsoft Edge WebView2 Runtime.
+
 | Edition | Start | Updates |
 | --- | --- | --- |
-| [React installer](https://github.com/Xiaolong-6/HappyMeasure/releases/latest) | Run the x64 setup executable and open **HappyMeasure** from the Start menu. | The installed app can offer a signed upgrade when a trusted key is embedded. |
-| React portable | Extract the whole ZIP and start `HappyMeasure.exe`. Keep `HappyMeasure.Engine.exe` and `_internal` alongside it. | Download and extract the next complete release. |
-
-The React desktop uses Tauri, Microsoft Edge WebView2 and a separate Python measurement engine. The distributable includes its engine. A developer browser preview only shows the interface. See [installation and updates](docs/WINDOWS_INSTALLER.md).
-
-To build the Windows portable edition from the repository root, install the [Windows build prerequisites](docs/WINDOWS_PORTABLE_BUILD.md) and run PowerShell.
-
-```powershell
-.\tools\build\Build_Portable_Windows_App.ps1
-```
-
-The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same script. To test that exact build, open `dist\HappyMeasure\HappyMeasure.exe` directly.
+| [Installer](docs/WINDOWS_INSTALLER.md) | Run `HappyMeasure-<version>-windows-x64-setup.exe` and open **HappyMeasure** from the Start menu. | Choose **About → Check for updates** to review and install a signed upgrade. |
+| Portable | Extract `HappyMeasure-<version>-windows-portable.zip` in full. Keep `HappyMeasure.Engine.exe` and `_internal` beside `HappyMeasure.exe`. Launch `HappyMeasure.exe`. | Download a new ZIP and extract it into a fresh folder. |
 
 ## Try a measurement
 
@@ -26,9 +18,23 @@ The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same scrip
 3. With automatic backup enabled, **Time** saves batches as it runs. After an interruption check output at the instrument, then open **Restore** and search for **Interrupted**.
 4. If a backup fails, choose **Recovery** and retry or save elsewhere. See the [desktop guide](docs/REACT_DESKTOP.md) and [error recovery](docs/ERROR_RECOVERY.md).
 
-Press **Ctrl+K** to find a tool. Open **Analysis** to inspect timing gaps with or without recorded pauses, export a table of forward and reverse sweep pairs, or compare batches. Use [A/B interval statistics](docs/INTERVAL_STATISTICS.md) to measure photocurrent or compare the same elapsed window across Time traces. Open **Restore → Workspace** to save readings and reopen a session. **Restore → Instrument CSV** imports mapped SMU columns for offline analysis.
+## Find an analysis tool
 
-The development build recognizes eight [standard-series serial identities](docs/HARDWARE_DRY_RUN_GUIDE.md), including 2400-LV and 2425. Only MODEL 2401 and the simulator offer Fast and Custom. Each physical profile needs a separate bench check.
+Press **Ctrl+K** to find a command. For [trace analysis](docs/REACT_DESKTOP.md#analyze-recorded-traces), finish the run or import recorded data first.
+
+| Task | Where to go |
+| --- | --- |
+| Compare forward and reverse I–V sweeps | **Analysis → Sweep pairs**. Select a trace with a reversal, then choose **Sweep CSV** to export paired and unmatched readings. |
+| Check sampling gaps and locate the original readings | **Analysis → Time intervals**. A long interval alone does not establish data loss. |
+| Compare dark and light current | [**A/B cursors → Stats**](docs/INTERVAL_STATISTICS.md) on a Time trace. Use **Compare traces** for the same elapsed window across runs. |
+| Export readings from several runs | **Analysis → Batch summary → Readings CSV** |
+| Save or reopen an experiment | [**Restore → Workspace**](docs/REACT_DESKTOP.md#keep-and-recover-data) |
+
+## Connect an instrument
+
+HappyMeasure recognizes eight [standard-series serial identities](docs/HARDWARE_DRY_RUN_GUIDE.md), including 2400-LV and 2425. Only MODEL 2401 and the simulator offer Fast and Custom. Each physical profile needs a separate bench check.
+
+**Connecting for the first time?** In **Instrument setup → Serial instrument**, open **[First-time setup](docs/REACT_DESKTOP.md#first-serial-connection)**. The Windows app uses a COM port directly. A USB-to-RS-232 adapter needs a working Windows driver, which Windows may already have installed. This serial connection requires neither NI-VISA nor a separate Keithley driver.
 
 **Before using hardware**, follow the [no-DUT guide](docs/HARDWARE_DRY_RUN_GUIDE.md). Choose the actual port, baud, terminals and sensing, then **Verify & continue**. Every physical run requires a separate output review. Pause can hold bias. Stop requests shutdown and may wait for instrument I/O. Verify output at the meter.
 
@@ -52,7 +58,15 @@ The Windows app now has a single React interface. The Python engine still owns a
 
 From the repository root on Windows, use `Run_HappyMeasure.bat` or `.\Run_HappyMeasure.ps1`. The installed Python package also provides `python -m happymeasure` and the compatibility alias `python -m keith_ivt`. These launchers open the installed desktop first, then look for a complete local build under `dist\HappyMeasure`. If neither is available they explain how to install or build it. They never download an application.
 
-The [published 1.2b37 build](https://github.com/Xiaolong-6/HappyMeasure/releases/tag/v1.2b37) includes measurement and recovery fixes. The current development identity is **1.2b40**. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [next release draft](docs/RELEASE_NOTES_NEXT.md).
+To build the Windows portable edition from the repository root, install the [Windows build prerequisites](docs/WINDOWS_PORTABLE_BUILD.md) and run PowerShell.
+
+```powershell
+.\tools\build\Build_Portable_Windows_App.ps1
+```
+
+The equivalent `tools\build\Build_Portable_Windows_App.bat` calls the same script. To test that exact build, open `dist\HappyMeasure\HappyMeasure.exe` directly.
+
+The [current development identity](src/keith_ivt/version.py) can be ahead of the published build. A push to main creates review artifacts. Publication is separate. See [versioning](docs/VERSIONING.md), [release history](docs/CHANGELOG.md) and the [update summary](docs/RELEASE_NOTES_NEXT.md).
 
 ```powershell
 python -m pip install -e ".[dev]"

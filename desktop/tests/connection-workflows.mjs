@@ -1,5 +1,80 @@
 import assert from "node:assert/strict";
 
+// Exercise the native entry points without opening an OS utility or a site.
+async function inspectFirstConnection(page, setup, button, capture) {
+  const guide = button("First-time setup");
+  const manager = button("Open Device Manager");
+  const links = [
+    ["FTDI", "ftdi"],
+    ["Prolific PL2303", "prolific"],
+    ["WCH CH340/CH341", "wch"],
+    ["Silicon Labs CP210x", "silabs"],
+  ];
+  await page.evaluate(() => {
+    window.isTauri = true;
+    window.setupCalls = [];
+    window.open = (...args) => window.setupCalls.push(["window.open", args]);
+    window.__TAURI_INTERNALS__ = {
+      async invoke(cmd, args) {
+        window.setupCalls.push([cmd, args]);
+        if (cmd === "open_device_manager" || args.project === "ftdi")
+          throw Error("Launch blocked");
+      },
+    };
+  });
+  assert.equal(await guide.getAttribute("aria-expanded"), "false");
+  assert.ok(await manager.isHidden());
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await guide.press("Enter");
+  await manager.waitFor();
+  assert.equal(await guide.getAttribute("aria-expanded"), "true");
+  assert.ok(
+    await setup.locator(".firstConnection").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const dialog = el.closest("dialog");
+      const header = dialog
+        .querySelector(".dialogHead")
+        .getBoundingClientRect();
+      const actions = dialog
+        .querySelector(".verifyActions")
+        .getBoundingClientRect();
+      return box.top >= header.bottom && box.bottom <= actions.top;
+    }),
+    "First-time setup is covered by the fixed title or actions at 800×600",
+  );
+  const text = await setup.innerText();
+  for (const hint of [/RS-232/i, /NI-VISA/i, /COM & LPT/i, /baud/i])
+    assert.match(text, hint);
+  assert.deepEqual(await page.evaluate(() => window.setupCalls), []);
+  await page.mouse.move(1, 1);
+  await capture(page, "First-connection");
+  const alert = setup.locator(".firstConnection").getByRole("alert");
+  for (const [label, project] of links) {
+    await button(label).click();
+    if (project === "ftdi")
+      await alert
+        .filter({ hasText: /could not open the driver page/i })
+        .waitFor();
+    else await alert.waitFor({ state: "hidden" });
+  }
+  await manager.click();
+  await alert.filter({ hasText: /Win\s*\+\s*X/i }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.setupCalls), [
+    ...links.map(([, project]) => ["open_project_link", { project }]),
+    ["open_device_manager", {}],
+  ]);
+  await page.evaluate(() => {
+    window.isTauri = false;
+  });
+  await guide.click();
+  assert.ok(await manager.isHidden());
+  await page.setViewportSize(previous);
+  await button("Simulator").click();
+  assert.ok(await guide.isHidden());
+  await button("Serial instrument").click();
+}
+
 // Isolate the serial UI from the engine completely. This fixture has no
 // transport and cannot contact a port, enable output or acquire a reading.
 export async function inspectConnections(browser, url, capture, visual) {
@@ -21,6 +96,7 @@ export async function inspectConnections(browser, url, capture, visual) {
   const requests = [];
   const unexpected = [];
   let ports = ["COM8"];
+  let portDescriptions = { COM8: "USB-SERIAL CH340" };
   let failure = "";
   let outputAlert = "";
   let key = identity;
@@ -32,9 +108,14 @@ export async function inspectConnections(browser, url, capture, visual) {
     const error = (error) => ({ id: req.id, ok: false, error });
     switch (req.op) {
       case "hello":
-        return ok({ version: "fixture", models: [model], ports });
+        return ok({
+          version: "fixture",
+          models: [model],
+          ports,
+          portDescriptions,
+        });
       case "ports":
-        return ok({ ports });
+        return ok({ ports, portDescriptions });
       case "preview": {
         const c = req.config;
         const fixed = !c.debug && !c.auto_measure_range;
@@ -96,6 +177,12 @@ export async function inspectConnections(browser, url, capture, visual) {
   const dialog = page.locator("dialog[open]");
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   const port = setup.getByLabel("Serial port");
+  const foundPorts = () =>
+    port.evaluate((select) =>
+      Array.from(select.options, ({ value, label }) => [value, label]).filter(
+        ([value]) => value,
+      ),
+    );
   const baud = setup.getByLabel("Baud rate");
   const automatic = setup.getByRole("checkbox", {
     name: /Verify automatically on startup/i,
@@ -130,14 +217,37 @@ export async function inspectConnections(browser, url, capture, visual) {
     await unverified();
     assert.equal(await automatic.isChecked(), false);
     assert.ok(await verify.isDisabled());
+    assert.deepEqual(await foundPorts(), [["COM8", "COM8 — USB-SERIAL CH340"]]);
+    ports = [];
+    portDescriptions = undefined;
+    await button("Detect COM").click();
+    await setup
+      .locator(".portHint")
+      .filter({ hasText: /driver/i })
+      .waitFor();
+    assert.deepEqual(await foundPorts(), []);
+    assert.ok(await verify.isDisabled());
+    await inspectFirstConnection(page, setup, button, capture);
+    assert.ok(
+      requests.every(({ op }) =>
+        ["hello", "preview", "ports", "recovery_state"].includes(op),
+      ),
+      "Setup help sent an instrument command",
+    );
+    assert.equal(await saved(), null);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.ok(await start.isDisabled());
     await instrument.click();
     await unverified();
     ports = ["COM8", "COM3"];
+    portDescriptions = { COM3: "USB Serial Port (FTDI)" };
     await button("Detect COM").click();
     await port.selectOption("COM3");
+    assert.deepEqual(await foundPorts(), [
+      ["COM8", "COM8"],
+      ["COM3", "COM3 — USB Serial Port (FTDI)"],
+    ]);
     await baud.selectOption("38400");
     await setup.getByText("Front", { exact: true }).click();
     await setup.getByText("4-wire", { exact: true }).click();
@@ -146,12 +256,26 @@ export async function inspectConnections(browser, url, capture, visual) {
     await automatic.check();
     await page.mouse.move(1, 1);
     await capture(page, "Instrument-Setup");
-    failure = "No response. Check the port and baud rate.";
-    await verify.click();
-    await page.locator(".connectionError").waitFor();
-    await unverified();
-    assert.equal(attempts().length, 1);
-    assert.equal(await saved(), null, "A failed first attempt granted consent");
+    for (const message of [
+      "Could not open COM3. Close other apps using this port, check the adapter and try Detect COM again.",
+      "No valid instrument reply on COM3. Check the cable, RS-232 mode, baud rate and LF or CR+LF terminator.",
+      "Detected Keithley 2450. Select a supported Keithley model (2400, 2400-LV, 2401, 2410, 2420, 2425, 2430, 2440).",
+    ]) {
+      failure = message;
+      requests.length = 0;
+      await verify.click();
+      await setup
+        .locator(".connectionError")
+        .filter({ hasText: message })
+        .waitFor();
+      await unverified();
+      assert.equal(attempts().length, 1);
+      assert.equal(
+        await saved(),
+        null,
+        "A failed first attempt granted consent",
+      );
+    }
 
     requests.length = 0;
     failure = "";
@@ -166,6 +290,7 @@ export async function inspectConnections(browser, url, capture, visual) {
     assert.ok(!first.autoVerify && !first.expectedIdentity);
     const profile = await saved();
     assert.ok(profile?.includes(identity));
+    assert.doesNotMatch(profile, /FTDI|USB Serial Port|portDescriptions/);
     assert.ok(!("start" in JSON.parse(profile)), "Saved a measurement program");
 
     // The operator permitted one remembered target, never a scan or an
@@ -228,7 +353,10 @@ export async function inspectConnections(browser, url, capture, visual) {
     ports = ["COM8"];
     await restart(profile);
     await unverified();
-    await page.locator(".connectionError").waitFor();
+    await setup
+      .locator(".connectionError.portHint")
+      .filter({ hasText: /COM3.*reconnect.*Detect COM/i })
+      .waitFor();
     assert.deepEqual(attempts(), [], "Missing port must not trigger a scan");
     assert.ok(await verify.isDisabled());
 
@@ -363,7 +491,7 @@ export async function inspectConnections(browser, url, capture, visual) {
     assert.match(await instrument.innerText(), /Simulator/i);
     assert.deepEqual(unexpected, []);
     console.log(
-      "HM_CONNECTIONS_OK first use, consent, identity, missing port, output review, 2425 limits, disconnect and simulator",
+      "HM_CONNECTIONS_OK first use, driver links, port descriptions, verification errors, consent, identity, missing port, output review, 2425 limits, disconnect and simulator",
     );
   } finally {
     await context.close();

@@ -1,5 +1,5 @@
 dialog.instrumentDialog {
-  width: min(702px, 94vw);
+  width: min(726px, 94vw);
   max-height: 94vh;
 }
 .instrumentHeading p,
@@ -158,4 +158,99 @@ dialog.instrumentDialog {
   .hardware .meterName {
     max-width: 183px;
   }
+}
+
+.instrumentDialog {
+  scroll-padding-block: calc(2 * var(--control-large));
+}
+.instrumentSetup .portFields {
+  grid-template-columns: minmax(0, 1fr) 6.75em;
+}
+.portFields select {
+  text-overflow: ellipsis;
+  font-size: var(--text-caption);
+}
+.targetSetup .portHint {
+  margin-top: calc(var(--space-4) - var(--dialog-gap));
+  font-size: var(--text-caption);
+  color: var(--mid);
+}
+.firstConnection {
+  margin: 0 var(--dialog-inset) var(--dialog-gap);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.guideToggle {
+  width: 100%;
+  height: var(--control-large);
+  color: var(--teal);
+  background: var(--tint);
+  gap: var(--space-8);
+  font-weight: 620;
+}
+.guideToggle span {
+  margin-left: auto;
+  font-size: var(--text-caption);
+  font-weight: 480;
+  color: var(--mid);
+}
+.guideToggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.guideContent {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  color: var(--mid);
+  line-height: 1.5;
+}
+.guideContent strong {
+  color: var(--ink);
+}
+.guideContent ol {
+  margin: 0;
+  padding-left: var(--space-16);
+}
+.guideContent li {
+  padding-left: var(--space-6);
+}
+.guideContent li :is(b, span) {
+  white-space: nowrap;
+}
+.guideContent li::marker {
+  font-weight: 650;
+  color: var(--teal);
+}
+.guideContent li + li {
+  margin-top: var(--space-12);
+}
+.guideContent li button {
+  display: flex;
+  margin-top: var(--space-6);
+  height: var(--control-compact);
+  font-size: var(--text-caption);
+}
+.driverPages {
+  border-left: 1px solid var(--edge);
+  padding-left: var(--space-16);
+}
+.driverPages p {
+  margin-block: var(--space-4) var(--space-8);
+  font-size: var(--text-caption);
+}
+.driverPages button {
+  width: 100%;
+  height: var(--control-compact);
+  padding-inline: var(--space-4);
+  justify-content: space-between;
+  color: var(--teal);
+  font-size: var(--text-caption);
+}
+.driverPages button svg {
+  width: 14px;
+}
+.guideFailure {
+  color: var(--error);
+  padding: 0 var(--space-16) var(--space-12);
 }

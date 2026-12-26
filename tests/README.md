@@ -37,8 +37,8 @@ Include the launcher and historical file compatibility tests in the Python gate.
 
 ## React and native Windows
 
-Follow [desktop tests](../docs/REACT_DESKTOP.md#test-and-reproduce) for TypeScript, unit tests and Chromium with the Python simulator. From `desktop/`, `npm test` runs both the workflow and acquisition passes. CI runs them in parallel with separate storage. Use the [Windows build](../docs/WINDOWS_PORTABLE_BUILD.md) for Rust, packaged WebView2, native CSV and recovery probes. Test actual installation and upgrades on a disposable profile per the [installer guide](../docs/WINDOWS_INSTALLER.md).
+Follow [desktop tests](../docs/REACT_DESKTOP.md#test-and-reproduce) for TypeScript, unit tests and Chromium with the Python simulator. From `desktop/`, `npm test` runs both the workflow and acquisition passes. Run `npm run visual` separately for the [visual checks](../docs/UI_VISUAL_CHECKLIST.md). CI runs all three passes in parallel with separate storage. The Node unit tests and native Rust tests run separately. Use the [Windows build](../docs/WINDOWS_PORTABLE_BUILD.md) for Rust, packaged WebView2, native CSV and recovery probes. Test actual installation and upgrades on a disposable profile per the [installer guide](../docs/WINDOWS_INSTALLER.md).
 
 ## Hardware gate before release
 
-After source/desktop gates pass, follow `docs/HARDWARE_VALIDATION_PROTOCOL.md`: no-DUT preflight first, then a known dummy load, then any real DUT. Confirm physical Output OFF after the required completion/Stop/error/disconnect paths.
+Check the [release checklist](../docs/RELEASE_CHECKLIST.md#4-hardware-evidence) for the hardware paths affected by the change. Follow the [hardware validation protocol](../docs/HARDWARE_VALIDATION_PROTOCOL.md) in stages. Record no-DUT results separately from any later passive-load or DUT checks. Confirm physical Output OFF after the required completion/Stop/error/disconnect paths.

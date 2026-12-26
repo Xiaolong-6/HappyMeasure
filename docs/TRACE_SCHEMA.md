@@ -14,13 +14,15 @@ Use UTF-8 and standard CSV quoting. A single export declares `# schema,single-v2
 
 Sample columns use seconds, volts and amperes. Elapsed time is written with up to 17 significant digits and electrical quantities with up to 12. A measurement-only read uses the commanded source setting alongside the measured response. For paired reads the driver returns the instrument's source and measurement fields. STEP `start` and `stop` describe the requested bounds. Inspect the recorded source column for the points actually reached.
 
+CSV stores elapsed times and a trace start time when available. To preserve individual sample timestamps and full-precision electrical values, save an [experiment workspace](REACT_DESKTOP.md#experiment-workspaces) from the original session.
+
 ## Per-trace metadata
 
 The Windows desktop displays the existing `operator` field as **Comment**. Old initials and new notes use the same CSV metadata, long-format column, backup and preset key. Older files may call this field Operator. The engine captures Device and Comment at Start, independently of the source preview.
 
 | Group | Fields and meaning |
 | --- | --- |
-| Record | `schema`, `exported_at`, `start_time`, `device_name`, `operator`, and `trace_index` for combined files. The first reading supplies the local timestamp when available. Export time is separate. |
+| Record | `schema`, `exported_at`, `start_time`, `device_name`, `operator`, and `trace_index` for combined files. The recorded start time takes precedence. If absent, the exporter uses the first reading’s timestamp when available. Export time is separate. |
 | Outcome | `state`, `error`, `acquisition_warnings`, `point_count`, `planned_total`. Point count is the actual row count. The planned total can be null for Fast, continuous or legacy data. |
 | Program | `mode`, `sweep_kind`, `start`, `stop`, `step`, `hysteresis`, `constant_value`, `duration_s`, `continuous_time`, `adaptive_logic`, `adaptive_segments`, `adaptive_remove_duplicates`. |
 | Connection and wiring | `port`, `baud_rate`, `terminal`, `sense_mode`, `debug`, `debug_model`, `output_off_after_run`. Restoring a record never reconnects its target. |

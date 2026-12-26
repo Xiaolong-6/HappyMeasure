@@ -3,6 +3,7 @@ import { editDraft, labelError, splitDraft } from "./draft";
 import { readingStatus } from "./readingStatus";
 import { useDesktopUpdates } from "./useDesktopUpdates";
 import {
+  missingPort,
   readProfile,
   routing,
   disarm,
@@ -468,8 +469,7 @@ export function useBench() {
       ) {
         const issue = cfg.debug
           ? "Saved simulator model is unavailable. Select another model."
-          : cfg.port +
-            " is unavailable. Check the cable and use Detect COM, or choose another port.";
+          : missingPort(cfg.port);
         record(issue, "Connection", "Warning");
         setConnectionError(issue);
         open("Hardware");

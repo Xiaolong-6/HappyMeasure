@@ -11,6 +11,10 @@ Use the x64 installer on a Windows machine with the Microsoft Edge WebView2 Runt
 
 Keep personal files and edited examples outside the program directory. A new build replaces the bundled examples. Keep earlier configuration files separately and follow [settings migration](SETTINGS_COMPATIBILITY.md) to review them. During an upgrade, files outside the new package list stay in the previous directory under a temporary sibling of the installation. Keep these remnants until you have checked their contents.
 
+For an instrument, follow [First serial connection](REACT_DESKTOP.md#first-serial-connection). Setup bundles pySerial. Windows must recognize the serial port, and some USB-to-RS-232 adapters need a separate driver.
+
+Use [About → Check for updates](REACT_DESKTOP.md#check-for-updates) to request a fresh check. **Last feed version** can show an earlier successful response. Automatic checks run while idle and leave installation to the user.
+
 ## Installer contract
 
 The in-app handoff uses `/UPDATE`. The installer verifies the current user's registered installation and its marker, waits up to 30 seconds for the main and engine executables to become writable and never kills either process. A successful update reopens the desktop. An explicit `/S` suppresses prompts and relaunch for unattended checks. An upgrade requires a verified existing installation. A normal first installation refuses an occupied, unrecognized directory.
@@ -19,7 +23,7 @@ Setup takes an exclusive, delete-on-close file lock beside the installation, ext
 
 ## Build and verification
 
-Prepare the [audited React portable build](WINDOWS_PORTABLE_BUILD.md) on Windows. Install NSIS 3 with the standard System plugin in the default location or on PATH. From the repository root in PowerShell, use the same runtime version as the underlying build.
+Build the Windows portable package and run the [separate package audit](WINDOWS_PORTABLE_BUILD.md#automated-package-audit) to generate `dist\release-artifacts.json`. Install NSIS 3 with the standard System plugin in the default location or on PATH. From the repository root in PowerShell, use the same runtime version as the underlying build.
 
 ```powershell
 $version = (Get-Content -Raw dist\release-artifacts.json | ConvertFrom-Json).version
@@ -35,6 +39,8 @@ On a disposable Windows profile with no previous HappyMeasure installation, run 
 ```
 
 This checks installed file hashes, the Start menu and uninstall registration, engine startup, refusal while either executable is locked, replacement by a second installation and preservation of an unrelated file on uninstall. The second install reuses the candidate installer with a changed installed file to prove replacement. This tests the local handoff independently of any public release or physical instrument.
+
+After the audit and installer build, run the local Rust suite and disposable signature check from the repository root with `node packaging/windows/prepare-update.mjs --test`. This uses a temporary key and produces no publishable signature.
 
 ## Configure the publisher once
 
@@ -55,7 +61,7 @@ Use one long-lived Tauri signing key for desktop updates. This key is independen
 
 Start the repository file `docs/RELEASE_NOTES_NEXT.md` with `# HappyMeasure <runtime version>` or the same title followed by ` · development`. Write a short plain-text paragraph before the first section. This paragraph supplies both the in-app summary and the GitHub release introduction. The build rejects a stale version, a missing paragraph, a section heading in its place or a summary over 500 characters. A deliberate `HAPPYMEASURE_UPDATE_NOTES` override must be a nonempty single line within the same limit. The publishing check validates the candidate manifest again.
 
-Every ordinary push to main builds candidates and uses a disposable verification key. It never uses the production signing secret, creates a tag or publishes a release. The single update feed is `https://github.com/Xiaolong-6/HappyMeasure/releases/latest/download/latest.json`.
+An ordinary push to `main` builds candidates with the configured public key and uses a disposable key pair only for the signature test. It never uses the production signing secret, creates a tag or publishes a release. The single update feed is `https://github.com/Xiaolong-6/HappyMeasure/releases/latest/download/latest.json`.
 
 A manual signing request on **main** reuses the successful push for that exact commit. If the build is still running, the request waits for up to 20 minutes. If the build failed or the 14-day artifacts have expired, rerun the original push build for that commit and review it again. A new manual build without signing options is useful for benchmarking but cannot replace the main push as the source for signing.
 
@@ -64,11 +70,11 @@ To check the workflow without using the private key, enable **Check signing inpu
 1. Complete the [release checklist](RELEASE_CHECKLIST.md) at the intended commit. For a signed candidate, use **Actions → CI → Run workflow**, select **main** and enable **Prepare signed files for review**. Alternatively build and test locally, set `TAURI_SIGNING_PRIVATE_KEY_PATH` to the private key path and supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a secure environment. From the repository root run `node packaging/windows/prepare-update.mjs`. No publishing credentials are needed.
 2. The helper uses the pinned Tauri CLI to sign the final installer with the Cargo and npm version in its trusted comment. CI passes the private key only to the signing step. A separate step uses the matching desktop from the verified ZIP to check the signed candidate against its embedded key before upload. The local helper verifies it before copying the signed files. If using Authenticode, complete executable and installer signing before preparing the detached signature. Rebuilding or modifying the installer requires a fresh signature.
 3. Inspect the `windows-setup-<commit>` artifact. Confirm the three files belong together. The public tag uses the runtime version, for example `v1.2b24`. The manifest uses SemVer, for example `1.2.0-beta.24`, and the platform key `windows-x86_64`. Keep the exact installer name and repository URL in the manifest.
-4. Only when a release has been separately approved, attach the setup executable, its `.sig` and `latest.json` together to the same GitHub Release. Include the audited portable ZIP and its checksum as needed. Only the release selected by GitHub as **Latest** serves this feed. A workflow artifact, draft or prerelease does not advance it.
+4. For the [publication workflow](#publish-an-approved-update), confirm that the same signed CI run also contains `windows-portable-<commit>` with the portable ZIP and `release-artifacts.json`. The workflow requires a signed CI run ID. Local signing prepares files for offline verification and cannot supply that ID. Only a published release marked **Latest** advances the feed.
 5. On a disposable Windows profile, verify the previously installed build sees the approved release and can defer or install it. Verify the restarted version, saved presets, exports and recovery copies. A downloaded installer with a bad signature or version mismatch must never launch.
 
 ## Publish an approved update
 
-Ordinary CI and the manual signing build have read-only access. Only use **Actions → Publish Windows update** on **main** after the release owner has approved that exact candidate. Enter the runtime version without a leading v and the signed CI run ID from the Actions URL. Leave **Previous signed CI run ID** blank to test against the current Latest installer. For the first update, specify the signed build that users already installed.
+Ordinary CI and the manual signing build have read-only access. Only use **Actions → Publish Windows update** on **main** after the release owner has approved that exact candidate. Enter the runtime `version` without a leading v and the signed CI run ID (`signed_run`) from the Actions URL. Leave **Previous signed CI run ID** (`previous_run`) blank to test against the current Latest installer. Keep that release available throughout verification. For the first update, specify the signed build that users already installed.
 
-The Windows job checks provenance, versions, manifest and both package digests. It installs the previous version, applies the new installer in update mode, verifies the two signed bundles using their respective desktops, tests the engines and checks that a sample backup survives the upgrade and uninstall. A separate job with release write access publishes only the verified assets, the audit manifest and checksums. It checks that main has not moved and tags the approved commit as Latest. It downloads the public assets again and compares the Latest feed with the reviewed manifest. If the post-publication check fails, inspect the existing release before taking further action. Never overwrite an existing version.
+The Windows job checks provenance, versions, manifest and both package digests. It installs the previous version, applies the new installer in update mode, verifies the two signed bundles using their respective desktops, tests the engines and checks that a sample backup survives the upgrade and uninstall. Look for `HM_UPGRADE_OK` in the Windows log. A separate job with release write access publishes six files together — the installer, its `.sig`, `latest.json`, the portable ZIP, `release-artifacts.json` and `SHA256SUMS.txt`. It checks that main has not moved and tags the approved commit as Latest. It downloads and compares every public asset byte for byte, checks the hashes and reports `HM_PUBLIC_UPDATE_OK` once the Latest feed matches the reviewed manifest. If the post-publication check fails, inspect the existing release before taking further action. Never overwrite an existing version.

@@ -26,7 +26,7 @@ React edits the draft and displays readings. Tauri owns native windows, file acc
 
 ## Version rule
 
-Increment the beta serial exactly once per normal commit, including docs and tests. Update the Python runtime and package, plus both desktop manifests and both lock files. Follow [versioning and release freezes](docs/VERSIONING.md) for the mapping and the human-approved release exception. The [release checklist](docs/RELEASE_CHECKLIST.md) covers local and CI checks.
+Increment the beta serial exactly once per normal commit, including docs and tests. Update the Python runtime and package, plus both desktop manifests and both lock files. Match the title and opening summary in `docs/RELEASE_NOTES_NEXT.md` to the [update notes format](docs/WINDOWS_INSTALLER.md#prepare-a-signed-update). Follow [versioning and release freezes](docs/VERSIONING.md) for the mapping and the human-approved release exception. The [release checklist](docs/RELEASE_CHECKLIST.md) covers local and CI checks.
 
 ## Privacy/repository hygiene
 
@@ -44,13 +44,20 @@ Use relative paths, environment variables and synthetic hardware identifiers in 
 Before committing at minimum:
 
 ```powershell
-python tools\release\check_version_sequence.py --base HEAD^ --head HEAD
+git diff --cached --check
 python -m compileall -q src tests tools\release
 python -m black --check src tests tools\release
 python -m ruff check src tests tools\release
+python -m mypy src/keith_ivt src/happymeasure
 ```
 
 Run focused regressions for changed behavior. Shared hardware, state, settings, packaging or release changes require the broader validation in `docs/RELEASE_CHECKLIST.md`.
+
+After committing, verify the new commit before pushing. The version checker reads Git history, so running this command before committing would check the previous change.
+
+```powershell
+python tools\release\check_version_sequence.py --base HEAD^ --head HEAD
+```
 
 ## Regression-test discipline
 

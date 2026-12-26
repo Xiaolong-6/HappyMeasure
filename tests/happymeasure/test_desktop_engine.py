@@ -336,7 +336,7 @@ def test_historical_manual_output_csv_is_read_only_without_losing_metadata(sessi
 
 def test_physical_connection_is_explicit_and_profile_gated(session, monkeypatch):
     events = []
-    monkeypatch.setattr(engine, "available_serial_ports", lambda: ["COM9"])
+    monkeypatch.setattr(engine, "available_serial_ports", lambda descriptions=None: ["COM9"])
     monkeypatch.setattr(Keithley2400Serial, "connect", lambda self: events.append("connect"))
     monkeypatch.setattr(
         Keithley2400Serial,
